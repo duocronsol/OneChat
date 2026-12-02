@@ -1,0 +1,54 @@
+{
+  "doctype": "DocType",
+  "name": "OneChat Ticket Link",
+  "module": "OneChat",
+  "engine": "InnoDB",
+  "autoname": "field:link_key",
+  "naming_rule": "By fieldname",
+  "field_order": [
+    "link_key",
+    "contact",
+    "ticket",
+    "linked_by"
+  ],
+  "fields": [
+    {
+      "fieldname": "link_key",
+      "label": "Link key",
+      "fieldtype": "Data",
+      "unique": 1,
+      "reqd": 1,
+      "read_only": 1
+    },
+    {
+      "fieldname": "contact",
+      "label": "Conversation",
+      "fieldtype": "Link",
+      "options": "OneChat Contact",
+      "reqd": 1,
+      "read_only": 1,
+      "search_index": 1
+    },
+    {
+      "fieldname": "ticket",
+      "label": "Helpdesk ticket",
+      "fieldtype": "Data",
+      "reqd": 1,
+      "read_only": 1
+    },
+    {
+      "fieldname": "linked_by",
+      "label": "Linked by",
+      "fieldtype": "Link",
+      "options": "User",
+      "read_only": 1
+    }
+  ],
+  "permissions": [
+    {
+      "role": "System Manager",
+      "read": 1
+    }
+  ],
+  "track_changes": 0
+}
