@@ -18,6 +18,7 @@
           </template>
         </p>
       </div>
+      <ConversationActions :contact="contactName" @completed="loadDetails(contactName)" />
       <FollowUpMenu :contact="{ ...contact, name: contactName }" size="lg" icon-class="size-[1.05rem]" />
       <Dropdown :options="statusMenu" align="end">
         <Button
@@ -115,6 +116,7 @@
         :class="{ 'bg-surface-gray-3': showActivity }"
         @click="showActivity = !showActivity"
       />
+      <ConversationActions :contact="contactName" @completed="loadDetails(contactName)" />
       <FollowUpMenu :contact="{ ...contact, name: contactName }" />
       <LabelPicker :contact="contactName" :model-value="contact.labels || []" />
       <Button
@@ -480,6 +482,7 @@ import {
   unsnooze,
 } from '@/data/inbox'
 import FollowUpMenu from './FollowUpMenu.vue'
+import ConversationActions from './ConversationActions.vue'
 import ResolveDialog from './ResolveDialog.vue'
 import AssistantPanel from './AssistantPanel.vue'
 import AssistantIcon from './AssistantIcon.vue'
