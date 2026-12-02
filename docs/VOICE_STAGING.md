@@ -179,3 +179,34 @@ available/away/busy users, validate TURN with relay-only connectivity, and
 verify a test CTA with a supported WhatsApp client. Validate linked project
 and ticket permissions, queued Helpdesk reply and schema migration in real
 Frappe. No activation or production deployment is implied by merging.
+
+
+## B06: IVR revision history, offline rehearsal and hold audio
+
+- Isolated migration adds OneChat IVR Revision (append-only revision snapshots) and
+  OneChat Voice Call.ivr_revision. Test publication, stale draft conflicts, normal
+  permissions, checksum failures, and restore-to-draft. Restore must not republish.
+  The last available old published definition is archived on its next publication;
+  previously overwritten versions cannot be recovered by this migration.
+- In the IVR editor choose Simulate, then synthetic outcomes. The simulator never
+  places calls, reads customer data or invokes media/HTTP callbacks. It captures
+  the root draft and clock for the rehearsal; linked published flows are resolved
+  with the administrator's permissions on each request and can change during
+  a rehearsal. Validate time windows, linked flow limits, retry exhaustion and
+  handoff/no-answer paths. Actual timing, audio and connectivity need live tests.
+- The call history IVR journey is permission-filtered and exposes allowlisted
+  node types and the root published revision only; it never exposes keypad values
+  or raw signaling. Old call rows may not have a revision.
+- Optional sidecar setting ONECHAT_VOICE_HOLD_ASSET: absolute path to a
+  trusted, lawfully usable local Ogg Opus asset, maximum 2 MiB/30 seconds,
+  one 20 ms Opus frame per packet. The service validates it at startup;
+  an invalid configured asset prevents startup. With no setting, hold
+  remains silent. The file is not uploaded through OneChat, no music is
+  bundled, and no external audio URL is fetched. While the call is held,
+  only the caller hears the loop; agent/caller conversation audio remains
+  suppressed. Playback stops on resume, agent detachment and call close.
+  Verify actual hold music and voice continuity against a real test account,
+  including transfer, reconnect, failed media and repeated hold/resume.
+- Do not activate a new account or deploy the site/sidecar simply because
+  this increment merged. Outbound permission, recordings, attended transfer,
+  durable offer reservation and actual Meta/browser acceptance are pending.
