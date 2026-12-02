@@ -16,7 +16,7 @@
       "fieldname": "action_key",
       "label": "Action",
       "fieldtype": "Select",
-      "options": "add_internal_note\nview_ticket_status\ncreate_helpdesk_ticket\nupdate_ticket_status\nupdate_ticket_priority\nadd_ticket_note",
+      "options": "add_internal_note\nview_ticket_status\ncreate_helpdesk_ticket\nupdate_ticket_status\nupdate_ticket_priority\nadd_ticket_note\nview_project_status\nview_task_status\ncreate_project_task\nupdate_task_status\nlink_helpdesk_ticket\nreply_helpdesk_ticket",
       "reqd": 1,
       "unique": 1,
       "in_list_view": 1
