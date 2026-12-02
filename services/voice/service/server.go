@@ -36,7 +36,7 @@ func (s *Server) Sweep(now time.Time) {
  s.mu.Lock()
  for k,v:=range s.ended {if !v.After(now){delete(s.ended,k)}}
  for k,v:=range s.sessions {
-  v.mu.Lock();expired:=now.Sub(v.created)>2*time.Hour || (v.caller==nil && now.Sub(v.last)>time.Minute);v.mu.Unlock()
+  v.mu.Lock();expired:=now.Sub(v.created)>2*time.Hour || (v.agent==nil && now.Sub(v.created)>3*time.Minute) || (v.caller==nil && now.Sub(v.last)>time.Minute);v.mu.Unlock()
   if expired {delete(s.sessions,k);s.ended[k]=now.Add(10*time.Minute);closing=append(closing,v)}
  }
  s.mu.Unlock()
