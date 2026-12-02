@@ -13,3 +13,23 @@ Scope approved 2026-12-02: WhatsApp voice calling and IVR (including related que
 - Scope addition (2026-12-02): native same-site Helpdesk integration through the existing integrations registry. Show authorized customer HD Tickets alongside conversation; no separate ticket database, no fuzzy customer-name match, no elevated reads. Later ticket actions reuse the approved custom action framework.
 
 - Merge policy (2026-12-02): user authorizes merging incremental PRs into this fork without waiting for their manual testing. Run automated checks and record any remaining integration/UAT gaps. Do not merge known failing or unsafe changes. Manual user UAT is deferred until development is complete; merge permission does not imply live deployment or permission to modify Meta configuration.
+
+## Unified flow architecture — user decision 2026-12-02
+
+This supersedes the earlier instruction to keep a separate IVR designer. The
+existing Automation > Flows canvas, native palette/inspector, OneChat Flow
+records and version history are the canonical authoring surface for chat,
+voice and future mixed-channel journeys. Do not build another designer.
+Preserve existing messaging flows and their runtime semantics. Legacy
+OneChat IVR Flow definitions and immutable revisions remain available for
+non-destructive import and rollback; never delete or silently rebind them.
+
+Voice is a distinct bounded execution context, not a long-running chat
+worker. The native compiler/adapter is an incremental bridge to the existing
+media engine. Cross-channel transitions must be explicit, resumable, scoped to
+the exact authorized account/contact, idempotent, time-bounded and consent/
+messaging-window aware. Unsupported mixed graphs must fail publication and
+execution rather than skip steps. Do not weaken normal ERPNext/Helpdesk
+document permissions or allow arbitrary callbacks from voice. A call
+invitation is not an outbound call or a guarantee of permission.
+Follow docs/UNIFIED_FLOW_DESIGN.md for the revised development sequence.

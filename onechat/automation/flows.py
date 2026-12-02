@@ -337,6 +337,13 @@ def sessions(flow: str | None = None, status: str | None = None, limit: int | st
 @frappe.whitelist()
 def validate_flow(graph_json: JSON):
 	require_admin()
+	from onechat.calling.unified import has_voice, validate_native
+	if has_voice(graph_json):
+		try:
+			validate_native(graph_json)
+		except ValueError as exc:
+			return {"valid": False, "errors": [str(exc)], "warnings": [], "issues": []}
+		return {"valid": True, "errors": [], "warnings": [], "issues": []}
 	try:
 		graph = engine.Graph(graph_json)
 	except (ValueError, KeyError, TypeError) as error:

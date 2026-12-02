@@ -22,7 +22,11 @@
           :options="FLOW_CATEGORIES.map((value) => ({ label: __(value), value }))"
           @update:model-value="(value) => emit('change', { category: value })"
         />
-        <div class="flex flex-col gap-3 rounded-4 border border-outline-gray-1 p-3">
+        <div v-if="voice" class="rounded-4 border border-outline-gray-1 p-3 text-sm text-ink-gray-6">
+          <p class="font-medium text-ink-gray-8">{{ __('Voice execution') }}</p>
+          <p class="mt-1">{{ __('Each call uses its published definition and bounded media timeouts. An active flow still needs an explicit account routing configuration. Chat reply and error settings do not apply to voice calls.') }}</p>
+        </div>
+        <div v-if="!voice" class="flex flex-col gap-3 rounded-4 border border-outline-gray-1 p-3">
           <Switch
             :model-value="!!flow.stop_on_agent_reply"
             :label="__('Stop when an agent replies')"
@@ -38,7 +42,7 @@
           />
         </div>
 
-        <div class="flex flex-col gap-3 rounded-4 border border-outline-gray-1 p-3">
+        <div v-if="!voice" class="flex flex-col gap-3 rounded-4 border border-outline-gray-1 p-3">
           <div>
             <p class="text-base font-medium text-ink-gray-8">{{ __('When a step fails') }}</p>
             <p class="text-xs text-ink-gray-5">
@@ -99,7 +103,7 @@
           </p>
           <p class="flex gap-2">
             <span class="lucide-smartphone mt-0.5 size-4 shrink-0 text-ink-gray-4" aria-hidden="true" />
-            {{ __('Use Test chat to try the flow as a customer. Nothing is sent.') }}
+            {{ voice ? __('Use Test call to rehearse keypad and timeout paths. No call is placed.') : __('Use Test chat to try the flow as a customer. Nothing is sent.') }}
           </p>
           <p class="flex gap-2">
             <span class="lucide-keyboard mt-0.5 size-4 shrink-0 text-ink-gray-4" aria-hidden="true" />
@@ -119,6 +123,7 @@ import { translate as __ } from '@/translation'
 
 defineProps({
   flow: { type: Object, required: true },
+  voice: { type: Boolean, default: false },
   stepCount: { type: Number, default: 0 },
   edgeCount: { type: Number, default: 0 },
 })

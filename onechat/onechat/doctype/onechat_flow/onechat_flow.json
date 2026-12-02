@@ -61,7 +61,7 @@
    "fieldtype": "Select",
    "in_list_view": 1,
    "label": "Trigger Type",
-   "options": "WhatsApp Incoming\nERPNext Document Event\nScheduled\nManual\nWebhook"
+   "options": "WhatsApp Incoming\nERPNext Document Event\nScheduled\nManual\nWebhook\nWhatsApp Call"
   },
   {
    "fieldname": "flow_0_column_1",
