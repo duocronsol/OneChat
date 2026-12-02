@@ -29,7 +29,8 @@
   "shifts_section",
   "shifts",
   "leave_section",
-  "leaves"
+  "leaves",
+  "last_voice_assigned_at"
  ],
  "fields": [
   {
@@ -170,6 +171,13 @@
    "fieldtype": "Table",
    "label": "Leave",
    "options": "OneChat Leave"
+  },
+  {
+   "fieldname": "last_voice_assigned_at",
+   "fieldtype": "Datetime",
+   "label": "Last voice call assigned",
+   "read_only": 1,
+   "hidden": 1
   }
  ],
  "grid_page_length": 50,
