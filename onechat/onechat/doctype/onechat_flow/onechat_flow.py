@@ -77,6 +77,12 @@ class OneChatFlow(Document):
 	def check_steps(self):
 		from onechat.automation import safety
 		from onechat.automation.engine import Graph
+		from onechat.calling.flow_invitation import validate_graph_invites
+		from onechat.calling.graph import GraphError
+		try:
+			validate_graph_invites(Graph(self.graph_json))
+		except GraphError as exc:
+			frappe.throw(str(exc))
 
 		problems = [
 			row["message"] for row in safety.check_graph(Graph(self.graph_json)) if row["level"] == "error"
@@ -106,6 +112,8 @@ class OneChatFlow(Document):
 			snapshot(self, self.flags.version_note)
 
 	def on_trash(self):
+		from onechat.calling.unified import require_deletable
+		require_deletable(self.name)
 		clear_trigger_cache()
 		schedule_sync()
 

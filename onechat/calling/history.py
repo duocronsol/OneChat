@@ -86,5 +86,7 @@ def journey(name: str):
 		trace = []
 	if not isinstance(trace, list):
 		trace = []
+	from onechat.calling.invitation_tracking import history_context
 	return {"steps": [kind for kind in trace[:100] if isinstance(kind, str) and kind in NODE_TYPES],
+		"invited_from": history_context(doc),
 		"status": doc.status, "flow": getattr(doc, "unified_flow", None) or doc.ivr_flow, "revision": doc.ivr_revision or None}

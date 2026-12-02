@@ -24,8 +24,14 @@ def payload(body, spec):
 	ttl = spec.get("ttl_minutes", 15)
 	if not isinstance(button, str) or not button.strip() or len(button) > 20 or type(ttl) is not int or not 1 <= ttl <= 60:
 		raise ValueError("Invalid call invitation button.")
+	params = {"display_text": button, "ttl_minutes": ttl}
+	if "payload" in spec:
+		from onechat.calling.invitation_tracking import valid_payload
+		if not valid_payload(spec["payload"]):
+			raise ValueError("Invalid call invitation correlation.")
+		params["payload"] = spec["payload"]
 	return {"type": "voice_call", "body": {"text": body}, "action": {
-		"name": "voice_call", "parameters": {"display_text": button, "ttl_minutes": ttl}}}
+		"name": "voice_call", "parameters": params}}
 
 
 def validate_message(doc):

@@ -281,7 +281,7 @@ class Run:
 				self.log(node_id, kind, "Success", output=result.output)
 				return result
 			except Exception as error:
-				if attempt < RETRIES and not self.simulate and safety.transient(error):
+				if kind != "invite_customer_call" and attempt < RETRIES and not self.simulate and safety.transient(error):
 					attempt += 1
 					time.sleep(attempt)
 					continue

@@ -213,3 +213,40 @@ deployment remains unchanged; both live calling flags were left off in the
 previous deployment. The prior 30-increment continuation is reprioritized,
 not represented as completed. B09 is the durable mixed-channel execution
 contract and explicit consent-aware transitions.
+
+## B09 — call invitations and durable journey attribution (2026-12-02)
+
+Built on the canonical B08 merge 7882c605f610747c4385b45843abc1c2bfae2ff2.
+This implements the first cross-channel boundary, not the complete
+30-increment mixed-channel execution plan.
+
+| Deliverable | Status |
+|---|---|
+| Native Invite customer to call action, Sent/Error outputs and recipe | Implemented |
+| WhatsApp-only trigger validation, literal invitation configuration | Implemented |
+| Explicit non-Administrator automation identity and contact/account/window checks | Implemented |
+| Side-effect-free simulation and no automatic provider retry | Implemented |
+| Opt-in durable invitation record, one session/node key, random CTA correlation | Implemented |
+| Exact authenticated inbound offer correlation, expiry and row-locked claim | Implemented |
+| Redacted origin flow/version in call journey history | Implemented |
+| Archived native publication equality, native version immutability and deletion guards | Implemented |
+| Durable same-graph pause/resume and voice-to-chat continuation | Pending |
+| Shared variables, verified ERPNext/Helpdesk reads, agent handoff context | Pending |
+| Live Portal migration and Meta/browser integration UAT | Pending |
+
+Evidence: 186/186 isolated Python regressions (28 additional over B08),
+job job_01M8VYC82H00TBHAQ972N0P0Y8 exit 0; real Frappe import check
+job job_01M8VYFTX8007A9AHD2TC3CRF7 exit 0. Tests are not live provider calls
+or MariaDB concurrency integration tests. Go media source unchanged.
+New DocType and ledger field require migration; no site deployed in this cycle.
+
+CTA sending remains subject to the existing voice and CTA account gates,
+and attribution requires onechat_voice_correlated_invitation_accounts.
+A valid provider-echoed payload is necessary for attribution: absent, invalid,
+expired or mismatched payloads leave inbound routing unchanged. A successful
+local send pipeline is not a delivery receipt. No claim of exactly-once
+provider delivery across an ambiguous network failure or transaction rollback.
+No automatic resume or routing override after claiming an invitation.
+
+Final frontend production build and generated page/service worker checks:
+job job_01M8VYFR6Z00AWC3H0ZFNGEYVE exit 0, FULL_FRONTEND_CHECKS_PASS.

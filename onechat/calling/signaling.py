@@ -37,6 +37,7 @@ class CallEvent:
 	timestamp: str
 	sdp: str = field(default="", repr=False)
 	sdp_type: str = ""
+	cta_payload: str = field(default="", repr=False)
 
 	def event_key(self):
 		return hashlib.sha256(json.dumps([self.phone_id, self.call_id, self.event, self.timestamp, self.sdp_type], separators=(",", ":")).encode()).hexdigest()
@@ -67,7 +68,12 @@ def normalize(change, expected_phone_id):
 		timestamp = str(call.get("timestamp") or "")
 		if not timestamp.isdecimal() or len(timestamp) > 16:
 			raise SignalError("Invalid calling timestamp.")
-		out.append(CallEvent(checked_id(str(expected_phone_id)), checked_id(call.get("id")), event, direction, checked_id(peer), timestamp, sdp, kind))
+		# Attribution is optional; malformed/foreign payloads must not break
+		# ordinary calls. Only the coordinator's opaque token format is kept.
+		from onechat.calling.invitation_tracking import valid_payload
+		cta = call.get("cta_payload")
+		cta = cta if valid_payload(cta) else ""
+		out.append(CallEvent(checked_id(str(expected_phone_id)), checked_id(call.get("id")), event, direction, checked_id(peer), timestamp, sdp, kind, cta))
 	return out
 
 

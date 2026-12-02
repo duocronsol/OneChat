@@ -27,14 +27,18 @@
         <p>{{ __('Duration') }} {{ duration(row.duration_seconds) }}</p>
         <p class="text-ink-gray-5">{{ __('Wait') }} {{ duration(row.wait_seconds) }}</p>
       </div>
-      <Button variant="ghost" size="sm" :label="__('IVR journey')" :disabled="journeyLoading" @click="showJourney(row)" />
+      <Button variant="ghost" size="sm" :label="__('Call journey')" :disabled="journeyLoading" @click="showJourney(row)" />
       <Button variant="ghost" size="sm" :label="__('Conversation')" @click="router.push({ name: 'Inbox', params: { contact: row.contact } })" />
     </div>
     <div v-if="journey" class="rounded-4 border border-outline-gray-2 p-3 text-sm">
       <div class="flex items-center justify-between">
-        <p class="font-medium">{{ __('IVR journey') }} · {{ journey.contact }} <span v-if="journey.revision" class="text-xs text-ink-gray-5">· {{ __('Version {0}').format(journey.revision) }}</span></p>
+        <p class="font-medium">{{ __('Call journey') }} · {{ journey.contact }} <span v-if="journey.revision" class="text-xs text-ink-gray-5">· {{ __('Version {0}').format(journey.revision) }}</span></p>
         <Button variant="ghost" size="sm" :label="__('Close')" @click="journey = null" />
       </div>
+      <p v-if="journey.invited_from" class="mt-2 flex flex-wrap items-center gap-1.5 text-xs text-ink-gray-6">
+        <Badge theme="blue">{{ __('Chat invitation') }}</Badge>
+        {{ journey.invited_from.flow }} <span v-if="journey.invited_from.revision">{{ __('Version {0}').format(journey.invited_from.revision) }}</span>
+      </p>
       <p v-if="journey.steps.length" class="mt-2 break-words">{{ journey.steps.map(step => __(step.replaceAll('_', ' '))).join(' → ') }}</p>
       <p v-else class="mt-2 text-ink-gray-5">{{ __('No IVR steps recorded for this call.') }}</p>
     </div>
