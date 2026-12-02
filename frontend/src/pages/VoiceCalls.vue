@@ -25,6 +25,7 @@
         <Button variant="ghost" :label="__('Conversation')" :disabled="busy" @click="router.push({ name: 'Inbox', params: { contact: row.contact } })" />
       </div>
     </div>
+    <VoiceHistoryPanel />
   </div>
 </template>
 
@@ -32,6 +33,8 @@
 import { onBeforeUnmount, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { Badge, Button, ErrorMessage, call } from 'frappe-ui'
+import VoiceHistoryPanel from '@/components/Inbox/VoiceHistoryPanel.vue'
+import { embedded } from '@/data/embed'
 import AppHeader from '@/components/Layouts/AppHeader.vue'
 import { useVoiceCall } from '@/composables/useVoiceCall'
 import { errorMessage, formatDateTime } from '@/utils/format'
@@ -52,7 +55,7 @@ async function load() {
     const result = await call('onechat.calling.agent.calls')
     if (!alive) return
     rows.value = result.rows || []
-    enabled.value = result.enabled
+    enabled.value = result.enabled && !embedded
   } catch (err) {
     if (alive) error.value = errorMessage(err)
   } finally { loading.value = false }
