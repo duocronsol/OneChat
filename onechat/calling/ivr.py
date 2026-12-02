@@ -51,7 +51,7 @@ class Transport:
 	def status(self):
 		# End the read transaction before any network wait so remote hangup and
 		# agent claims are visible on the next poll (MariaDB repeatable read).
-		row = frappe.db.get_value(CALL, self.name, ["status", "agent"], as_dict=True)
+		row = frappe.db.get_value(CALL, self.name, ["status", "agent", "first_agent_at"], as_dict=True)
 		frappe.db.rollback()
 		return row
 
@@ -100,11 +100,11 @@ class Transport:
 
 	def claimed(self):
 		row = self.status()
-		return True if row and row.status in ("Connected", "Held") and row.agent else None
+		return True if row and row.first_agent_at else None
 
 	def unqueue(self):
 		doc = lock(self.name)
-		if not doc or doc.status != "Queued":
+		if not doc or doc.status != "Queued" or doc.first_agent_at:
 			frappe.db.rollback()
 			return False
 		doc.status = "IVR"
@@ -132,7 +132,7 @@ def run(name):
 		frappe.db.rollback()
 		return
 	doc.ivr_trace = json.dumps(transport.steps)[:4000]
-	if doc.status in ("IVR", "Queued"):
+	if doc.status in ("IVR", "Queued") and not doc.first_agent_at:
 		doc.status = "Completed" if result == "ended" else "Failed"
 		doc.ended_at = now_datetime()
 		doc.save(ignore_permissions=True)
