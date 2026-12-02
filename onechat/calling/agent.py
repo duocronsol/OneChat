@@ -51,14 +51,17 @@ def answer(name: str, sdp: str):
 	guard()
 	if not enabled() or not isinstance(sdp, str) or len(sdp.encode()) > MAX_BODY or not sdp.startswith("v=0"):
 		frappe.throw(_("Calling is unavailable."))
+	# Lock the agent before a call row, and use a current (locking) read rather
+	# than an earlier transaction snapshot when enforcing one active call.
+	frappe.db.sql("select name from `tabUser` where name=%s for update", (frappe.session.user,))
+	active = frappe.db.sql("select name from `tabOneChat Voice Call` where agent=%s and status in ('Connected','Held') for update",
+		(frappe.session.user,))
+	if active:
+		frappe.throw(_("Finish your current call first."))
 	doc = lock(name)
 	require_visible(doc)
 	if not account_enabled(doc.account):
 		frappe.throw(_("Calling is not enabled for this account."))
-	# One browser agent may claim only one call, including across tabs.
-	frappe.db.sql("select name from `tabUser` where name=%s for update", (frappe.session.user,))
-	if frappe.db.exists(CALL, {"agent": frappe.session.user, "status": ["in", ["Connected", "Held"]]}):
-		frappe.throw(_("Finish your current call first."))
 	if doc.status != "Ringing" or not doc.prepared or doc.agent:
 		frappe.throw(_("Call is no longer available."))
 	meta_answer = frappe.cache().get_value("onechat:voice:answer:" + name)
