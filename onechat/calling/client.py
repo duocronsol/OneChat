@@ -1,0 +1,42 @@
+"""Private, signed Frappe-to-voice control client."""
+import json
+import time
+from urllib.parse import urlsplit
+from uuid import uuid4
+
+import requests
+
+from onechat.calling.signaling import MAX_BODY, SignalError, signature
+
+
+def request_voice(site, phone_id, call_id, op, sdp=None):
+	import frappe
+
+	base = str(frappe.conf.get("onechat_voice_url") or "").rstrip("/")
+	secret = str(frappe.conf.get("onechat_voice_secret") or "").encode()
+	url = urlsplit(base)
+	if (url.scheme not in ("http", "https") or not url.hostname or url.username or url.password
+		or url.path or url.query or url.fragment
+		or (url.scheme == "http" and url.hostname not in ("127.0.0.1", "::1", "localhost"))):
+		raise SignalError("Invalid voice service configuration.")
+	payload = {"site": site, "account": phone_id, "call": call_id, "op": op}
+	if sdp is not None:
+		payload["sdp"] = sdp
+	body = json.dumps(payload, separators=(",", ":")).encode()
+	stamp, nonce = int(time.time()), uuid4().hex
+	headers = {"Content-Type": "application/json", "X-Voice-Timestamp": str(stamp),
+		"X-Voice-Nonce": nonce, "X-Voice-Signature": signature(secret, body, stamp, nonce)}
+	try:
+		with requests.post(base + "/v1/session", data=body, headers=headers, timeout=(3, 18),
+			allow_redirects=False, stream=True) as response:
+			if response.status_code != 200:
+				raise SignalError("Voice service rejected the request.")
+			raw = response.raw.read(MAX_BODY + 1, decode_content=True)
+			if len(raw) > MAX_BODY:
+				raise SignalError("Voice service response exceeded limit.")
+			value = json.loads(raw)
+			if not isinstance(value, dict):
+				raise SignalError("Invalid voice service response.")
+			return value
+	except (requests.RequestException, ValueError, OSError):
+		raise SignalError("Voice service unavailable.") from None
