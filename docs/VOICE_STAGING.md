@@ -2,8 +2,8 @@
 
 B03 implements a runnable voice sidecar and a direct inbound staging path. This
 does not enable production calling or replace the existing chat flow builder.
-The visual IVR definitions from B02 are not yet connected to audio playback or
-live call routing. Do not set the flags on Portal until release approval.
+B04 connects published IVR definitions to an explicitly selected account's
+staging call path, bounded prompt playback and team queues. Do not set the flags on Portal until release approval.
 
 ## Build and test
 
@@ -72,13 +72,49 @@ message webhook branch remains unchanged for non-call events.
   unambiguous existing full-number/account contact match; unknown callers and
   BSUID-only identities are recorded but are not routed to ordinary agents.
 - The browser is a page-local softphone; navigation ends a call after
-  confirmation. Global notification and persistent softphone are pending.
-- Hold pauses forwarding; hold music, recording, TTS, playback and actual
-  IVR execution, team queue transfer, voice-call CTA, outbound calling and
-  short-lived TURN credential issuance remain pending.
+  confirmation. Global incoming call notices are implemented; the persistent softphone remains pending.
+- Hold pauses forwarding; hold music, recording, attended transfer, voice-call CTA,
+  outbound calling and short-lived TURN credential issuance remain pending.
+- B04 supports blind team transfer subject to account, membership and contact access.
+  Team transfer does not modify the existing chat assignment or bypass its visibility.
+  Agent rotation/automatic ringing remains pending.
 - The call ledger uses SQL row locks and a unique deterministic key. The
   isolated tests mock Frappe; real database concurrency and transaction behavior
   need staging verification. Pre-accept/accept timing and job latency also
   need real Meta testing.
 - No arbitrary HTTP callback, outbound call, recording or production deployment
   is enabled by this increment.
+
+
+## B04: opt-in IVR configuration
+
+After staging schema migration, publish a voice graph using Automation > IVR flows.
+Add `onechat_voice_ivr_flows` to the staging site configuration as a mapping
+from exact OneChat Account document name to exact published OneChat IVR Flow
+document name. Accounts not in this mapping retain the direct staging call path.
+Both existing activation flags and the exact account allowlist remain required.
+Each call freezes the root and linked published definitions before accepting.
+An invalid mapping or unauthorized destination fails closed.
+
+Service environment for prompts:
+- ONECHAT_VOICE_PROMPT_DIR: trusted read-only directory of pre-rendered Opus
+  prompts, named by the SHA-256 hex digest of the exact UTF-8 prompt text
+  followed by .ogg. One logical Ogg stream, one 20 ms Opus frame per packet,
+  maximum 30 seconds and 2 MiB. No caller-supplied file path.
+- ONECHAT_VOICE_TTS: optional absolute path to espeak-ng executable.
+- ONECHAT_VOICE_FFMPEG: optional absolute path to ffmpeg executable with libopus.
+  Both are required for local on-demand synthesis when a matching asset is
+  absent. Fixed English voice in this increment. The service does not install
+  either tool or send text to an external provider. Synthesis is bounded by
+  output size and a 12-second process timeout; overlong or invalid prompts fail.
+
+For staging only, prepare short prompts and verify playback over the actual
+Meta media path. The automated Go test verifies an Opus test packet crosses a
+real local Pion peer connection, not audible synthesized speech. eSpeak and
+FFmpeg were not found on the isolated Pilot execution PATH; their installation
+and real voice-quality testing remain prerequisites if using synthesis.
+The worker has a 150-second IVR budget and uses the existing long queue, so
+dedicated worker capacity and Meta pre-accept/accept latency must be evaluated
+before production. Numeric gather is consumed/discarded, not used to authorize
+ERPNext access. Raw keypad digits are not persisted. HTTP callbacks remain
+blocked. Unknown callers and BSUID-only identities are still not routed.
