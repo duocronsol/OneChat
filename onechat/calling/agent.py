@@ -14,7 +14,9 @@ def guard():
 
 
 def visible(doc):
+	team = getattr(doc, "queue_team", None)
 	return bool(doc.contact and accounts.can_use(doc.account)
+		and (not team or team in visibility.teams_of(frappe.session.user))
 		and visibility.can_see(doc.contact) and can_read("OneChat Contact", doc.contact))
 
 
@@ -24,7 +26,7 @@ def require_visible(doc):
 
 
 def public(doc):
-	return {k: doc.get(k) for k in ("name", "contact", "account", "status", "agent", "started_at", "ended_at", "prepared")}
+	return {k: doc.get(k) for k in ("name", "contact", "account", "status", "agent", "started_at", "ended_at", "prepared", "queue_team")}
 
 
 @frappe.whitelist()
@@ -33,8 +35,8 @@ def calls(contact=None):
 	if contact:
 		visibility.check(contact)
 	rows = frappe.get_all(CALL, filters={"contact": contact} if contact else {
-		"status": ["in", ["Ringing", "Connected", "Held"]], "creation": [">", add_to_date(now_datetime(), hours=-2)]},
-		fields=["name", "contact", "account", "status", "agent", "started_at", "ended_at", "prepared"],
+		"status": ["in", ["Ringing", "Queued", "Connected", "Held"]], "creation": [">", add_to_date(now_datetime(), hours=-2)]},
+		fields=["name", "contact", "account", "status", "agent", "started_at", "ended_at", "prepared", "queue_team"],
 		order_by="creation desc", limit_page_length=100)
 	return {"enabled": enabled(), "rows": [public(row) for row in rows if visible(row)]}
 
@@ -62,16 +64,18 @@ def answer(name: str, sdp: str):
 	require_visible(doc)
 	if not account_enabled(doc.account):
 		frappe.throw(_("Calling is not enabled for this account."))
-	if doc.status != "Ringing" or not doc.prepared or doc.agent:
+	if doc.status not in ("Ringing", "Queued") or not doc.prepared or doc.agent:
 		frappe.throw(_("Call is no longer available."))
 	meta_answer = frappe.cache().get_value("onechat:voice:answer:" + name)
-	if not meta_answer:
+	if not doc.provider_accepted and not meta_answer:
 		frappe.throw(_("Call offer expired."))
 	try:
 		agent_answer = control(doc, "agent_offer", sdp).get("sdp")
 		if not agent_answer:
 			raise SignalError("No media answer.")
-		send(account_for(doc), doc.call_id, "accept", meta_answer)
+		if not doc.provider_accepted:
+			send(account_for(doc), doc.call_id, "accept", meta_answer)
+			doc.provider_accepted = 1
 	except Exception:
 		# Cleanup peer on a failed accept; never leak upstream request/response bodies.
 		close_media(name)
@@ -81,8 +85,8 @@ def answer(name: str, sdp: str):
 		return {"error": _("Unable to connect call."), "call": public(doc)}
 	doc.agent = frappe.session.user
 	doc.status = "Connected"
-	doc.accepted_at = now_datetime()
-	doc.agent_seen_at = doc.accepted_at
+	doc.accepted_at = doc.accepted_at or now_datetime()
+	doc.agent_seen_at = now_datetime()
 	doc.save(ignore_permissions=True)
 	frappe.cache().delete_value("onechat:voice:answer:" + name)
 	return {"sdp": agent_answer, "call": public(doc)}
