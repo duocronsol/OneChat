@@ -150,6 +150,9 @@ def prepare(name):
 	finally:
 		frappe.cache().delete_value("onechat:voice:offer:" + name)
 	doc.save(ignore_permissions=True)
+	if doc.status == "Ringing" and doc.prepared:
+		from onechat.calling.notify import incoming
+		incoming(doc)
 
 
 def expire_calls():
@@ -157,11 +160,14 @@ def expire_calls():
 	if not enabled():
 		return
 	cutoff = add_to_date(now_datetime(), minutes=-3)
-	rows = frappe.get_all(CALL, filters={"status": ["in", ["Ringing", "IVR", "Queued"]], "creation": ["<", cutoff]},
+	rows = frappe.get_all(CALL, filters={"status": ["in", ["Ringing", "IVR"]], "creation": ["<", cutoff]},
+		pluck="name", limit_page_length=100)
+	rows += frappe.get_all(CALL, filters={"status": "Queued", "queue_since": ["<", cutoff]},
 		pluck="name", limit_page_length=100)
 	for name in rows:
 		doc = lock(name)
-		if doc and doc.status in ("Ringing", "IVR", "Queued"):
+		if doc and ((doc.status in ("Ringing", "IVR") and doc.creation < cutoff) or
+			(doc.status == "Queued" and doc.queue_since and doc.queue_since < cutoff)):
 			doc.status = "Missed"
 			doc.ended_at = now_datetime()
 			doc.save(ignore_permissions=True)
