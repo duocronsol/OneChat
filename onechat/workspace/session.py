@@ -108,6 +108,7 @@ def me():
 		"image": user.user_image,
 		"is_admin": is_admin(),
 		"is_system_manager": is_system_manager(),
+		"voice_enabled": bool(cint(frappe.conf.get("onechat_voice_enabled")) and cint(frappe.conf.get("onechat_voice_staging_enabled"))),
 		"availability": frappe.db.get_value("OneChat User", {"user": user.name}, "availability")
 		or "Available",
 		"language": frappe.local.lang or user.language or "en",
