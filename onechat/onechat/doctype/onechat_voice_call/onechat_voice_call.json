@@ -18,7 +18,8 @@
     "accepted_at",
     "ended_at",
     "offer_received",
-    "prepared"
+    "prepared",
+    "agent_seen_at"
   ],
   "fields": [
     {
@@ -121,6 +122,13 @@
       "fieldname": "prepared",
       "label": "Media prepared",
       "fieldtype": "Check",
+      "read_only": 1,
+      "no_copy": 1
+    },
+    {
+      "fieldname": "agent_seen_at",
+      "label": "Agent last seen",
+      "fieldtype": "Datetime",
       "read_only": 1,
       "no_copy": 1
     }
