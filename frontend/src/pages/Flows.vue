@@ -1,6 +1,9 @@
 <template>
   <AppHeader>
     <template #actions>
+      <Dropdown :options="legacyMenu" align="end">
+        <Button variant="subtle" icon-left="lucide-phone-call" :label="__('Legacy IVR')" />
+      </Dropdown>
       <Button variant="solid" icon-left="lucide-plus" :label="__('New flow')" data-tour="new-flow" @click="gallery = true" />
     </template>
   </AppHeader>
@@ -14,7 +17,7 @@
       :empty-title="__('No flows yet')"
       :empty-description="
         __(
-          'Build chatbots and automations for WhatsApp and Instagram: welcome menus, questions, lead capture, order lookups and reminders.',
+          'Build messaging and voice automations: welcome menus, questions, IVR, lead capture, order lookups and reminders.',
         )
       "
       export-name="automation-flows"
@@ -73,6 +76,7 @@
   </div>
 
   <RecipeGallery v-model:open="gallery" @pick="create" />
+  <LegacyVoiceImport v-model:open="importOpen" @imported="openImported" />
 </template>
 
 <script setup>
@@ -83,6 +87,7 @@ import { Badge, Button, Dropdown, Switch, call, toast } from 'frappe-ui'
 import AppHeader from '@/components/Layouts/AppHeader.vue'
 import DocListView from '@/components/Common/DocListView.vue'
 import RunStatusBadge from '@/components/Automation/RunStatusBadge.vue'
+import LegacyVoiceImport from '@/components/FlowBuilder/LegacyVoiceImport.vue'
 import RecipeGallery from '@/components/FlowBuilder/RecipeGallery.vue'
 import { FLOW_CATEGORIES, FLOW_TRIGGER_TYPES, triggerLabel } from '@/components/FlowBuilder/nodeTypes'
 import { useDocList } from '@/composables/useDocList'
@@ -95,6 +100,7 @@ defineProps({
 })
 
 const TRIGGER_STYLES = {
+  'WhatsApp Call': { icon: 'lucide-phone-incoming', tile: 'bg-surface-blue-2 text-ink-blue-7' },
   'WhatsApp Incoming': { icon: 'lucide-message-circle', tile: 'bg-surface-green-2 text-ink-green-7' },
   'ERPNext Document Event': { icon: 'lucide-file-text', tile: 'bg-surface-blue-2 text-ink-blue-7' },
   Scheduled: { icon: 'lucide-calendar-clock', tile: 'bg-surface-amber-2 text-ink-amber-7' },
@@ -104,6 +110,7 @@ const TRIGGER_STYLES = {
 
 const TRIGGER_THEMES = {
   'WhatsApp Incoming': 'green',
+  'WhatsApp Call': 'blue',
   'ERPNext Document Event': 'blue',
   Scheduled: 'amber',
   Manual: 'gray',
@@ -115,6 +122,12 @@ const ui = useUI()
 const toggling = ref(null)
 const lastRuns = ref({})
 const gallery = ref(false)
+const importOpen = ref(false)
+const legacyMenu = [
+  { label: __('Import inactive copy'), icon: 'lucide-copy', onClick: () => { importOpen.value = true } },
+  { label: __('Manage existing IVR definitions'), icon: 'lucide-phone-call', onClick: () => router.push({ name: 'IVRFlows' }) },
+]
+function openImported(name) { openFlow(name) }
 
 const list = useDocList({
   doctype: 'OneChat Flow',

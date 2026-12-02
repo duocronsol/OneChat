@@ -32,7 +32,7 @@ class OneChatFlow(Document):
 		run_count: DF.Int
 		stop_on_agent_reply: DF.Check
 		trigger_type: DF.Literal[
-			"WhatsApp Incoming", "ERPNext Document Event", "Scheduled", "Manual", "Webhook"
+			"WhatsApp Incoming", "WhatsApp Call", "ERPNext Document Event", "Scheduled", "Manual", "Webhook"
 		]
 
 	# end: auto-generated types
@@ -58,12 +58,24 @@ class OneChatFlow(Document):
 		trigger_nodes = [node for node in graph["nodes"] if is_trigger(node)]
 		if not trigger_nodes and self.is_active:
 			frappe.throw(_("Active flow must have at least one trigger node"))
-		if self.is_active and (self.has_value_changed("is_active") or self.has_value_changed("graph_json")):
+		if self.is_active and (self.has_value_changed("is_active") or self.has_value_changed("graph_json") or self.has_value_changed("trigger_type")):
 			self.check_steps()
 
 	def check_steps(self):
+		from onechat.calling.unified import validate_native
+		from onechat.calling.graph import GraphError
+		try:
+			if validate_native(self.graph_json, self.trigger_type, lambda team: bool(frappe.db.exists("OneChat Team", team))):
+				return
+		except GraphError as exc:
+			frappe.throw(str(exc))
 		from onechat.automation import safety
 		from onechat.automation.engine import Graph
+		from onechat.calling.flow_invitation import validate_graph_invites
+		try:
+			validate_graph_invites(Graph(self.graph_json))
+		except GraphError as exc:
+			frappe.throw(str(exc))
 
 		problems = [
 			row["message"] for row in safety.check_graph(Graph(self.graph_json)) if row["level"] == "error"
@@ -87,12 +99,14 @@ class OneChatFlow(Document):
 	def on_update(self):
 		clear_trigger_cache()
 		schedule_sync()
-		if self.is_active and (self.has_value_changed("is_active") or self.has_value_changed("graph_json")):
+		if self.is_active and (self.has_value_changed("is_active") or self.has_value_changed("graph_json") or self.has_value_changed("trigger_type")):
 			from onechat.automation.versions import snapshot
 
 			snapshot(self, self.flags.version_note)
 
 	def on_trash(self):
+		from onechat.calling.unified import require_deletable
+		require_deletable(self.name)
 		clear_trigger_cache()
 		schedule_sync()
 

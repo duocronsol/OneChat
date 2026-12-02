@@ -32,8 +32,10 @@
             v-for="item in group.items"
             :key="item.type"
             type="button"
-            draggable="true"
-            class="flex w-full cursor-grab items-center gap-2.5 rounded-4 px-2 py-1.5 text-left hover:bg-surface-gray-2 active:cursor-grabbing"
+            :draggable="!(hasTrigger && !voice && isVoiceType(item.type))"
+            :disabled="hasTrigger && !voice && isVoiceType(item.type)"
+            :title="hasTrigger && !voice && isVoiceType(item.type) ? __('Voice-only step: start with Customer makes a call.') : undefined"
+            class="flex w-full cursor-grab items-center gap-2.5 rounded-4 px-2 py-1.5 text-left hover:bg-surface-gray-2 active:cursor-grabbing disabled:cursor-not-allowed disabled:opacity-50"
             @dragstart="(event) => onDragStart(event, item.type)"
             @click="emit('add', item.type)"
           >
@@ -55,10 +57,11 @@
 import TruncatedText from '@/components/Common/TruncatedText.vue'
 import { computed, ref } from 'vue'
 import { FormControl, ScrollArea } from 'frappe-ui'
+import { VOICE_TRIGGER, isVoiceType } from './voiceCatalog'
 import { CATEGORIES, COLORS, NODE_TYPES } from './nodeTypes'
 import { translate as __ } from '@/translation'
 
-const props = defineProps({ channel: { type: String, default: 'WhatsApp' } })
+const props = defineProps({ channel: { type: String, default: 'WhatsApp' }, voice: Boolean, hasTrigger: Boolean })
 
 const emit = defineEmits(['add'])
 
@@ -71,7 +74,9 @@ const groups = computed(() => {
   return CATEGORIES.map((category) => ({
     ...category,
     items: NODE_TYPES.filter(
-      (item) => item.category === category.key && !item.hidden && !(props.channel === 'Instagram' && item.whatsappOnly),
+      (item) => item.category === category.key && !item.hidden && !(props.channel === 'Instagram' && item.whatsappOnly) &&
+        (props.voice ? isVoiceType(item.type) : !props.hasTrigger || !isVoiceType(item.type) || item.type !== VOICE_TRIGGER) &&
+        !(props.hasTrigger && item.category === 'trigger' && isVoiceType(item.type)),
     ).filter(
       (item) =>
         !text ||

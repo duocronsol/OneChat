@@ -50,6 +50,36 @@ function flow(graph) {
 
 export const RECIPES = [
   {
+    key: 'invite_call', title: 'Chat to call invitation', description: 'Offer a WhatsApp call after a customer asks for an agent. The customer chooses whether to call.',
+    icon: 'lucide-phone-call', category: 'Support', needs: 'Voice',
+    build: () => flow(layout([
+      step('start', 'message_received', { channel: 'WhatsApp', match: 'keywords', keywords: [{ value: 'call me' }] }),
+      step('invite', 'invite_customer_call', { text: 'Would you like to speak to our team? Tap Call now.', button: 'Call now', ttl_minutes: 15 }),
+      step('done', 'end'),
+      step('fallback', 'handover', { text: 'Someone from our team will help you here.' }),
+    ], [link('start', 'invite'), link('invite', 'done', 'sent'), link('invite', 'fallback', 'error')])),
+  },
+  {
+    key: 'voice_welcome', title: 'IVR welcome menu', description: 'Greet callers, offer keypad choices and handle no selection.',
+    icon: 'lucide-phone-incoming', category: 'Customer Service', needs: 'Voice',
+    build: () => flow(layout([
+      step('start', 'incoming_call_trigger'), step('welcome', 'voice_speak', { prompt: 'Welcome. Thank you for calling.' }),
+      step('menu', 'voice_menu', { prompt: 'Press one for information, or two to end the call.', keys: '12' }),
+      step('info', 'voice_hangup', { prompt: 'Thank you for your interest. Please message our team for more information.' }),
+      step('bye', 'voice_hangup', { prompt: 'Thank you for calling.' }),
+      step('timeout', 'voice_hangup', { prompt: 'No selection was received. Please call again.' }),
+    ], [link('start', 'welcome'), link('welcome', 'menu'), link('menu', 'info', 'digit:1'), link('menu', 'bye', 'digit:2'), link('menu', 'timeout', 'max_retries')])),
+  },
+  {
+    key: 'voice_hours', title: 'After-hours IVR', description: 'Use local business hours and provide a different greeting after closing.',
+    icon: 'lucide-clock', category: 'Customer Service', needs: 'Voice',
+    build: () => flow(layout([
+      step('start', 'incoming_call_trigger'), step('hours', 'voice_hours'),
+      step('open', 'voice_hangup', { prompt: 'Our team is available. Please message us for assistance.' }),
+      step('closed', 'voice_hangup', { prompt: 'Our office is closed. Please contact us during business hours.' }),
+    ], [link('start', 'hours'), link('hours', 'open', 'in_hours'), link('hours', 'closed', 'out_of_hours')])),
+  },
+  {
     key: 'ai_agent',
     title: 'AI Agent',
     description:

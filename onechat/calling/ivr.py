@@ -121,7 +121,7 @@ class Transport:
 
 def run(name):
 	transport = Transport(name)
-	root = transport.doc.ivr_flow
+	root = getattr(transport.doc, "automation_flow", None) or transport.doc.ivr_flow
 	try:
 		flows = json.loads(frappe.cache().get_value("onechat:voice:flows:" + name) or "{}")
 		frappe.db.rollback()

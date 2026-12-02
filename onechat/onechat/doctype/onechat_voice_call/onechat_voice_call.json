@@ -21,6 +21,7 @@
     "prepared",
     "agent_seen_at",
     "queue_team",
+    "automation_flow",
     "ivr_flow",
     "ivr_revision",
     "ivr_trace",
@@ -274,6 +275,14 @@
       "label": "Last transferring agent",
       "fieldtype": "Link",
       "options": "User",
+      "read_only": 1,
+      "no_copy": 1
+    },
+    {
+      "fieldname": "automation_flow",
+      "label": "Native automation flow",
+      "fieldtype": "Link",
+      "options": "OneChat Flow",
       "read_only": 1,
       "no_copy": 1
     }

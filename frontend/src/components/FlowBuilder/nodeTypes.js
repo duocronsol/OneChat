@@ -1,4 +1,5 @@
 import { CATALOG } from './catalog'
+import { VOICE_CATALOG } from './voiceCatalog'
 
 export { CATEGORIES } from './catalog'
 
@@ -31,10 +32,11 @@ export const DOC_EVENTS = [
   { value: 'on_update_after_submit', label: 'On update after submit' },
 ]
 
-export const FLOW_TRIGGER_TYPES = ['WhatsApp Incoming', 'ERPNext Document Event', 'Scheduled', 'Manual', 'Webhook']
+export const FLOW_TRIGGER_TYPES = ['WhatsApp Incoming', 'WhatsApp Call', 'ERPNext Document Event', 'Scheduled', 'Manual', 'Webhook']
 
 const TRIGGER_LABELS = {
   'WhatsApp Incoming': 'Customer message',
+  'WhatsApp Call': 'Customer call',
   'ERPNext Document Event': 'Record changes',
   Scheduled: 'Schedule',
   Manual: 'Started by an agent',
@@ -330,7 +332,7 @@ const LEGACY = [
   },
 ]
 
-export const NODE_TYPES = [...CATALOG, ...LEGACY]
+export const NODE_TYPES = [...CATALOG, ...VOICE_CATALOG, ...LEGACY]
 
 const ALIASES = {
   create_sales_order: 'create_from_order',

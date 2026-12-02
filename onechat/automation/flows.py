@@ -37,7 +37,7 @@ EDITABLE = (
 )
 WAITING = ("Waiting", "Running")
 LEFT = ("Expired", "Stopped")
-WHATSAPP_ONLY_STEPS = {"send_template", "send_form", "send_products", "send_to_records"}
+WHATSAPP_ONLY_STEPS = {"send_template", "send_form", "send_products", "send_to_records", "invite_customer_call"}
 
 
 @frappe.whitelist()
@@ -195,6 +195,8 @@ def flow_stats(flow_name: str, days: int | str = 30):
 def delete_flow(flow_name: str):
 	require_admin()
 	require(FLOW, "delete")
+	from onechat.calling.unified import require_deletable
+	require_deletable(flow_name)
 	for name in frappe.get_all(
 		SESSION,
 		filters={"flow": flow_name, "status": ["in", engine.OPEN]},
@@ -337,12 +339,25 @@ def sessions(flow: str | None = None, status: str | None = None, limit: int | st
 @frappe.whitelist()
 def validate_flow(graph_json: JSON):
 	require_admin()
+	from onechat.calling.unified import contains_voice, compile_voice
+	from onechat.calling.graph import GraphError
+	if contains_voice(graph_json):
+		try:
+			compile_voice(graph_json, lambda team: bool(frappe.db.exists("OneChat Team", team)))
+			return {"valid": True, "errors": [], "warnings": [], "issues": []}
+		except GraphError as exc:
+			return {"valid": False, "errors": [str(exc)], "warnings": [], "issues": []}
 	try:
 		graph = engine.Graph(graph_json)
 	except (ValueError, KeyError, TypeError) as error:
 		return {"valid": False, "errors": [str(error)], "warnings": []}
 
 	errors, warnings = [], []
+	from onechat.calling.flow_invitation import validate_graph_invites
+	try:
+		validate_graph_invites(graph)
+	except GraphError as exc:
+		errors.append(str(exc))
 	if not graph.nodes:
 		errors.append(_("Add at least one step."))
 	trigger = graph.trigger()

@@ -87,4 +87,4 @@ def journey(name: str):
 	if not isinstance(trace, list):
 		trace = []
 	return {"steps": [kind for kind in trace[:100] if isinstance(kind, str) and kind in NODE_TYPES],
-		"status": doc.status, "flow": doc.ivr_flow, "revision": doc.ivr_revision or None}
+		"status": doc.status, "flow": getattr(doc, "automation_flow", None) or doc.ivr_flow, "revision": doc.ivr_revision or None}

@@ -133,15 +133,20 @@ def prepare(name):
 			raise SignalError("Account changed.")
 		from onechat.calling.ivr import configured_flow, snapshot
 
-		root = configured_flow(doc.account)
-		flows = snapshot(doc.account, root) if root else None
+		from onechat.calling.unified import configured_native, frozen_native
+		from onechat.calling.ivr import team_allowed
+		native = configured_native(doc.account)
+		root = native or configured_flow(doc.account)
+		flows = ({root: frozen_native(doc.account, root, team_allowed)} if native else
+			snapshot(doc.account, root) if root else None)
 		send(account, doc.call_id, "pre_accept", answer)
 		if root:
 			frappe.cache().set_value("onechat:voice:flows:" + name, frappe.as_json(flows), expires_in_sec=240)
 			send(account, doc.call_id, "accept", answer)
 			doc.provider_accepted = 1
 			doc.accepted_at = now_datetime()
-			doc.ivr_flow = root
+			doc.ivr_flow = None if native else root
+			doc.automation_flow = root if native else None
 			doc.ivr_revision = flows[root].get("published_version")
 			doc.status = "IVR"
 			frappe.enqueue("onechat.calling.ivr.run", name=name, enqueue_after_commit=True, queue="long", timeout=210)

@@ -131,7 +131,7 @@ const routes = [
     path: '/automation/ivr',
     name: 'IVRFlows',
     component: () => import('@/pages/IVRFlows.vue'),
-    meta: { section: 'automation', title: 'IVR flows', admin: true, fixed: true },
+    meta: { section: 'automation', title: 'Legacy IVR flows', admin: true, fixed: true },
   },
   {
     path: '/automation/actions',

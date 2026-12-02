@@ -2,6 +2,7 @@ export const CATEGORIES = [
   { key: 'trigger', label: 'When this happens' },
   { key: 'whatsapp', label: 'Messages' },
   { key: 'inbox', label: 'Inbox & team' },
+  { key: 'voice', label: 'Voice & IVR' },
   { key: 'logic', label: 'Logic' },
   { key: 'records', label: 'Records' },
   { key: 'advanced', label: 'Advanced', collapsed: true },

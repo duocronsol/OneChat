@@ -38,13 +38,14 @@
 
       <div class="flex-1" />
 
+      <Badge v-if="voiceMode" :label="__('Voice')" theme="blue" />
       <Switch
         :model-value="!!flow.is_active"
         :label="__('Active')"
         @update:model-value="(value) => changeFlow({ is_active: value ? 1 : 0 })"
       />
       <div class="mx-1 h-5 w-px bg-surface-gray-4" />
-      <Dropdown :options="statsMenu" align="end">
+      <Dropdown v-if="!voiceMode" :options="statsMenu" align="end">
         <Button
           :variant="statsDays ? 'solid' : 'subtle'"
           icon-left="lucide-chart-no-axes-column"
@@ -54,7 +55,7 @@
         />
       </Dropdown>
       <Button variant="subtle" icon-left="lucide-shield-check" :loading="validating" :label="__('Check')" @click="validate" />
-      <Button :variant="testing ? 'solid' : 'subtle'" icon-left="lucide-smartphone" :label="__('Test chat')" @click="toggleTestChat" />
+      <Button :variant="testing ? 'solid' : 'subtle'" icon-left="lucide-smartphone" :label="voiceMode ? __('Test call') : __('Test chat')" @click="toggleTestChat" />
       <template v-if="flow.name && savedActive && flow.is_active">
         <Button variant="subtle" icon-left="lucide-save" :loading="saving && !publishing" :label="__('Save draft')" @click="save()" />
         <Button
@@ -81,6 +82,8 @@
 
     <div class="flex min-h-0 flex-1">
       <NodeLibrary
+        :voice="voiceMode"
+        :has-trigger="!!triggerNode"
         :channel="triggerNode?.data?.nodeType === 'comment_received' ? 'Instagram' : triggerNode?.data?.config?.channel || 'WhatsApp'"
         @add="addStep"
       />
@@ -170,7 +173,8 @@
       </div>
 
       <aside class="shrink-0 border-l border-outline-gray-2 bg-surface-base" :class="testing ? 'w-96' : 'w-80'">
-        <TestChat v-if="testing" :graph="graph" @close="closeTestChat" @path="showPath" />
+        <TestVoice v-if="testing && voiceMode" :graph="graph" @close="closeTestChat" @path="showPath" />
+        <TestChat v-else-if="testing" :graph="graph" @close="closeTestChat" @path="showPath" />
         <NodeInspector
           v-else-if="selectedNode"
           :key="selectedNode.id"
@@ -190,7 +194,7 @@
           @close="clearSelection"
           @delete="deleteEdge(selectedEdge.id)"
         />
-        <FlowSettings v-else :flow="flow" :step-count="nodes.length" :edge-count="edges.length" @change="changeFlow" />
+        <FlowSettings v-else :voice="voiceMode" :flow="flow" :step-count="nodes.length" :edge-count="edges.length" @change="changeFlow" />
       </aside>
     </div>
 
@@ -231,6 +235,8 @@ import FlowSettings from '@/components/FlowBuilder/FlowSettings.vue'
 import NodeInspector from '@/components/FlowBuilder/NodeInspector.vue'
 import NodeLibrary from '@/components/FlowBuilder/NodeLibrary.vue'
 import RecipeGallery from '@/components/FlowBuilder/RecipeGallery.vue'
+import { VOICE_TRIGGER, isVoiceType } from '@/components/FlowBuilder/voiceCatalog'
+import TestVoice from '@/components/FlowBuilder/TestVoice.vue'
 import TestChat from '@/components/FlowBuilder/TestChat.vue'
 import TestRunDialog from '@/components/FlowBuilder/TestRunDialog.vue'
 import ValidateDialog from '@/components/FlowBuilder/ValidateDialog.vue'
@@ -336,6 +342,7 @@ const triggerTypes = NODE_TYPES.filter((item) => item.category === 'trigger' && 
 const selectedNode = computed(() => (selection.value?.kind === 'node' ? findNode(selection.value.id) : null))
 const selectedEdge = computed(() => (selection.value?.kind === 'edge' ? findEdge(selection.value.id) : null))
 const triggerNode = computed(() => nodes.value.find((node) => isTrigger(node.data?.nodeType)) || null)
+const voiceMode = computed(() => nodes.value.some(node => isVoiceType(node.data?.nodeType)))
 const derivedTrigger = computed(() => triggerTypeOf(nodes.value))
 const testing = ref(false)
 const recipesOpen = ref(false)
@@ -745,6 +752,8 @@ function isValidConnection(connection) {
   const target = findNode(connection.target)
   if (!target || isTrigger(target.data?.nodeType)) return false
 
+  if (voiceMode.value && edges.value.some(edge => edge.source === connection.source &&
+    (edge.sourceHandle || 'default') === (connection.sourceHandle || 'default'))) return false
   return !edges.value.some(
     (edge) =>
       edge.source === connection.source &&
@@ -771,6 +780,18 @@ function centre() {
 }
 
 function addStep(type, position) {
+  if (type === VOICE_TRIGGER && nodes.value.some(node => !isVoiceType(node.data?.nodeType))) {
+    toast.warning(__('Start a new flow for the incoming call trigger.'))
+    return
+  }
+  if (triggerNode.value && (type === VOICE_TRIGGER || (voiceMode.value && !isVoiceType(type)) || (!voiceMode.value && isVoiceType(type)))) {
+    toast.warning(__('Voice and chat execution cannot be mixed yet. Start a voice flow with the incoming call trigger.'))
+    return
+  }
+  if (isVoiceType(type) && type !== VOICE_TRIGGER && !triggerNode.value) {
+    toast.warning(__('Add the incoming call trigger first.'))
+    return
+  }
   const anchor = !position && selectedNode.value ? selectedNode.value : null
   const node = makeNode(type, position || (anchor ? { x: anchor.position.x, y: anchor.position.y + 160 } : centre()))
 
@@ -779,7 +800,8 @@ function addStep(type, position) {
   const anchorOutputs = anchor ? outputsOf(anchor.data.nodeType, anchor.data.config) : null
   if (anchor && !isTrigger(type) && !(anchorOutputs && !anchorOutputs.length)) {
     const handle = anchorOutputs?.[0]?.id || null
-    addEdges([newEdge({ source: anchor.id, sourceHandle: handle, target: node.id })])
+    if (!voiceMode.value || !edges.value.some(edge => edge.source === anchor.id && (edge.sourceHandle || 'default') === (handle || 'default')))
+      addEdges([newEdge({ source: anchor.id, sourceHandle: handle, target: node.id })])
   }
 
   markDirty()
@@ -813,6 +835,10 @@ function changeEdge(id, patch) {
 }
 
 function duplicateNode(node) {
+  if (voiceMode.value && isTrigger(node.data.nodeType)) {
+    toast.warning(__('A voice flow has one incoming call trigger.'))
+    return
+  }
   const copy = makeNode(node.data.nodeType, { x: node.position.x + 40, y: node.position.y + 40 })
   copy.data.label = node.data.label
   copy.data.config = JSON.parse(JSON.stringify(node.data.config || {}))
@@ -907,6 +933,7 @@ function clientIssues() {
 
   if (!list.length) out.push({ level: 'error', message: __('The canvas is empty.') })
   else if (!triggers.length) out.push({ level: 'error', message: __('Add a trigger so the flow knows when to start.') })
+  if (voiceMode.value && triggers.length !== 1) out.push({ level: 'error', message: __('A voice flow needs exactly one incoming-call trigger.') })
   if (triggers.length > 1) {
     out.push({
       level: 'warning',
@@ -953,7 +980,7 @@ async function validate() {
     const result = await call('onechat.automation.flows.validate_flow', { graph_json: JSON.stringify(graph()) })
     const known = out.map((issue) => issue.message)
     for (const message of result.errors || []) {
-      if (!/trigger|at least one step/i.test(message) && !known.includes(message)) out.push({ level: 'error', message })
+      if ((voiceMode.value || !/trigger|at least one step/i.test(message)) && !known.includes(message)) out.push({ level: 'error', message })
     }
     for (const message of result.warnings || []) {
       if (!known.includes(message)) out.push({ level: 'warning', message })
@@ -972,6 +999,10 @@ async function validate() {
 }
 
 async function openTest() {
+  if (voiceMode.value) {
+    toast.warning(__('Use Test call. A live voice flow requires a real incoming call.'))
+    return
+  }
   if (!triggerNode.value) {
     toast.error(__('Add a trigger before running the flow'))
     return
@@ -1127,7 +1158,7 @@ const statsMenu = computed(() => [
 ])
 
 const moreMenu = computed(() => [
-  { label: __('Run for real…'), icon: 'lucide-play', onClick: openTest },
+  { label: __('Run for real…'), icon: 'lucide-play', condition: () => !voiceMode.value, onClick: openTest },
   {
     label: __('Version history'),
     icon: 'lucide-history',

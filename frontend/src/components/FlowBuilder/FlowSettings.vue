@@ -22,7 +22,10 @@
           :options="FLOW_CATEGORIES.map((value) => ({ label: __(value), value }))"
           @update:model-value="(value) => emit('change', { category: value })"
         />
-        <div class="flex flex-col gap-3 rounded-4 border border-outline-gray-1 p-3">
+        <div v-if="voice" class="rounded-4 border border-outline-gray-1 p-3 text-sm text-ink-gray-6">
+          {{ __('Voice flows use per-step keypad and answer deadlines. Test call simulates the current canvas without contacting Meta. Live routing requires an explicit account mapping.') }}
+        </div>
+        <div v-if="!voice" class="flex flex-col gap-3 rounded-4 border border-outline-gray-1 p-3">
           <Switch
             :model-value="!!flow.stop_on_agent_reply"
             :label="__('Stop when an agent replies')"
@@ -38,7 +41,7 @@
           />
         </div>
 
-        <div class="flex flex-col gap-3 rounded-4 border border-outline-gray-1 p-3">
+        <div v-if="!voice" class="flex flex-col gap-3 rounded-4 border border-outline-gray-1 p-3">
           <div>
             <p class="text-base font-medium text-ink-gray-8">{{ __('When a step fails') }}</p>
             <p class="text-xs text-ink-gray-5">
@@ -99,7 +102,7 @@
           </p>
           <p class="flex gap-2">
             <span class="lucide-smartphone mt-0.5 size-4 shrink-0 text-ink-gray-4" aria-hidden="true" />
-            {{ __('Use Test chat to try the flow as a customer. Nothing is sent.') }}
+            {{ voice ? __('Use Test call to rehearse keypad and transfer outcomes.') : __('Use Test chat to try the flow as a customer. Nothing is sent.') }}
           </p>
           <p class="flex gap-2">
             <span class="lucide-keyboard mt-0.5 size-4 shrink-0 text-ink-gray-4" aria-hidden="true" />
@@ -118,6 +121,7 @@ import { FLOW_CATEGORIES } from './nodeTypes'
 import { translate as __ } from '@/translation'
 
 defineProps({
+  voice: Boolean,
   flow: { type: Object, required: true },
   stepCount: { type: Number, default: 0 },
   edgeCount: { type: Number, default: 0 },

@@ -1,6 +1,6 @@
 <template>
   <div class="flex min-h-0 flex-1 flex-col bg-surface-base">
-    <AppHeader :title="__('IVR flows')">
+    <AppHeader :title="__('Legacy IVR flows')">
       <template #actions>
         <Button variant="subtle" :label="__('Simulate')" :disabled="!!busy" @click="startSimulation" />
         <Button variant="subtle" :label="__('Check')" :loading="busy === 'check'" :disabled="!!busy" @click="check" />
@@ -16,7 +16,7 @@
       <Button variant="subtle" :label="__('New flow')" :disabled="!!busy || dirty" @click="reset" />
       <Button v-if="dirty" variant="ghost" :label="__('Discard changes')" :disabled="!!busy" @click="discard" />
     </div>
-    <div class="border-b border-outline-gray-1 px-3 py-2 text-xs text-ink-gray-6">{{ __('IVR definitions only. Calling is not active until a voice service and WhatsApp Calling are connected.') }}</div>
+    <div class="border-b border-outline-gray-1 px-3 py-2 text-xs text-ink-gray-6">{{ __('Legacy IVR definitions. Import a copy from Flows to use the unified canvas. Existing routing remains unchanged.') }}</div>
     <ErrorMessage :message="error" class="px-3 py-2" />
     <div v-if="simulation" class="flex flex-wrap items-center gap-2 border-b border-outline-gray-2 p-3 text-sm">
       <Badge>{{ __(simulation.status) }}</Badge>

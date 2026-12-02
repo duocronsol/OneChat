@@ -281,7 +281,7 @@ class Run:
 				self.log(node_id, kind, "Success", output=result.output)
 				return result
 			except Exception as error:
-				if attempt < RETRIES and not self.simulate and safety.transient(error):
+				if kind != "invite_customer_call" and attempt < RETRIES and not self.simulate and safety.transient(error):
 					attempt += 1
 					time.sleep(attempt)
 					continue
@@ -364,7 +364,10 @@ def trigger_index():
 		return cached
 
 	rows = []
+	from onechat.calling.unified import contains_voice
 	for flow in frappe.get_all(FLOW, filters={"is_active": 1}, fields=["name", "graph_json"]):
+		if contains_voice(flow.graph_json):
+			continue
 		try:
 			graph = Graph(flow.graph_json or "{}")
 		except (ValueError, KeyError, TypeError):
@@ -516,6 +519,9 @@ def start(flow_name, context, contact=None, phone=None, account=None):
 
 def start_run(flow_name, context, contact=None, phone=None, account=None):
 	flow = load_flow(flow_name)
+	from onechat.calling.unified import contains_voice, TRIGGER_TYPE
+	if flow.trigger_type == TRIGGER_TYPE or contains_voice(flow.graph_json):
+		raise FlowError(_("Voice flows require an authenticated call event."))
 	graph = Graph(flow.graph_json or "{}")
 	trigger = graph.trigger()
 	if not trigger:
@@ -560,6 +566,10 @@ def resume(session, event):
 
 def resume_run(session, event):
 	flow = load_flow(session.flow)
+	from onechat.calling.unified import contains_voice, TRIGGER_TYPE
+	if flow.trigger_type == TRIGGER_TYPE or contains_voice(flow.graph_json):
+		end_session(session, "Stopped", _("This definition is now a voice-only flow."))
+		return session
 	graph = Graph(flow.graph_json or "{}")
 	if session.current_node and session.current_node not in graph.nodes:
 		end_session(
@@ -1213,6 +1223,9 @@ def test_context(contact, live):
 
 
 def simulate(graph_json, state=None, reply=None, contact=None, live=False):
+	from onechat.calling.unified import contains_voice
+	if contains_voice(graph_json):
+		raise FlowError(_("Use Test call for voice flows."))
 	graph = Graph(graph_json)
 	flow = frappe._dict(name="test", reply_timeout_hours=DEFAULT_TIMEOUT_HOURS)
 	fresh = not state
