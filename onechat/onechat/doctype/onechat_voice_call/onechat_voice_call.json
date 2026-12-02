@@ -24,7 +24,8 @@
     "ivr_flow",
     "ivr_trace",
     "provider_accepted",
-    "queue_since"
+    "queue_since",
+    "first_agent_at"
   ],
   "fields": [
     {
@@ -179,6 +180,13 @@
       "read_only": 1,
       "no_copy": 1,
       "search_index": 1
+    },
+    {
+      "fieldname": "first_agent_at",
+      "label": "First agent connected",
+      "fieldtype": "Datetime",
+      "read_only": 1,
+      "no_copy": 1
     }
   ],
   "permissions": [
