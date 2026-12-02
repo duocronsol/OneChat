@@ -37,6 +37,8 @@ SPECS = {
 	"link_helpdesk_ticket": ActionSpec("link_helpdesk_ticket", "Link Helpdesk ticket to chat", (ActionField("ticket", "Ticket ID", max_length=140),)),
 	"reply_helpdesk_ticket": ActionSpec("reply_helpdesk_ticket", "Reply to Helpdesk ticket (may send email)", (
 		ActionField("ticket", "Ticket ID", max_length=140), ActionField("content", "Reply"), ActionField("confirm", "Type SEND to confirm", max_length=4))),
+	"send_call_invitation": ActionSpec("send_call_invitation", "Send WhatsApp call invitation", (
+		ActionField("message", "Invitation text", max_length=1024), ActionField("confirm", "Type SEND to confirm", max_length=4))),
 }
 
 
@@ -55,6 +57,9 @@ def permitted(key, role):
 		return False
 	if key == "add_internal_note":
 		return can("OneChat Note", "create")
+	if key == "send_call_invitation":
+		from onechat.calling.ledger import enabled
+		return enabled() and can("OneChat Message", "create")
 	if key in ("view_project_status", "view_task_status", "create_project_task", "update_task_status"):
 		if not projects.ready() or not can("Project", "read"):
 			return False
@@ -177,6 +182,11 @@ def add_ticket_note(contact, data):
 	return {"reference": ticket.name, "status": ticket.status}
 
 
+def send_invitation(contact, data):
+	from onechat.calling.invite import send
+	return send(contact, data)
+
+
 def reply_ticket(contact, data):
 	if data["confirm"] != "SEND":
 		frappe.throw(_("Type SEND to confirm a customer-facing reply."))
@@ -203,6 +213,7 @@ HANDLERS = {"add_internal_note": add_note, "view_ticket_status": ticket_status,
 	"update_task_status": projects.update_task,
 	"link_helpdesk_ticket": lambda contact, data: ticket_links.pin(contact, data["ticket"]),
 	"reply_helpdesk_ticket": reply_ticket,
+	"send_call_invitation": send_invitation,
 }
 
 
