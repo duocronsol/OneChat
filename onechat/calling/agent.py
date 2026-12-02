@@ -79,6 +79,7 @@ def answer(name: str, sdp: str):
 	doc.agent = frappe.session.user
 	doc.status = "Connected"
 	doc.accepted_at = now_datetime()
+	doc.agent_seen_at = doc.accepted_at
 	doc.save(ignore_permissions=True)
 	frappe.cache().delete_value("onechat:voice:answer:" + name)
 	return {"sdp": agent_answer, "call": public(doc)}
@@ -121,3 +122,16 @@ def ice_config():
 	# require a dedicated credential issuer and are intentionally not exposed here.
 	urls = frappe.conf.get("onechat_voice_browser_stun") or []
 	return [{"urls": [url for url in urls[:4] if isinstance(url, str) and url.startswith("stun:")]}] if isinstance(urls, list) and urls else []
+
+
+@frappe.whitelist(methods=["POST"])
+def heartbeat(name: str):
+	guard()
+	doc = lock(name)
+	require_visible(doc)
+	if doc.agent != frappe.session.user:
+		frappe.throw(_("Only the connected agent can refresh this call."), frappe.PermissionError)
+	if doc.status in ("Connected", "Held"):
+		doc.agent_seen_at = now_datetime()
+		doc.save(ignore_permissions=True)
+	return public(doc)
