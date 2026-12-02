@@ -85,6 +85,9 @@ def validate_publish(graph, team_exists, flow_exists):
 			in_hours(config, datetime.now(timezone.utc))
 		if kind == "hangup":
 			text_value(config, "prompt", required=False)
+		if kind == "continue_chat":
+			from onechat.calling.chat_handoff import validate
+			validate(config)
 		if kind == "http_callback":
 			# Only named server-side handlers will be supported; no freeform URLs.
 			raise GraphError("HTTP callbacks are not available until an approved handler registry is installed.")

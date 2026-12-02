@@ -202,6 +202,7 @@ scheduler_events = {
 			"onechat.calling.ledger.expire_abandoned",
 			"onechat.calling.reservations.expire",
 			"onechat.calling.invitation_tracking.expire",
+			"onechat.calling.chat_handoff.sweep",
 		],
 		"*/15 * * * *": [
 			"onechat.whatsapp.pay.retry_pending",

@@ -7,9 +7,9 @@ This is an original implementation; it does not execute calls.
 from collections import defaultdict
 
 NODE_TYPES = frozenset(
-	{"greeting", "menu", "gather", "http_callback", "transfer", "goto_flow", "timing", "hangup"}
+	{"greeting", "menu", "gather", "http_callback", "transfer", "goto_flow", "timing", "hangup", "continue_chat"}
 )
-TERMINAL = frozenset({"goto_flow", "hangup"})
+TERMINAL = frozenset({"goto_flow", "hangup", "continue_chat"})
 MAX_NODES = 200
 MAX_EDGES = 1000
 OUTPUTS = {

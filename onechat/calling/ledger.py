@@ -137,13 +137,19 @@ def prepare(name):
 			raise SignalError("Account changed.")
 		from onechat.calling.ivr import configured_flow, snapshot
 
-		root = configured_flow(doc.account)
-		flows = snapshot(doc.account, root) if root else None
+		from onechat.calling.invitation_route import resolve
+		routed = resolve(doc)
+		if routed:
+			root, flows = routed
+		else:
+			root = configured_flow(doc.account)
+			flows = snapshot(doc.account, root) if root else None
 		send(account, doc.call_id, "pre_accept", answer)
 		if root:
 			frappe.cache().set_value("onechat:voice:flows:" + name, frappe.as_json(flows), expires_in_sec=240)
 			send(account, doc.call_id, "accept", answer)
 			doc.provider_accepted = 1
+			doc.invitation_routed = int(bool(routed))
 			doc.accepted_at = now_datetime()
 			from onechat.calling.unified import PREFIX
 			if root.startswith(PREFIX):

@@ -60,6 +60,15 @@ export const RECIPES = [
     ], [link('start', 'invite'), link('invite', 'done', 'sent'), link('invite', 'fallback', 'error')])),
   },
   {
+    key: 'voice_to_chat', title: 'Continue in WhatsApp chat', description: 'Ask callers to request a follow-up message before ending the call.',
+    icon: 'lucide-message-circle', category: 'Customer Service', needs: 'Voice',
+    build: () => flow(layout([
+      step('start', 'voice_call_trigger'),
+      step('greeting', 'voice_greeting', { prompt: 'Thank you for contacting our team.' }),
+      step('followup', 'voice_continue_chat', { message: 'Thank you for calling. Please reply here so our team can assist you.' }),
+    ], [link('start','greeting','default'),link('greeting','followup','default')])),
+  },
+  {
     key: 'voice_menu',
     title: 'WhatsApp IVR welcome menu',
     description: 'Welcome callers, collect a keypad selection and play a fallback when nobody responds.',

@@ -89,4 +89,6 @@ def journey(name: str):
 	from onechat.calling.invitation_tracking import history_context
 	return {"steps": [kind for kind in trace[:100] if isinstance(kind, str) and kind in NODE_TYPES],
 		"invited_from": history_context(doc),
+		"chat_handoff": getattr(doc, "chat_handoff_status", None),
+		"invitation_routed": bool(getattr(doc, "invitation_routed", 0)),
 		"status": doc.status, "flow": getattr(doc, "unified_flow", None) or doc.ivr_flow, "revision": doc.ivr_revision or None}

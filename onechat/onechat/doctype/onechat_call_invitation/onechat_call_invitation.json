@@ -18,7 +18,11 @@
     "status",
     "message",
     "voice_call",
-    "claimed_at"
+    "claimed_at",
+    "target_flow",
+    "target_version",
+    "target_digest",
+    "target_user"
   ],
   "fields": [
     {
@@ -133,6 +137,38 @@
       "fieldtype": "Datetime",
       "read_only": 1,
       "no_copy": 1
+    },
+    {
+      "fieldname": "target_flow",
+      "label": "Requested voice flow",
+      "fieldtype": "Link",
+      "read_only": 1,
+      "no_copy": 1,
+      "options": "OneChat Flow"
+    },
+    {
+      "fieldname": "target_version",
+      "label": "Pinned voice revision",
+      "fieldtype": "Int",
+      "read_only": 1,
+      "no_copy": 1
+    },
+    {
+      "fieldname": "target_digest",
+      "label": "Pinned graph digest",
+      "fieldtype": "Data",
+      "read_only": 1,
+      "no_copy": 1,
+      "hidden": 1
+    },
+    {
+      "fieldname": "target_user",
+      "label": "Routing automation user",
+      "fieldtype": "Link",
+      "options": "User",
+      "read_only": 1,
+      "no_copy": 1,
+      "hidden": 1
     }
   ],
   "permissions": [

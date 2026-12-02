@@ -14,8 +14,11 @@ TRIGGERS = {"message_received", "whatsapp_trigger", "whatsapp_incoming_trigger",
 
 
 def validate_config(config):
-	if not isinstance(config, dict) or set(config) - {"text", "button", "ttl_minutes"}:
+	if not isinstance(config, dict) or set(config) - {"text", "button", "ttl_minutes", "voice_flow"}:
 		raise GraphError("Invalid call invitation settings.")
+	from onechat.calling.graph import identifier
+	if config.get("voice_flow") and not identifier(config["voice_flow"]):
+		raise GraphError("Invalid destination voice flow.")
 	text = config.get("text")
 	if not isinstance(text, str) or "{{" in text or "}}" in text:
 		raise GraphError("Use literal invitation text.")
@@ -38,7 +41,12 @@ def validate_graph_invites(graph):
 	if kind not in TRIGGERS or (config.get("channel") or "WhatsApp") != "WhatsApp":
 		raise GraphError("Call invitations need a WhatsApp customer-message trigger.")
 	for node in rows:
-		validate_config(graph.config(node))
+		cfg = graph.config(node)
+		validate_config(cfg)
+		if cfg.get("voice_flow"):
+			import frappe
+			if not frappe.db.get_value("OneChat Flow", {"name":cfg["voice_flow"],"is_active":1,"trigger_type":"WhatsApp Call"},"published_version"):
+				raise GraphError("Choose an active published voice destination.")
 
 
 def create_invitation(contact, account, config, automation_user, tracked_run=None):
@@ -66,9 +74,12 @@ def create_invitation(contact, account, config, automation_user, tracked_run=Non
 		raise GraphError("A currently open WhatsApp message window is required.")
 	from onechat.calling import invitation_tracking as tracking
 	record, correlation = None, None
+	target = config.get("voice_flow")
+	if target and (not tracked_run or not tracking.enabled_for(account)):
+		raise GraphError("Enable invitation routing for this account.")
 	if tracked_run and tracking.enabled_for(account):
 		run, node = tracked_run
-		record, correlation = tracking.begin(run, node, spec["ttl_minutes"])
+		record, correlation = tracking.begin(run, node, spec["ttl_minutes"], target=target)
 		if correlation:
 			spec["payload"] = correlation
 	try:
@@ -79,6 +90,8 @@ def create_invitation(contact, account, config, automation_user, tracked_run=Non
 		validate_message(doc)
 		doc.flags.onechat_flow = True
 		doc.insert()  # intentionally not ignore_permissions=True
+		if not doc.message_id or doc.status != "Success":
+			raise GraphError("Message acceptance could not be confirmed.")
 	except Exception:
 		tracking.mark(record, "Failed")
 		# Avoid recording provider payload, correlation or credentials in flow logs.
@@ -92,6 +105,8 @@ def run_step(run, node_id, config):
 	text, spec = validate_config(config)
 	if run.simulate:
 		run.note("Call invitation: " + text + " [" + spec["button"] + "]")
+		if config.get("voice_flow"):
+			run.note("Selected voice destination: " + config["voice_flow"])
 		return Result(handle="sent", output={"simulated": True})
 	from onechat.automation.run_as import automation_user
 	if not run.flow.get("is_active") or not run.flow.get("published_version"):

@@ -250,3 +250,74 @@ No automatic resume or routing override after claiming an invitation.
 
 Final frontend production build and generated page/service worker checks:
 job job_01M8VYFR6Z00AWC3H0ZFNGEYVE exit 0, FULL_FRONTEND_CHECKS_PASS.
+
+## B10 — explicit voice/chat transitions (2026-12-02)
+
+B09 deployment verified on Portal: ef60367 -> bf7026e, database backup
+20261202_233426, frontend build, full site migrate and web/worker restart
+(job job_01M8VYVFGY00CAM09SAV1RWE9X exit 0). Read-only verification
+job job_01M8VZ6EQ600W7VRGRVXMJS8WX exit 0: invitation table and call
+link exist, all five checked services active, HTTP 200, both calling
+activation flags 0, maintenance mode 0.
+
+B10 consolidates the following incremental deliverables into one
+regression-tested release; these are not thirty independent deployments.
+
+| Increment | Development | Status |
+|---|---|---|
+| B10.01 | Native Continue in chat terminal action | Implemented |
+| B10.02 | Structural terminal-edge enforcement | Implemented |
+| B10.03 | Literal bounded follow-up configuration | Implemented |
+| B10.04 | Explicit account allowlist for follow-ups | Implemented |
+| B10.05 | Consent prompt before request | Implemented |
+| B10.06 | Bounded keypad confirmation and timeout | Implemented |
+| B10.07 | Decline/invalid/no-input paths never request a message | Implemented |
+| B10.08 | No raw keypad persistence or dynamic speech variables | Implemented |
+| B10.09 | IVR-owned, agent-free staging under call lock | Implemented |
+| B10.10 | Durable pending follow-up and expiry fields | Implemented |
+| B10.11 | Commit one-attempt processing claim before external effects | Implemented |
+| B10.12 | Provider termination and local media closure acknowledgement | Implemented |
+| B10.13 | No interruption of an agent-owned call from stale follow-up | Implemented |
+| B10.14 | Exact contact/account and automation permission recheck | Implemented |
+| B10.15 | Open message window and opt-out validation | Implemented |
+| B10.16 | Normal OneChat Message pipeline and provider ID acceptance check | Implemented |
+| B10.17 | No automatic resend after ambiguous send | Implemented |
+| B10.18 | Pending-job recovery and stale processing retirement | Implemented |
+| B10.19 | Pending literal follow-up removed after completion/expiry | Implemented |
+| B10.20 | Offline explicit consent simulation outcomes | Implemented |
+| B10.21 | Native follow-up recipe, inspector and history outcome | Implemented |
+| B10.22 | Optional published voice destination in invitation inspector | Implemented |
+| B10.23 | Destination validation at publication | Implemented |
+| B10.24 | Independent account routing gate plus correlation and CTA gates | Implemented |
+| B10.25 | Bounded fingerprint of full reachable compiled graph | Implemented |
+| B10.26 | Pin target revision, digest and automation user on invitation | Implemented |
+| B10.27 | Target/linked-flow, account and contact permission checks | Implemented |
+| B10.28 | Exact claimed-call, identity and expiry validation | Implemented |
+| B10.29 | Revalidate snapshot and permissions before routing; normal fallback | Implemented |
+| B10.30 | Record selected route only after provider accept; show in call history | Implemented |
+
+Evidence: 218/218 isolated Python tests (32 additional over B09),
+job job_01M8VZ9XAA009MGHQY7RNWJPBR exit 0; compileall and git diff --check
+passed. Real Frappe import check job job_01M8VZAGF200DECF04XDNHAE8S exit 0.
+Full production frontend build and generated page/PWA checks
+job job_01M8VZADT300MP4BR244RKDEAT exit 0. Go source unchanged.
+
+Follow-ups require `onechat_voice_chat_handoff_accounts`, a caller pressing
+1, normal permissions and an already-open WhatsApp messaging window.
+No templates or arbitrary dynamic values. The fixed English consent prompt
+requires supported TTS or a corresponding pre-rendered prompt asset. A
+provider timeout/ambiguous send is never retried automatically; a local
+Success status with provider message ID is acceptance, not delivery.
+The durable claim prevents normal duplicate attempts, not exactly-once
+provider delivery under every external failure.
+
+Selected invitation routing additionally requires
+`onechat_voice_invitation_route_accounts`. The pinned digest is of the
+reachable published graph set. A changed publication, linked definition,
+disabled feature, expired correlation or changed automation identity/permission
+uses normal account routing rather than an obsolete graph. Ordinary calls
+are unaffected. This is explicit cross-flow routing and a terminal literal
+follow-up, not arbitrary same-graph mixed-channel suspension/resumption.
+Actual provider payload echo, TTS, browser media, real DB concurrent claim,
+template fallbacks, shared variables and verified ERP/Helpdesk reads remain
+integration/development work. No live provider messages/calls issued by tests.

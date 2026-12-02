@@ -33,7 +33,7 @@ def valid_payload(value):
     return isinstance(value, str) and bool(PAYLOAD_RE.fullmatch(value))
 
 
-def begin(run, node, ttl):
+def begin(run, node, ttl, target=None):
     """Create one invitation record per originating session/node, not per retry."""
     import frappe
     from frappe.utils import add_to_date, now_datetime
@@ -47,12 +47,16 @@ def begin(run, node, ttl):
     name = key(run.session.name, node)
     if frappe.db.exists(DOCTYPE, name):
         raise GraphError("A call invitation was already attempted at this step.")
+    route = {}
+    if target:
+        from onechat.calling.invitation_route import freeze
+        route = freeze(account, target, run.contact)
     token = "ocj_" + secrets.token_hex(24)
     doc = frappe.get_doc({"doctype": DOCTYPE, "invitation_key":name,
         "payload_digest":digest(token), "account":account, "contact":run.contact,
         "origin_flow":run.flow.name, "origin_session":run.session.name, "origin_node":node,
         "origin_version":int(run.flow.get("published_version") or 0),
-        "expires_at":add_to_date(now_datetime(), minutes=ttl), "status":"Preparing"})
+        "expires_at":add_to_date(now_datetime(), minutes=ttl), "status":"Preparing", **route})
     doc.flags.onechat_invitation_write = True
     # Unique key/digest provide the database-level duplicate boundary.
     doc.insert(ignore_permissions=True)
