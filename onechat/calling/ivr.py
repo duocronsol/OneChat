@@ -80,7 +80,10 @@ class Transport:
 			raise SignalError("Team is unavailable.")
 		doc.status = "Queued"
 		doc.queue_team = team
+		doc.queue_since = now_datetime()
 		doc.save(ignore_permissions=True)
+		from onechat.calling.notify import incoming
+		incoming(doc)
 		frappe.db.commit()
 
 	def claimed(self):
@@ -94,6 +97,7 @@ class Transport:
 			return False
 		doc.status = "IVR"
 		doc.queue_team = None
+		doc.queue_since = None
 		doc.save(ignore_permissions=True)
 		frappe.db.commit()
 		return True
