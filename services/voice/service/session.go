@@ -51,7 +51,7 @@ func (r *rewriter) packet(p *rtp.Packet) *rtp.Packet {
  q.SequenceNumber=r.seq;q.Timestamp=r.outTS
  // Source extension IDs belong to the source's SDP, not the destination's.
  q.Header.Extension=false;q.Header.Extensions=nil
- q.Header.CSRC=nil;q.Header.CSRCCount=0
+ q.Header.CSRC=nil
  return &q
 }
 
