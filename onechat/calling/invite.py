@@ -18,7 +18,7 @@ def enabled_for(account):
 
 
 def payload(body, spec):
-	if not isinstance(body, str) or not body.strip() or len(body) > 1024:
+	if not isinstance(body, str) or not body.strip() or len(body) > 1024 or not isinstance(spec, dict):
 		raise ValueError("Invalid call invitation text.")
 	button = spec.get("button") or "Call now"
 	ttl = spec.get("ttl_minutes", 15)
