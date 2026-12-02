@@ -1571,6 +1571,11 @@ def resume_ai_agent(run, node_id, config, event):
 	return agent.resume(run, node_id, config, event)
 
 
+def invite_customer_call(run, node_id, config):
+	from onechat.calling.flow_invitation import run_step
+	return run_step(run, node_id, config)
+
+
 STEPS = {
 	"message_received": trigger,
 	"button_clicked": trigger,
@@ -1584,6 +1589,7 @@ STEPS = {
 	"whatsapp_trigger": trigger,
 	"whatsapp_incoming_trigger": trigger,
 	"send_message": send_message,
+	"invite_customer_call": invite_customer_call,
 	"send_buttons": send_buttons,
 	"send_list": send_list,
 	"ask_question": ask_question,

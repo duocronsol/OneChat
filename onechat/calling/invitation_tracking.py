@@ -1,0 +1,132 @@
+"""Opt-in CTA correlation, not an automatic change of call routing.
+
+Only an authenticated connect event carrying the exact opaque payload and
+matching known contact/account may claim a previously sent invitation.
+No caller digits, chat transcript, provider credentials or SDP are stored.
+"""
+import hashlib
+import re
+import secrets
+import json
+from onechat.calling.graph import GraphError
+
+DOCTYPE = "OneChat Call Invitation"
+PAYLOAD_RE = re.compile(r"ocj_[0-9a-f]{48}")
+
+
+def enabled_for(account):
+    import frappe
+    from onechat.calling.ledger import account_enabled
+    allowed = frappe.conf.get("onechat_voice_correlated_invitation_accounts") or []
+    return bool(account and account_enabled(account) and isinstance(allowed, list) and account in allowed)
+
+
+def digest(value):
+    return hashlib.sha256(value.encode()).hexdigest()
+
+
+def key(session, node):
+    return digest(json.dumps([session, node], separators=(",", ":")))
+
+
+def valid_payload(value):
+    return isinstance(value, str) and bool(PAYLOAD_RE.fullmatch(value))
+
+
+def begin(run, node, ttl):
+    """Create one invitation record per originating session/node, not per retry."""
+    import frappe
+    from frappe.utils import add_to_date, now_datetime
+    if not run.session or not run.session.name or not run.contact or not run.session.whatsapp_account:
+        raise GraphError("A persisted WhatsApp session is required.")
+    account = run.session.whatsapp_account
+    if not run.flow.get("is_active") or not run.flow.get("published_version"):
+        raise GraphError("A published flow is required.")
+    if not enabled_for(account):
+        return None, None
+    name = key(run.session.name, node)
+    if frappe.db.exists(DOCTYPE, name):
+        raise GraphError("A call invitation was already attempted at this step.")
+    token = "ocj_" + secrets.token_hex(24)
+    doc = frappe.get_doc({"doctype": DOCTYPE, "invitation_key":name,
+        "payload_digest":digest(token), "account":account, "contact":run.contact,
+        "origin_flow":run.flow.name, "origin_session":run.session.name, "origin_node":node,
+        "origin_version":int(run.flow.get("published_version") or 0),
+        "expires_at":add_to_date(now_datetime(), minutes=ttl), "status":"Preparing"})
+    doc.flags.onechat_invitation_write = True
+    # Unique key/digest provide the database-level duplicate boundary.
+    doc.insert(ignore_permissions=True)
+    return doc, token
+
+
+def mark(doc, status, message=None):
+    if not doc:
+        return
+    doc.flags.onechat_invitation_write = True
+    doc.status = status
+    if message:
+        doc.message = message
+    doc.save(ignore_permissions=True)
+
+
+def claim(call, event):
+    """Call row is locked by ledger.record. Lock invitation before claiming.
+    
+    A missing/invalid payload is deliberately an ordinary inbound call.
+    No lookup by phone, fuzzy contact, or newest pending invitation.
+    """
+    import frappe
+    from frappe.utils import get_datetime, now_datetime
+    value = getattr(event, "cta_payload", "")
+    if (not call.contact or not valid_payload(value) or not enabled_for(call.account)
+        or event.direction != "USER_INITIATED" or event.event != "connect"
+        or event.sdp_type != "offer" or event.peer != call.peer):
+        return None
+    from onechat.calling.ledger import exact_contact
+    if exact_contact(call.account, call.peer) != call.contact:
+        return None
+    found = frappe.db.sql("select name from `tabOneChat Call Invitation` where payload_digest=%s for update", (digest(value),))
+    if not found:
+        return None
+    doc = frappe.get_doc(DOCTYPE, found[0][0], for_update=True)
+    if not doc.message or doc.account != call.account or doc.contact != call.contact:
+        return None
+    if doc.status == "Claimed":
+        return doc.name if doc.voice_call == call.name else None
+    if doc.status != "Invited" or get_datetime(doc.expires_at) <= now_datetime():
+        return None
+    doc.flags.onechat_invitation_write = True
+    doc.status = "Claimed"
+    doc.voice_call = call.name
+    doc.claimed_at = now_datetime()
+    doc.save(ignore_permissions=True)
+    return doc.name
+
+
+def expire():
+    import frappe
+    from frappe.utils import now_datetime, get_datetime
+    from onechat.calling.ledger import enabled
+    if not enabled() or not frappe.db.table_exists(DOCTYPE):
+        return
+    now = now_datetime()
+    rows = frappe.get_all(DOCTYPE, filters={"status":["in",["Invited","Preparing"]],"expires_at":["<=",now]},
+        pluck="name",limit_page_length=100,order_by="expires_at asc")
+    for name in rows:
+        doc = frappe.get_doc(DOCTYPE,name,for_update=True)
+        if doc.status in ("Invited","Preparing") and get_datetime(doc.expires_at) <= now:
+            mark(doc,"Expired")
+        frappe.db.commit()
+
+
+def history_context(call):
+    """Called only after the call history endpoint has checked visibility."""
+    import frappe
+    name = getattr(call, "call_invitation", None)
+    if not name:
+        return None
+    row = frappe.db.get_value(DOCTYPE,name,["account","contact","voice_call","origin_flow","origin_version","status"],as_dict=True)
+    if not row or row.account != call.account or row.contact != call.contact or row.voice_call != call.name or row.status != "Claimed":
+        return None
+    # Never return session ID, payload digest, message body or raw customer input.
+    return {"flow":row.origin_flow,"revision":row.origin_version or None}

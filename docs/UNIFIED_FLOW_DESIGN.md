@@ -87,3 +87,31 @@ the administrator switch the account mapping. Restore the previous mapping
 to return to legacy execution. Do not enable live calling merely because the
 native designer is present. Existing Meta subscription and messaging remain
 unchanged.
+
+### B09: explicit chat invitation boundary
+
+A published active chat flow may use Invite customer to call in a WhatsApp
+customer-message-triggered graph. The step uses the normal message pipeline,
+requires a permitted automation user, exact account/contact and an open window,
+and has Sent and Error outputs. Simulation does not send messages. No number
+is dialed, no customer consent is presumed, and the step is not a wait node.
+
+With the account explicitly listed in
+`onechat_voice_correlated_invitation_accounts` as well as the existing voice
+and CTA gates, OneChat stores an invitation keyed by session and node, with a
+digest of a random opaque CTA payload and bounded expiry. An authenticated
+inbound connect carrying the matching payload can link the invitation to that
+call under a row lock. Unrelated and uncorrelated calls follow normal routing.
+Call history exposes only the authorized origin flow and version, not the
+invitation payload or chat transcript. The raw opaque token is necessarily in
+the outbound CTA message payload. Provider support must be verified on the
+actual account/client; see partner documentation:
+https://developer.8x8.com/connect/docs/voice/whatsapp-business-calling/user-initiated/
+and https://development.chattigo.com/en/api-cloud-channel-bsp-chattigo-isv/calling/.
+
+This is attribution only. Same-graph suspension/resumption, shared variables,
+voice-to-chat delivery and verified ERP/Helpdesk reads still require a durable
+execution contract. Native voice publication must match the archived version;
+mapped and published native voice flows and tracked invitation origins cannot
+be destructively removed via normal flow deletion. Do not change existing
+account bindings automatically.

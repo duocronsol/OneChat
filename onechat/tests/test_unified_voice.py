@@ -178,3 +178,40 @@ class TestUnifiedVoice(TestCase):
             with self.assertRaises(PermissionError):
                 unified_api.import_legacy("hidden","published")
             get.assert_not_called()
+
+    def test_published_native_graph_checks_archived_revision(self):
+        import frappe
+        raw=json.dumps(canvas())
+        row=SimpleNamespace(is_active=1,trigger_type=unified.TRIGGER_TYPE,published_version=2,graph_json=raw)
+        rev=SimpleNamespace(trigger_type=unified.TRIGGER_TYPE,graph_json=raw)
+        with patch.object(frappe.db,"get_value",side_effect=[row,rev]),patch.object(unified,"validate_native",return_value=compile(canvas())):
+            self.assertEqual(unified.published_graph("New")["published_version"],2)
+
+    def test_published_native_graph_refuses_missing_or_mismatched_revision(self):
+        import frappe
+        row=SimpleNamespace(is_active=1,trigger_type=unified.TRIGGER_TYPE,published_version=2,graph_json=json.dumps(canvas()))
+        for revision in (None,SimpleNamespace(trigger_type=unified.TRIGGER_TYPE,graph_json="{}")):
+            with patch.object(frappe.db,"get_value",side_effect=[row,revision]),patch.object(unified,"validate_native") as validate:
+                with self.assertRaises(GraphError):
+                    unified.published_graph("New")
+                validate.assert_not_called()
+
+    def test_mapped_and_archived_flow_deletion_rejected(self):
+        import frappe
+        with patch.object(frappe,"conf",{"onechat_voice_unified_flows":{"account":"New"}}):
+            with self.assertRaises(PermissionError): unified.require_deletable("New")
+        with patch.object(frappe,"conf",{}),patch.object(frappe.db,"exists",return_value=True):
+            with self.assertRaises(PermissionError): unified.require_deletable("New")
+        with patch.object(frappe,"conf",{}),patch.object(frappe.db,"exists",return_value=False):
+            unified.require_deletable("Chat")
+
+    def test_literal_speech_does_not_accept_dynamic_variables(self):
+        g=canvas()
+        g["nodes"][1]["data"]["config"]["prompt"]="{{customer.name}}"
+        with self.assertRaises(GraphError):
+            compile(g)
+
+    def test_duplicate_or_invalid_visible_keys_rejected(self):
+        for keys in ("11", "a", ["1"]):
+            g=canvas(); g["nodes"][2]["data"]["config"]["keys"]=keys
+            with self.assertRaises(GraphError): compile(g)

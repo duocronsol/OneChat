@@ -89,6 +89,12 @@ def compile_graph(graph, team_exists, flow_exists, account=None):
         if not isinstance(node_kind, str) or node_kind not in KINDS:
             raise GraphError("Mixed chat and voice execution is not available yet. Use an incoming call trigger and Voice & IVR steps only.")
         cfg = dict(config(node))
+        if isinstance(cfg.get("prompt"), str) and ("{{" in cfg["prompt"] or "}}" in cfg["prompt"]):
+            raise GraphError("Dynamic speech variables are not enabled yet.")
+        if node_kind == "voice_menu" and "keys" in cfg:
+            keys = cfg["keys"]
+            if not isinstance(keys, str) or any(k not in "0123456789*#" for k in keys) or len(set(keys)) != len(keys):
+                raise GraphError("Visible keys must be unique keypad keys.")
         if node_kind == "voice_jump":
             cfg["flow"] = native_ref(cfg.get("flow"))
         if node_kind == "voice_legacy_jump" and str(cfg.get("flow","")).startswith(PREFIX):
@@ -177,11 +183,27 @@ def published_graph(name, account=None):
     row = frappe.db.get_value(FLOW, name, ["graph_json", "published_version", "is_active", "trigger_type"], as_dict=True)
     if not row or not row.is_active or row.trigger_type != TRIGGER_TYPE or not row.published_version:
         raise GraphError("Active published voice flow unavailable.")
-    graph = validate_native(row.graph_json, account)
-    graph["published_version"] = int(row.published_version)
+    version = int(row.published_version)
+    revision = frappe.db.get_value("Automation Flow Version", {"flow": name, "version": version},
+        ["graph_json", "trigger_type"], as_dict=True)
+    if not revision or revision.trigger_type != TRIGGER_TYPE or revision.graph_json != row.graph_json:
+        raise GraphError("Native voice publication does not match its archived version.")
+    graph = validate_native(revision.graph_json, account)
+    graph["published_version"] = version
     return graph
 
 
 def require_chat_graph(graph):
     if has_voice(graph):
         raise GraphError("Voice steps require the voice runtime; mixed-channel execution is not enabled.")
+
+def require_deletable(name):
+    """Keep mapped voice definitions and publication history available."""
+    import frappe
+    mapping = frappe.conf.get("onechat_voice_unified_flows") or {}
+    if (isinstance(mapping, dict) and name in mapping.values()) or frappe.db.exists(
+        "Automation Flow Version", {"flow": name, "trigger_type": TRIGGER_TYPE}):
+        frappe.throw("Deactivate or unmap this voice flow instead of deleting its publication history.")
+    if frappe.db.table_exists("OneChat Call Invitation") and frappe.db.exists(
+        "OneChat Call Invitation", {"origin_flow": name}):
+        frappe.throw("This flow has call invitation history. Deactivate it instead of deleting it.")

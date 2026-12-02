@@ -11,14 +11,14 @@ DEFINITION = ("graph_json", "trigger_type")
 def latest(flow_name):
 	return (
 		frappe.db.get_value(
-			VERSION, {"flow": flow_name}, ["version", "graph_json"], as_dict=True, order_by="version desc"
+			VERSION, {"flow": flow_name}, ["version", "graph_json", "trigger_type"], as_dict=True, order_by="version desc"
 		)
 		or frappe._dict()
 	)
 
 
 def record(flow_name, graph_json, trigger_type, version, user, note=None):
-	return frappe.get_doc(
+	doc = frappe.get_doc(
 		{
 			"doctype": VERSION,
 			"flow": flow_name,
@@ -28,13 +28,16 @@ def record(flow_name, graph_json, trigger_type, version, user, note=None):
 			"published_by": user,
 			"note": note,
 		}
-	).insert(ignore_permissions=True)
+	)
+	if trigger_type == "WhatsApp Call":
+		doc.flags.onechat_native_archive = True
+	return doc.insert(ignore_permissions=True)
 
 
 def snapshot(flow, note=None):
 	frappe.db.get_value(FLOW, flow.name, "name", for_update=True)
 	last = latest(flow.name)
-	if not flow.graph_json or last.graph_json == flow.graph_json:
+	if not flow.graph_json or (last.graph_json == flow.graph_json and last.trigger_type == flow.trigger_type):
 		return
 	version = cint(last.version) + 1
 	record(flow.name, flow.graph_json, flow.trigger_type, version, frappe.session.user, note)

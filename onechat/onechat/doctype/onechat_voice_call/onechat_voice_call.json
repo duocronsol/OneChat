@@ -36,7 +36,8 @@
     "transfer_count",
     "last_handoff_at",
     "last_transfer_agent",
-    "unified_flow"
+    "unified_flow",
+    "call_invitation"
   ],
   "fields": [
     {
@@ -283,6 +284,14 @@
       "label": "Unified automation flow",
       "fieldtype": "Link",
       "options": "OneChat Flow",
+      "read_only": 1,
+      "no_copy": 1
+    },
+    {
+      "fieldname": "call_invitation",
+      "label": "Correlated call invitation",
+      "fieldtype": "Link",
+      "options": "OneChat Call Invitation",
       "read_only": 1,
       "no_copy": 1
     }
