@@ -66,3 +66,22 @@ def history(contact=None, days=7, start=0, status=None):
 	rows = [serialize(row) for row in raw[:PAGE] if visible(row)]
 	return {"rows": rows, "summary": summarize(rows), "next_start": start + PAGE,
 		"has_more": len(raw) > PAGE and start + PAGE <= 5000}
+
+
+@frappe.whitelist()
+def journey(name: str):
+	"""Only expose the node-type trace, never caller input, prompt or SDP."""
+	import json
+	from onechat.calling.graph import NODE_TYPES
+	from onechat.calling.agent import require_visible
+	guard()
+	doc = frappe.get_doc(CALL, name)
+	require_visible(doc)
+	try:
+		trace = json.loads(doc.ivr_trace or "[]")
+	except (TypeError, ValueError):
+		trace = []
+	if not isinstance(trace, list):
+		trace = []
+	return {"steps": [kind for kind in trace[:100] if isinstance(kind, str) and kind in NODE_TYPES],
+		"status": doc.status, "flow": doc.ivr_flow, "revision": doc.ivr_revision or None}

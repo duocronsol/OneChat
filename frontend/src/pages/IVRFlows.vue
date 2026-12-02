@@ -2,6 +2,7 @@
   <div class="flex min-h-0 flex-1 flex-col bg-surface-base">
     <AppHeader :title="__('IVR flows')">
       <template #actions>
+        <Button variant="subtle" :label="__('Simulate')" :disabled="!!busy" @click="startSimulation" />
         <Button variant="subtle" :label="__('Check')" :loading="busy === 'check'" :disabled="!!busy" @click="check" />
         <Button variant="subtle" :label="__('Save draft')" :loading="busy === 'save'" :disabled="!!busy || !dirty" @click="save" />
         <Button variant="solid" :label="__('Publish')" :loading="busy === 'publish'" :disabled="!!busy || dirty || !form.name" @click="publish" />
@@ -17,6 +18,19 @@
     </div>
     <div class="border-b border-outline-gray-1 px-3 py-2 text-xs text-ink-gray-6">{{ __('IVR definitions only. Calling is not active until a voice service and WhatsApp Calling are connected.') }}</div>
     <ErrorMessage :message="error" class="px-3 py-2" />
+    <div v-if="simulation" class="flex flex-wrap items-center gap-2 border-b border-outline-gray-2 p-3 text-sm">
+      <Badge>{{ __(simulation.status) }}</Badge>
+      <span v-if="simulation.reason" class="text-xs text-ink-gray-5">{{ __(simulation.reason) }}</span>
+      <span class="text-xs text-ink-gray-5">{{ __('Offline rehearsal of the captured draft; no call is placed.') }}</span>
+      <span>{{ simulation.trace.map(row => __(IVR_NODES[row.type]?.label || row.type)).join(' → ') }}</span>
+      <Button v-for="outcome in simulation.options || []" :key="outcome" size="sm" :label="__(outputLabel(outcome))" :disabled="!!busy" @click="simulateOutcome(outcome)" />
+      <Button variant="ghost" :label="__('Close simulation')" @click="simulation = null" />
+    </div>
+    <div v-if="form.name && revisionRows.length" class="flex flex-wrap items-end gap-2 border-b border-outline-gray-2 p-3">
+      <FormControl v-model="selectedRevision" type="select" :label="__('Published history')" :options="revisionOptions" :disabled="!!busy || dirty" />
+      <Button variant="subtle" :label="__('Restore as draft')" :disabled="!!busy || dirty || !selectedRevision" @click="restoreRevision" />
+      <span class="text-xs text-ink-gray-5">{{ __('Restoring does not change the active published version.') }}</span>
+    </div>
     <div class="flex min-h-0 flex-1 flex-col overflow-auto lg:flex-row">
       <aside class="flex shrink-0 flex-wrap gap-1 border-b border-outline-gray-2 p-2 lg:w-48 lg:flex-col lg:border-b-0 lg:border-r">
         <p class="w-full px-2 py-1 text-xs font-medium text-ink-gray-6">{{ __('Add a step') }}</p>
@@ -102,6 +116,14 @@ const selectedEdge = ref('')
 const busy = ref('')
 const error = ref('')
 const saved = ref('')
+const revisionRows = ref([])
+const selectedRevision = ref('')
+const revisionOptions = computed(() => [{label: __('Select revision'), value: ''}, ...revisionRows.value.map(row => ({label: __('Version {0}').format(row.revision) + ' · ' + row.published_at, value: String(row.revision)}))])
+const simulation = ref(null)
+let simulationGraph = ''
+let simulationName
+let simulationTime
+let simulationInputs = []
 const days = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']
 const node = computed(() => nodes.value.find(item => item.id === selectedNode.value))
 const edge = computed(() => edges.value.find(item => item.id === selectedEdge.value))
@@ -161,6 +183,7 @@ function toggleDay(index) {
   config.value.days = old.includes(index) ? old.filter(value => value !== index) : [...old, index].sort()
 }
 function apply(doc) {
+  simulation.value = null; revisionRows.value = []; selectedRevision.value = ''
   Object.assign(form, { name: doc.name || '', flow_name: doc.flow_name || '', modified: doc.modified || '', published_version: doc.published_version || 0 })
   const data = doc.draft_json ? JSON.parse(doc.draft_json) : { nodes: [], edges: [], entry_node: '' }
   nodes.value = data.nodes.map((item, index) => ({ id: item.id, type: 'ivr', position: item.position || { x: 100, y: index * 130 }, data: { kind: item.type, config: { ...IVR_NODES[item.type]?.config, ...item.config } } }))
@@ -176,13 +199,31 @@ async function attempt(key, fn) {
   busy.value = key; error.value = ''
   try { await fn() } catch (err) { error.value = errorMessage(err) } finally { busy.value = '' }
 }
-async function openFlow(name) { return attempt('load', async () => name ? apply(await call(API + '.get_flow', { name })) : reset()) }
+async function refreshRevisions() { revisionRows.value = form.name ? await call(API + '.revisions', { name: form.name }) : [] }
+async function openFlow(name) { return attempt('load', async () => { if (name) { apply(await call(API + '.get_flow', { name })); await refreshRevisions() } else reset() }) }
+async function restoreRevision() {
+  return attempt('restore', async () => {
+    apply(await call(API + '.restore_draft', { name: form.name, revision: Number(selectedRevision.value), modified: form.modified }))
+    await refreshRevisions()
+    toast.success(__('Revision restored as draft'))
+  })
+}
+async function runSimulation() {
+  simulation.value = await call(API + '.simulate', { draft_json: simulationGraph, name: simulationName, at: simulationTime, outcomes: JSON.stringify(simulationInputs) })
+}
+async function startSimulation() {
+  return attempt('simulate', async () => { simulationGraph = JSON.stringify(graph()); simulationName = form.name || undefined; simulationTime = new Date().toISOString(); simulationInputs = []; await runSimulation() })
+}
+async function simulateOutcome(outcome) {
+  return attempt('simulate', async () => { simulationInputs.push(outcome); try { await runSimulation() } catch (err) { simulationInputs.pop(); throw err } })
+}
 async function discard() { return openFlow(form.name) }
 async function check() { return attempt('check', async () => { await call(API + '.check_graph', { draft_json: JSON.stringify(graph()), name: form.name || undefined }); toast.success(__('IVR definition is valid')) }) }
 async function save() {
   return attempt('save', async () => {
     apply(await call(API + '.save_draft', { flow_name: form.flow_name, draft_json: JSON.stringify(graph()), name: form.name || undefined, modified: form.modified || undefined }))
     await refreshLists()
+    await refreshRevisions()
     toast.success(__('Draft saved'))
   })
 }
@@ -190,6 +231,7 @@ async function publish() {
   return attempt('publish', async () => {
     apply(await call(API + '.publish_flow', { name: form.name, modified: form.modified }))
     await refreshLists()
+    await refreshRevisions()
     toast.success(__('Definition published. Voice runtime remains inactive.'))
   })
 }

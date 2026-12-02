@@ -36,9 +36,10 @@ class Interpreter:
 	the interpreter or returned in its trace.
 	"""
 
-	def __init__(self, graph, clock, resolve_flow=None):
+	def __init__(self, graph, clock, resolve_flow=None, on_route=None):
 		self.clock = clock
 		self.resolve_flow = resolve_flow
+		self.on_route = on_route or (lambda kind, node: None)
 		self.steps = 0
 		self.jumps = 0
 		self.finished = False
@@ -68,12 +69,14 @@ class Interpreter:
 			node = self.nodes[self.current]
 			kind, config = node["type"], node.get("config", {})
 			if kind == "timing":
+				self.on_route(kind, self.current)
 				outcome = "in_hours" if in_hours(config, self.clock()) else "out_of_hours"
 				self._transition(outcome)
 				if self.finished:
 					return self.pending
 				continue
 			if kind == "goto_flow":
+				self.on_route(kind, self.current)
 				if not self.resolve_flow or self.jumps >= MAX_JUMPS:
 					return self._stop("flow_jump_limit")
 				self.jumps += 1

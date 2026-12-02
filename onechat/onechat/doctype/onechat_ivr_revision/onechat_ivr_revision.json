@@ -1,0 +1,96 @@
+{
+  "doctype": "DocType",
+  "name": "OneChat IVR Revision",
+  "module": "OneChat",
+  "engine": "InnoDB",
+  "autoname": "field:revision_key",
+  "naming_rule": "By fieldname",
+  "field_order": [
+    "revision_key",
+    "flow",
+    "revision",
+    "definition",
+    "definition_hash",
+    "published_by",
+    "published_at"
+  ],
+  "fields": [
+    {
+      "fieldname": "revision_key",
+      "label": "Revision key",
+      "fieldtype": "Data",
+      "reqd": 1,
+      "unique": 1,
+      "read_only": 1,
+      "no_copy": 1
+    },
+    {
+      "fieldname": "flow",
+      "label": "Flow",
+      "fieldtype": "Link",
+      "read_only": 1,
+      "no_copy": 1,
+      "reqd": 1,
+      "options": "OneChat IVR Flow",
+      "search_index": 1
+    },
+    {
+      "fieldname": "revision",
+      "label": "Revision",
+      "fieldtype": "Int",
+      "read_only": 1,
+      "no_copy": 1,
+      "reqd": 1
+    },
+    {
+      "fieldname": "definition",
+      "label": "Published definition",
+      "fieldtype": "Code",
+      "read_only": 1,
+      "no_copy": 1,
+      "reqd": 1,
+      "options": "JSON"
+    },
+    {
+      "fieldname": "definition_hash",
+      "label": "SHA-256",
+      "fieldtype": "Data",
+      "read_only": 1,
+      "no_copy": 1,
+      "reqd": 1
+    },
+    {
+      "fieldname": "published_by",
+      "label": "Published by",
+      "fieldtype": "Link",
+      "read_only": 1,
+      "no_copy": 1,
+      "reqd": 1,
+      "options": "User"
+    },
+    {
+      "fieldname": "published_at",
+      "label": "Published at",
+      "fieldtype": "Datetime",
+      "read_only": 1,
+      "no_copy": 1,
+      "reqd": 1
+    }
+  ],
+  "permissions": [
+    {
+      "role": "System Manager",
+      "read": 1
+    },
+    {
+      "role": "OneChat Admin",
+      "read": 1
+    },
+    {
+      "role": "OneChat Manager",
+      "read": 1
+    }
+  ],
+  "sort_field": "creation",
+  "sort_order": "DESC"
+}

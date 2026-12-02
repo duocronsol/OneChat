@@ -16,7 +16,7 @@ class CallStopped(Exception):
 
 def run_graph(graph, transport, resolve_flow=None, *, clock=time.monotonic, sleep=time.sleep, budget=150):
 	deadline = clock() + budget
-	engine = Interpreter(graph, lambda: datetime.now(timezone.utc), resolve_flow)
+	engine = Interpreter(graph, lambda: datetime.now(timezone.utc), resolve_flow, lambda kind, node: transport.trace(kind))
 
 	def alive():
 		if clock() >= deadline or not transport.alive():

@@ -37,6 +37,7 @@ def snapshot(account, root):
 			raise SignalError("Published IVR flow unavailable.")
 		graph = parse_graph(row.published_json)
 		validate_publish(graph, lambda team: team_allowed(account, team), lambda flow: bool(flow))
+		graph["published_version"] = int(row.published_version)
 		flows[name] = graph
 		pending.extend(n["config"]["flow"] for n in graph["nodes"] if n["type"] == "goto_flow")
 	return flows
