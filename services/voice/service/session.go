@@ -123,7 +123,7 @@ func (s *Session) close() {
  if a!=nil {a.Close()};if b!=nil {b.Close()}
 }
 func (s *Session) detachAgent() {
- s.mu.Lock();p:=s.agent;s.agent=nil;s.agentAnswer="";s.callerSeq.reset=true;s.agentSeq=rewriter{};s.mu.Unlock()
+ s.mu.Lock();p:=s.agent;s.agent=nil;s.agentAnswer="";s.last=time.Now();s.callerSeq.reset=true;s.agentSeq=rewriter{};s.mu.Unlock()
  if p!=nil {p.Close()}
 }
 func (s *Session) setHold(held bool) {
