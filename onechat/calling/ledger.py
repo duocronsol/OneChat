@@ -7,7 +7,7 @@ import hashlib
 import re
 
 import frappe
-from frappe.utils import now_datetime
+from frappe.utils import now_datetime, cint, add_to_date
 from onechat.calling.meta import verify_account_signature
 from onechat.calling.signaling import normalize, SignalError
 from onechat.calling.client import request_voice
@@ -19,7 +19,12 @@ FINAL = {"Completed", "Missed", "Rejected", "Failed"}
 
 
 def enabled():
-	return bool(frappe.conf.get("onechat_voice_enabled") and frappe.conf.get("onechat_voice_staging_enabled"))
+	return bool(cint(frappe.conf.get("onechat_voice_enabled")) and cint(frappe.conf.get("onechat_voice_staging_enabled")))
+
+
+def account_enabled(name):
+	allowed = frappe.conf.get("onechat_voice_accounts") or []
+	return enabled() and isinstance(allowed, list) and name in allowed
 
 
 def call_key(account, call_id):
@@ -43,7 +48,7 @@ def accept_change(value, waba_id, raw, header):
 		return
 	accounts = frappe.get_all(ACCOUNT, filters={"phone_id": phone, "business_id": str(waba_id),
 		"channel": "WhatsApp", "status": "Active"}, pluck="name", limit_page_length=2)
-	if len(accounts) != 1:
+	if len(accounts) != 1 or not account_enabled(accounts[0]):
 		return
 	account = frappe.get_doc(ACCOUNT, accounts[0])
 	if not verify_account_signature(account.get_password("app_secret", raise_exception=False), raw, header):
@@ -109,7 +114,7 @@ def prepare(name):
 	if not enabled():
 		return
 	doc = lock(name)
-	if not doc or doc.status != "Ringing" or doc.prepared or not doc.contact:
+	if not doc or not account_enabled(doc.account) or doc.status != "Ringing" or doc.prepared or not doc.contact:
 		return
 	offer = frappe.cache().get_value("onechat:voice:offer:" + name)
 	if not offer:
@@ -132,3 +137,21 @@ def prepare(name):
 	finally:
 		frappe.cache().delete_value("onechat:voice:offer:" + name)
 	doc.save(ignore_permissions=True)
+
+
+def expire_calls():
+	"""Bound stale staging entries and release media; disabled on normal sites."""
+	if not enabled():
+		return
+	cutoff = add_to_date(now_datetime(), minutes=-3)
+	rows = frappe.get_all(CALL, filters={"status": "Ringing", "creation": ["<", cutoff]},
+		pluck="name", limit_page_length=100)
+	for name in rows:
+		doc = lock(name)
+		if doc and doc.status == "Ringing":
+			doc.status = "Missed"
+			doc.ended_at = now_datetime()
+			doc.save(ignore_permissions=True)
+			frappe.cache().delete_value("onechat:voice:offer:" + name)
+			frappe.cache().delete_value("onechat:voice:answer:" + name)
+			frappe.enqueue("onechat.calling.ledger.close_media", name=name, enqueue_after_commit=True, queue="short")
