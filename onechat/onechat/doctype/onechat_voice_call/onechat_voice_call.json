@@ -19,7 +19,11 @@
     "ended_at",
     "offer_received",
     "prepared",
-    "agent_seen_at"
+    "agent_seen_at",
+    "queue_team",
+    "ivr_flow",
+    "ivr_trace",
+    "provider_accepted"
   ],
   "fields": [
     {
@@ -79,7 +83,7 @@
       "fieldtype": "Select",
       "read_only": 1,
       "no_copy": 1,
-      "options": "Ringing\nConnected\nHeld\nCompleted\nMissed\nRejected\nFailed",
+      "options": "Ringing\nIVR\nQueued\nConnected\nHeld\nCompleted\nMissed\nRejected\nFailed",
       "reqd": 1,
       "in_list_view": 1,
       "search_index": 1
@@ -135,6 +139,37 @@
       "read_only": 1,
       "no_copy": 1,
       "search_index": 1
+    },
+    {
+      "fieldname": "queue_team",
+      "label": "Queue team",
+      "fieldtype": "Link",
+      "read_only": 1,
+      "no_copy": 1,
+      "options": "OneChat Team",
+      "search_index": 1
+    },
+    {
+      "fieldname": "ivr_flow",
+      "label": "IVR flow",
+      "fieldtype": "Link",
+      "read_only": 1,
+      "no_copy": 1,
+      "options": "OneChat IVR Flow"
+    },
+    {
+      "fieldname": "ivr_trace",
+      "label": "IVR node types",
+      "fieldtype": "Small Text",
+      "read_only": 1,
+      "no_copy": 1
+    },
+    {
+      "fieldname": "provider_accepted",
+      "label": "Provider accepted",
+      "fieldtype": "Check",
+      "read_only": 1,
+      "no_copy": 1
     }
   ],
   "permissions": [
