@@ -61,7 +61,7 @@ def customer_ids(contact):
 
 
 @frappe.whitelist()
-def tickets(contact: str, start: int = 0):
+def tickets(contact: str, start: int = 0, status: str = '', include_links: int = 0):
 	require_app_user()
 	guard()
 	check(contact)
@@ -76,14 +76,22 @@ def tickets(contact: str, start: int = 0):
 
 	start = max(0, cint(start))
 	fields = ["name", "subject", "status", "priority", "customer", "modified"]
+	filters = {"customer": ["in", customers]}
+	if status:
+		filters["status"] = status
 	rows = frappe.get_list(
 		"HD Ticket",
-		filters={"customer": ["in", customers]},
+		filters=filters,
 		fields=fields,
 		order_by="modified desc, name desc",
 		limit_start=start,
 		limit_page_length=PAGE_SIZE + 1,
 	)
+	if cint(include_links):
+		from onechat.integrations.ticket_links import pinned
+		linked = pinned(contact, [row.name for row in rows[:PAGE_SIZE]])
+		for row in rows[:PAGE_SIZE]:
+			row["linked"] = row.name in linked
 	return {
 		"rows": rows[:PAGE_SIZE],
 		"has_more": len(rows) > PAGE_SIZE,
