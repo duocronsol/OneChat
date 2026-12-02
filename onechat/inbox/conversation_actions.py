@@ -11,7 +11,7 @@ from onechat.inbox import conversations, visibility
 from onechat.inbox.action_contract import ActionError, ActionField, ActionSpec
 from onechat.integrations import helpdesk
 from onechat import integrations
-from onechat.workspace.session import can, require, require_app_user
+from onechat.workspace.session import can, require, require_admin, require_app_user
 
 CONFIG = "OneChat Conversation Action"
 LOG = "OneChat Action Log"
@@ -117,7 +117,7 @@ def execute(contact: str, key: str, payload: str, request_id: str):
 	if not config or not permitted(key, config.allowed_role):
 		frappe.throw(_("This action is not available."), frappe.PermissionError)
 	try:
-		if len(payload.encode()) > 16000:
+		if not isinstance(payload, str) or len(payload.encode()) > 16000:
 			raise ActionError("Action input is too large.")
 		data = SPECS[key].validate(frappe.parse_json(payload))
 		digest = request_key(contact, key, frappe.session.user, request_id)
@@ -132,3 +132,40 @@ def execute(contact: str, key: str, payload: str, request_id: str):
 	log.result_reference = str(result.get("reference") or "")[:140]
 	log.save(ignore_permissions=True)
 	return result
+
+
+def admin_guard():
+	require_app_user()
+	require_admin()
+
+
+@frappe.whitelist()
+def settings():
+	admin_guard()
+	rows = frappe.get_list(CONFIG, fields=["action_key", "action_label", "enabled", "allowed_role"], limit_page_length=100)
+	by_key = {row.action_key: row for row in rows}
+	return [
+		{"key": key, "default_label": spec.label, "label": by_key[key].action_label if key in by_key else spec.label,
+		 "enabled": bool(by_key[key].enabled) if key in by_key else False,
+		 "role": (by_key[key].allowed_role or "") if key in by_key else ""}
+		for key, spec in SPECS.items()
+	]
+
+
+@frappe.whitelist(methods=["POST"])
+def save_setting(key: str, label: str, enabled: int, role: str = ""):
+	admin_guard()
+	if key not in SPECS or not label.strip() or len(label.strip()) > 140:
+		frappe.throw(_("Invalid action configuration."))
+	if role and not frappe.db.exists("Role", role):
+		frappe.throw(_("Select a valid role."))
+	if enabled not in (0, 1):
+		frappe.throw(_("Invalid enabled value."))
+	name = frappe.db.get_value(CONFIG, {"action_key": key}, "name")
+	doc = frappe.get_doc(CONFIG, name) if name else frappe.new_doc(CONFIG)
+	doc.action_key = key
+	doc.action_label = label.strip()
+	doc.enabled = enabled
+	doc.allowed_role = role or None
+	doc.save()
+	return settings()
