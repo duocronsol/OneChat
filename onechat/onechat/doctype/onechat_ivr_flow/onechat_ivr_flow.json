@@ -1,0 +1,89 @@
+{
+  "doctype": "DocType",
+  "name": "OneChat IVR Flow",
+  "module": "OneChat",
+  "engine": "InnoDB",
+  "autoname": "hash",
+  "naming_rule": "Random",
+  "field_order": [
+    "flow_name",
+    "draft_json",
+    "published_json",
+    "published_version",
+    "published_by",
+    "published_at"
+  ],
+  "fields": [
+    {
+      "fieldname": "flow_name",
+      "label": "Flow name",
+      "fieldtype": "Data",
+      "reqd": 1,
+      "in_list_view": 1
+    },
+    {
+      "fieldname": "draft_json",
+      "label": "Draft definition",
+      "fieldtype": "Code",
+      "options": "JSON",
+      "reqd": 1
+    },
+    {
+      "fieldname": "published_json",
+      "label": "Published definition",
+      "fieldtype": "Code",
+      "options": "JSON",
+      "read_only": 1,
+      "no_copy": 1
+    },
+    {
+      "fieldname": "published_version",
+      "label": "Published version",
+      "fieldtype": "Int",
+      "read_only": 1,
+      "no_copy": 1,
+      "in_list_view": 1
+    },
+    {
+      "fieldname": "published_by",
+      "label": "Published by",
+      "fieldtype": "Link",
+      "options": "User",
+      "read_only": 1,
+      "no_copy": 1
+    },
+    {
+      "fieldname": "published_at",
+      "label": "Published at",
+      "fieldtype": "Datetime",
+      "read_only": 1,
+      "no_copy": 1
+    }
+  ],
+  "permissions": [
+    {
+      "role": "System Manager",
+      "read": 1,
+      "write": 1,
+      "create": 1,
+      "delete": 1
+    },
+    {
+      "role": "OneChat Admin",
+      "read": 1,
+      "write": 1,
+      "create": 1,
+      "delete": 1
+    },
+    {
+      "role": "OneChat Manager",
+      "read": 1,
+      "write": 1,
+      "create": 1,
+      "delete": 1
+    }
+  ],
+  "track_changes": 1,
+  "sort_field": "modified",
+  "sort_order": "DESC"
+}
