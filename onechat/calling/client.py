@@ -14,7 +14,10 @@ def request_voice(site, phone_id, call_id, op, sdp=None):
 
 	base = str(frappe.conf.get("onechat_voice_url") or "").rstrip("/")
 	secret = str(frappe.conf.get("onechat_voice_secret") or "").encode()
-	url = urlsplit(base)
+	try:
+		url = urlsplit(base)
+	except ValueError:
+		raise SignalError("Invalid voice service configuration.") from None
 	if (url.scheme not in ("http", "https") or not url.hostname or url.username or url.password
 		or url.path or url.query or url.fragment
 		or (url.scheme == "http" and url.hostname not in ("127.0.0.1", "::1", "localhost"))):
