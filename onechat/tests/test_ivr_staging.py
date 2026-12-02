@@ -63,3 +63,29 @@ class TestIVRStaging(TestCase):
 			enqueue.assert_called_once_with("onechat.calling.ivr.run", name="call-name", enqueue_after_commit=True, queue="long", timeout=210)
 			ledger.prepare("call-name")
 			self.assertEqual(send.call_count, 2)
+
+
+	def test_transfer_rejects_unavailable_team_before_media_change(self):
+		doc = SimpleNamespace(agent="agent", status="Connected", account="account", contact="C1")
+		with patch.object(agent, "guard"), patch.object(agent, "lock", return_value=doc), patch.object(agent, "require_visible"), patch.object(agent.frappe, "session", SimpleNamespace(user="agent")), patch.object(agent, "account_enabled", return_value=True), patch.object(ivr, "team_allowed", return_value=False), patch.object(agent.frappe, "throw", side_effect=PermissionError), patch.object(agent, "control") as control:
+			with self.assertRaises(PermissionError):
+				agent.transfer("call", "Other")
+			control.assert_not_called()
+
+	def test_transfer_requires_other_authorized_agent(self):
+		doc = SimpleNamespace(agent="agent", status="Connected", account="account", contact="C1")
+		with patch.object(agent, "guard"), patch.object(agent, "lock", return_value=doc), patch.object(agent, "require_visible"), patch.object(agent.frappe, "session", SimpleNamespace(user="agent")), patch.object(agent, "account_enabled", return_value=True), patch.object(ivr, "team_allowed", return_value=True), patch.object(agent.frappe, "get_all", return_value=["agent"]), patch.object(agent.frappe, "throw", side_effect=PermissionError), patch.object(agent, "control") as control:
+			with self.assertRaises(PermissionError):
+				agent.transfer("call", "Other")
+			control.assert_not_called()
+
+	def test_transfer_detaches_agent_and_enqueues_new_team(self):
+		doc = MagicMock()
+		doc.agent, doc.status, doc.account, doc.contact = "agent", "Held", "account", "C1"
+		with patch.object(agent, "guard"), patch.object(agent, "lock", return_value=doc), patch.object(agent, "require_visible"), patch.object(agent.frappe, "session", SimpleNamespace(user="agent")), patch.object(agent, "account_enabled", return_value=True), patch.object(ivr, "team_allowed", return_value=True), patch.object(agent.frappe, "get_all", return_value=["next-agent"]), patch("onechat.workspace.session.can_use_app", return_value=True), patch.object(agent.accounts, "can_use", return_value=True), patch.object(agent.visibility, "can_see", return_value=True), patch.object(agent, "can_read", return_value=True), patch.object(agent, "control") as control, patch("onechat.calling.notify.incoming") as incoming:
+			agent.transfer("call", "Billing")
+			control.assert_called_once_with(doc, "detach_agent")
+			self.assertIsNone(doc.agent)
+			self.assertEqual(doc.status, "Queued")
+			self.assertEqual(doc.queue_team, "Billing")
+			incoming.assert_called_once_with(doc)
