@@ -369,6 +369,9 @@ def trigger_index():
 			graph = Graph(flow.graph_json or "{}")
 		except (ValueError, KeyError, TypeError):
 			continue
+		from onechat.calling.unified import has_voice
+		if has_voice(flow.graph_json or "{}"):
+			continue
 		node_id = graph.trigger()
 		if node_id:
 			node = graph.nodes[node_id]
@@ -516,6 +519,8 @@ def start(flow_name, context, contact=None, phone=None, account=None):
 
 def start_run(flow_name, context, contact=None, phone=None, account=None):
 	flow = load_flow(flow_name)
+	from onechat.calling.unified import require_chat_graph
+	require_chat_graph(flow.graph_json or "{}")
 	graph = Graph(flow.graph_json or "{}")
 	trigger = graph.trigger()
 	if not trigger:
@@ -560,6 +565,10 @@ def resume(session, event):
 
 def resume_run(session, event):
 	flow = load_flow(session.flow)
+	from onechat.calling.unified import has_voice
+	if has_voice(flow.graph_json or "{}"):
+		end_session(session, "Stopped", _("The flow now requires the voice runtime."))
+		return session
 	graph = Graph(flow.graph_json or "{}")
 	if session.current_node and session.current_node not in graph.nodes:
 		end_session(
@@ -1213,6 +1222,8 @@ def test_context(contact, live):
 
 
 def simulate(graph_json, state=None, reply=None, contact=None, live=False):
+	from onechat.calling.unified import require_chat_graph
+	require_chat_graph(graph_json)
 	graph = Graph(graph_json)
 	flow = frappe._dict(name="test", reply_timeout_hours=DEFAULT_TIMEOUT_HOURS)
 	fresh = not state

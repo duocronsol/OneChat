@@ -27,6 +27,8 @@
           <span class="text-xs text-ink-gray-4">{{ group.items.length }}</span>
         </button>
 
+        <p v-if="group.key === 'voice' && trigger && trigger !== 'voice_call_trigger'" class="px-2 py-1 text-xs text-ink-gray-5">{{ __('Voice steps need a call trigger. Cross-channel transitions are not enabled yet.') }}</p>
+        <p v-if="group.key === 'voice' && trigger === 'voice_call_trigger'" class="px-2 py-1 text-xs text-ink-gray-5">{{ __('Voice execution uses this same canvas and the IVR runtime.') }}</p>
         <div v-show="!closed.includes(group.key) || search" class="mt-0.5 flex flex-col gap-0.5">
           <button
             v-for="item in group.items"
@@ -58,7 +60,7 @@ import { FormControl, ScrollArea } from 'frappe-ui'
 import { CATEGORIES, COLORS, NODE_TYPES } from './nodeTypes'
 import { translate as __ } from '@/translation'
 
-const props = defineProps({ channel: { type: String, default: 'WhatsApp' } })
+const props = defineProps({ channel: { type: String, default: 'WhatsApp' }, trigger: { type: String, default: '' } })
 
 const emit = defineEmits(['add'])
 

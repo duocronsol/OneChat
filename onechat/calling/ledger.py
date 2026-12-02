@@ -141,7 +141,11 @@ def prepare(name):
 			send(account, doc.call_id, "accept", answer)
 			doc.provider_accepted = 1
 			doc.accepted_at = now_datetime()
-			doc.ivr_flow = root
+			from onechat.calling.unified import PREFIX
+			if root.startswith(PREFIX):
+				doc.unified_flow = root[len(PREFIX):]
+			else:
+				doc.ivr_flow = root
 			doc.ivr_revision = flows[root].get("published_version")
 			doc.status = "IVR"
 			frappe.enqueue("onechat.calling.ivr.run", name=name, enqueue_after_commit=True, queue="long", timeout=210)

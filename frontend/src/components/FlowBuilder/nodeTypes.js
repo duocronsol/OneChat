@@ -1,4 +1,5 @@
 import { CATALOG } from './catalog'
+import { VOICE_CATALOG } from './voiceCatalog'
 
 export { CATEGORIES } from './catalog'
 
@@ -31,10 +32,11 @@ export const DOC_EVENTS = [
   { value: 'on_update_after_submit', label: 'On update after submit' },
 ]
 
-export const FLOW_TRIGGER_TYPES = ['WhatsApp Incoming', 'ERPNext Document Event', 'Scheduled', 'Manual', 'Webhook']
+export const FLOW_TRIGGER_TYPES = ['WhatsApp Incoming', 'ERPNext Document Event', 'Scheduled', 'Manual', 'Webhook', 'WhatsApp Call']
 
 const TRIGGER_LABELS = {
   'WhatsApp Incoming': 'Customer message',
+  'WhatsApp Call': 'Incoming call',
   'ERPNext Document Event': 'Record changes',
   Scheduled: 'Schedule',
   Manual: 'Started by an agent',
@@ -330,7 +332,7 @@ const LEGACY = [
   },
 ]
 
-export const NODE_TYPES = [...CATALOG, ...LEGACY]
+export const NODE_TYPES = [...CATALOG, ...VOICE_CATALOG, ...LEGACY]
 
 const ALIASES = {
   create_sales_order: 'create_from_order',
@@ -390,7 +392,7 @@ export function defaultConfig(type) {
   const config = {}
 
   for (const field of nodeDef(type).fields) {
-    if (field.key && field.default !== undefined) config[field.key] = field.default
+    if (field.key && field.default !== undefined) config[field.key] = field.default && typeof field.default === 'object' ? JSON.parse(JSON.stringify(field.default)) : field.default
   }
 
   return config
@@ -497,7 +499,7 @@ export function edgeLabel(edge, source) {
 
 function defaultHandle(node) {
   const outputs = node ? outputsOf(node.data.nodeType, node.data.config) || [] : []
-  return outputs.some((output) => output.id === 'done') ? 'done' : null
+  return outputs.some((output) => output.id === 'done') ? 'done' : outputs.some((output) => output.id === 'default') ? 'default' : null
 }
 
 export function readGraph(json) {

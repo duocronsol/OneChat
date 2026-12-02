@@ -50,6 +50,20 @@ function flow(graph) {
 
 export const RECIPES = [
   {
+    key: 'voice_menu',
+    title: 'WhatsApp IVR welcome menu',
+    description: 'Welcome callers, collect a keypad selection and play a fallback when nobody responds.',
+    icon: 'lucide-phone-incoming',
+    category: 'Customer Service',
+    build: () => flow(layout([
+      step('start', 'voice_call_trigger'),
+      step('greeting', 'voice_greeting', { prompt: 'Welcome. Thank you for calling.' }),
+      step('menu', 'voice_menu', { prompt: 'Press one to hear our closing message.', keys: '1' }),
+      step('success', 'voice_hangup', { prompt: 'Thank you for calling.' }),
+      step('timeout', 'voice_hangup', { prompt: 'No selection was received. Goodbye.' }),
+    ], [link('start','greeting','default'),link('greeting','menu','default'),link('menu','success','digit:1'),link('menu','timeout','max_retries')])),
+  },
+  {
     key: 'ai_agent',
     title: 'AI Agent',
     description:

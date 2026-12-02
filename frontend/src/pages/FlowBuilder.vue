@@ -50,11 +50,11 @@
           icon-left="lucide-chart-no-axes-column"
           :loading="statsLoading"
           :label="statsDays ? __('Stats · {0}d').format(statsDays) : __('Stats')"
-          :disabled="!flow.name"
+          :disabled="!flow.name || voiceCanvas"
         />
       </Dropdown>
       <Button variant="subtle" icon-left="lucide-shield-check" :loading="validating" :label="__('Check')" @click="validate" />
-      <Button :variant="testing ? 'solid' : 'subtle'" icon-left="lucide-smartphone" :label="__('Test chat')" @click="toggleTestChat" />
+      <Button :variant="testing ? 'solid' : 'subtle'" icon-left="lucide-smartphone" :label="voiceCanvas ? __('Test call') : __('Test chat')" @click="toggleTestChat" />
       <template v-if="flow.name && savedActive && flow.is_active">
         <Button variant="subtle" icon-left="lucide-save" :loading="saving && !publishing" :label="__('Save draft')" @click="save()" />
         <Button
@@ -81,6 +81,7 @@
 
     <div class="flex min-h-0 flex-1">
       <NodeLibrary
+        :trigger="triggerNode?.data?.nodeType || ''"
         :channel="triggerNode?.data?.nodeType === 'comment_received' ? 'Instagram' : triggerNode?.data?.config?.channel || 'WhatsApp'"
         @add="addStep"
       />
@@ -131,7 +132,7 @@
         <div v-else-if="!nodes.length" class="pointer-events-none absolute inset-0 flex items-center justify-center p-6">
           <div class="pointer-events-auto w-full max-w-md rounded-7 border border-outline-gray-2 bg-surface-elevation-1 p-5 shadow-sm">
             <p class="text-base font-medium text-ink-gray-8">{{ __('When should this flow start?') }}</p>
-            <p class="mt-1 text-sm text-ink-gray-5">{{ __('Pick a trigger, then add steps below it. Use Test chat to try it out.') }}</p>
+            <p class="mt-1 text-sm text-ink-gray-5">{{ __('Pick a message, call or automation trigger, then add steps below it.') }}</p>
             <div class="mt-4 grid grid-cols-2 gap-2">
               <button
                 v-for="item in triggerTypes"
@@ -170,7 +171,8 @@
       </div>
 
       <aside class="shrink-0 border-l border-outline-gray-2 bg-surface-base" :class="testing ? 'w-96' : 'w-80'">
-        <TestChat v-if="testing" :graph="graph" @close="closeTestChat" @path="showPath" />
+        <VoiceTest v-if="testing && voiceCanvas" :graph="graph" @close="closeTestChat" @path="showPath" />
+        <TestChat v-else-if="testing" :graph="graph" @close="closeTestChat" @path="showPath" />
         <NodeInspector
           v-else-if="selectedNode"
           :key="selectedNode.id"
@@ -190,7 +192,7 @@
           @close="clearSelection"
           @delete="deleteEdge(selectedEdge.id)"
         />
-        <FlowSettings v-else :flow="flow" :step-count="nodes.length" :edge-count="edges.length" @change="changeFlow" />
+        <FlowSettings v-else :flow="flow" :voice="voiceCanvas" :step-count="nodes.length" :edge-count="edges.length" @change="changeFlow" />
       </aside>
     </div>
 
@@ -232,6 +234,8 @@ import NodeInspector from '@/components/FlowBuilder/NodeInspector.vue'
 import NodeLibrary from '@/components/FlowBuilder/NodeLibrary.vue'
 import RecipeGallery from '@/components/FlowBuilder/RecipeGallery.vue'
 import TestChat from '@/components/FlowBuilder/TestChat.vue'
+import VoiceTest from '@/components/FlowBuilder/VoiceTest.vue'
+import { isVoiceType } from '@/components/FlowBuilder/voiceCatalog'
 import TestRunDialog from '@/components/FlowBuilder/TestRunDialog.vue'
 import ValidateDialog from '@/components/FlowBuilder/ValidateDialog.vue'
 import VersionHistory from '@/components/FlowBuilder/VersionHistory.vue'
@@ -336,6 +340,7 @@ const triggerTypes = NODE_TYPES.filter((item) => item.category === 'trigger' && 
 const selectedNode = computed(() => (selection.value?.kind === 'node' ? findNode(selection.value.id) : null))
 const selectedEdge = computed(() => (selection.value?.kind === 'edge' ? findEdge(selection.value.id) : null))
 const triggerNode = computed(() => nodes.value.find((node) => isTrigger(node.data?.nodeType)) || null)
+const voiceCanvas = computed(() => nodes.value.some(node => isVoiceType(node.data?.nodeType)))
 const derivedTrigger = computed(() => triggerTypeOf(nodes.value))
 const testing = ref(false)
 const recipesOpen = ref(false)
@@ -650,6 +655,17 @@ async function load(name) {
       flow.value = blankFlow()
       setNodes([])
       setEdges([])
+      if (typeof route.query.legacy === 'string') {
+        loading.value = true
+        const imported = await call('onechat.calling.unified_api.import_legacy', { name: route.query.legacy, source: route.query.source === 'draft' ? 'draft' : 'published' })
+        const shown = readGraph(imported.graph)
+        flow.value.flow_name = imported.flow_name
+        flow.value.trigger_type = 'WhatsApp Call'
+        flow.value.category = 'Customer Service'
+        setNodes(shown.nodes)
+        setEdges(shown.edges)
+        pendingFit = true
+      }
     } else {
       loading.value = true
       const doc = await call('onechat.automation.flows.get_flow', { flow_name: name })
@@ -658,14 +674,15 @@ async function load(name) {
       pendingFit = true
       setNodes(shown.nodes)
       setEdges(shown.edges)
-      if (statsDays.value) loadStats()
+      if (statsDays.value && !voiceCanvas.value) loadStats()
+      else if (voiceCanvas.value) statsDays.value = 0
     }
   } catch (err) {
     loadError.value = errorMessage(err)
   } finally {
     loading.value = false
     await nextTick()
-    dirty.value = false
+    dirty.value = name === 'new' && !!route.query.legacy && nodes.value.length > 0
     hydrating = false
     if (pendingFit && nodes.value.length) setTimeout(fitCanvas, 50)
   }
@@ -741,6 +758,7 @@ function newEdge(connection) {
 
 function isValidConnection(connection) {
   if (!connection.source || connection.source === connection.target) return false
+  if (voiceCanvas.value && edges.value.some(edge => edge.source === connection.source && (edge.sourceHandle || null) === (connection.sourceHandle || null))) return false
 
   const target = findNode(connection.target)
   if (!target || isTrigger(target.data?.nodeType)) return false
@@ -779,7 +797,8 @@ function addStep(type, position) {
   const anchorOutputs = anchor ? outputsOf(anchor.data.nodeType, anchor.data.config) : null
   if (anchor && !isTrigger(type) && !(anchorOutputs && !anchorOutputs.length)) {
     const handle = anchorOutputs?.[0]?.id || null
-    addEdges([newEdge({ source: anchor.id, sourceHandle: handle, target: node.id })])
+    const connection = { source: anchor.id, sourceHandle: handle, target: node.id }
+    if (!voiceCanvas.value || !edges.value.some(edge => edge.source === anchor.id && (edge.sourceHandle || null) === handle)) addEdges([newEdge(connection)])
   }
 
   markDirty()
@@ -909,7 +928,7 @@ function clientIssues() {
   else if (!triggers.length) out.push({ level: 'error', message: __('Add a trigger so the flow knows when to start.') })
   if (triggers.length > 1) {
     out.push({
-      level: 'warning',
+      level: voiceCanvas.value ? 'error' : 'warning',
       message: __('Only the first trigger, {0}, starts the flow.').format(nodeName(triggers[0])),
       nodeId: triggers[1].id,
     })
@@ -953,7 +972,7 @@ async function validate() {
     const result = await call('onechat.automation.flows.validate_flow', { graph_json: JSON.stringify(graph()) })
     const known = out.map((issue) => issue.message)
     for (const message of result.errors || []) {
-      if (!/trigger|at least one step/i.test(message) && !known.includes(message)) out.push({ level: 'error', message })
+      if ((voiceCanvas.value || !/trigger|at least one step/i.test(message)) && !known.includes(message)) out.push({ level: 'error', message })
     }
     for (const message of result.warnings || []) {
       if (!known.includes(message)) out.push({ level: 'warning', message })
@@ -972,6 +991,7 @@ async function validate() {
 }
 
 async function openTest() {
+  if (voiceCanvas.value) { toast.error(__('Use Test call for a voice flow.')); return }
   if (!triggerNode.value) {
     toast.error(__('Add a trigger before running the flow'))
     return
@@ -1127,7 +1147,7 @@ const statsMenu = computed(() => [
 ])
 
 const moreMenu = computed(() => [
-  { label: __('Run for real…'), icon: 'lucide-play', onClick: openTest },
+  { label: __('Run for real…'), icon: 'lucide-play', condition: () => !voiceCanvas.value, onClick: openTest },
   {
     label: __('Version history'),
     icon: 'lucide-history',
@@ -1143,7 +1163,7 @@ const moreMenu = computed(() => [
   {
     label: __('View runs'),
     icon: 'lucide-scroll-text',
-    condition: () => !!flow.value.name,
+    condition: () => !!flow.value.name && !voiceCanvas.value,
     onClick: () => router.push({ name: 'ExecutionLogs', query: { flow: flow.value.name } }),
   },
   { label: __('Fit to screen'), icon: 'lucide-scan', onClick: () => fitView({ padding: 0.25, maxZoom: 1, duration: 300 }) },

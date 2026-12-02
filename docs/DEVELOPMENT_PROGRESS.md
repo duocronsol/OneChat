@@ -182,3 +182,34 @@ Evidence at source commit 75b462218a5a58260b9d3c95e1a26d185b1e6d11:
 - Blind transfers have a 120-second answer deadline; no immediate return to the transferring agent while in that queue. Actual expired-call cleanup is scheduler-driven and not instantaneous. No attended or consultative transfer or automated fallback to the original agent. Prior historical handoff counts are not backfilled. Metrics cover visible loaded records, not total organizational analytics.
 - No production deployment, migration, provider calls, messages or Meta configuration changes. Existing chatbot/messaging preserved. Outbound permission/calling, recording/consent/retention, verified dynamic IVR lookup, unknown-caller routing and real integration acceptance remain outstanding.
 
+
+## B08 — unified authoring foundation (2026-12-02)
+
+Replanned following the user's Portal screenshots and decision to put IVR into
+the existing OneChat Flow Builder. See docs/UNIFIED_FLOW_DESIGN.md. B08 is a
+foundation, not completed mixed-channel execution.
+
+| Deliverable | Status |
+|---|---|
+| Native WhatsApp Call trigger and list/filter support | Implemented |
+| Native Voice & IVR node library, renderer, inspector and outcome ports | Implemented |
+| Native greeting, keypad menu, digit gather, hours, team transfer, jump and hangup | Implemented |
+| Voice recipe and Test call panel, path highlighting | Implemented |
+| Voice-specific flow settings, disabled chat-only run/stats | Implemented |
+| Native graph compiler and voice-only publication gate | Implemented |
+| Chat engine trigger, start, resume and simulation isolation | Implemented |
+| Native published version freezing and call ledger linkage | Implemented |
+| Explicit account binding, legacy route compatibility | Implemented |
+| Non-destructive legacy draft/published import, old route redirect | Implemented |
+| Durable cross-channel context and transitions | Pending B09 |
+| Real Portal migration, authenticated browser and Meta UAT | Pending |
+
+Evidence: 158/158 isolated Python regression tests (25 new) and git diff
+--check passed, final frontend Vite/PWA build passed, job
+job_01M8VWYAZQ00RG10M2NR4M4350 exit 0. Go media source unchanged. No live
+deployment, account mapping changes, credential linkage, customer messages
+or calls in this cycle. No automatic legacy conversion. Existing B07 Portal
+deployment remains unchanged; both live calling flags were left off in the
+previous deployment. The prior 30-increment continuation is reprioritized,
+not represented as completed. B09 is the durable mixed-channel execution
+contract and explicit consent-aware transitions.

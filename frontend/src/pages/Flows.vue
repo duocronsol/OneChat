@@ -1,6 +1,9 @@
 <template>
   <AppHeader>
     <template #actions>
+      <Dropdown v-if="legacy.length" :options="legacyMenu" align="end">
+        <Button variant="subtle" icon-left="lucide-import" :label="__('Import legacy IVR')" />
+      </Dropdown>
       <Button variant="solid" icon-left="lucide-plus" :label="__('New flow')" data-tour="new-flow" @click="gallery = true" />
     </template>
   </AppHeader>
@@ -14,7 +17,7 @@
       :empty-title="__('No flows yet')"
       :empty-description="
         __(
-          'Build chatbots and automations for WhatsApp and Instagram: welcome menus, questions, lead capture, order lookups and reminders.',
+          'Build chatbots, voice IVR and automations for WhatsApp and Instagram using the same flow canvas.',
         )
       "
       export-name="automation-flows"
@@ -77,7 +80,7 @@
 
 <script setup>
 import TruncatedText from '@/components/Common/TruncatedText.vue'
-import { ref, watch } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { Badge, Button, Dropdown, Switch, call, toast } from 'frappe-ui'
 import AppHeader from '@/components/Layouts/AppHeader.vue'
@@ -95,6 +98,7 @@ defineProps({
 })
 
 const TRIGGER_STYLES = {
+  'WhatsApp Call': { icon: 'lucide-phone-incoming', tile: 'bg-surface-blue-2 text-ink-blue-7' },
   'WhatsApp Incoming': { icon: 'lucide-message-circle', tile: 'bg-surface-green-2 text-ink-green-7' },
   'ERPNext Document Event': { icon: 'lucide-file-text', tile: 'bg-surface-blue-2 text-ink-blue-7' },
   Scheduled: { icon: 'lucide-calendar-clock', tile: 'bg-surface-amber-2 text-ink-amber-7' },
@@ -103,6 +107,7 @@ const TRIGGER_STYLES = {
 }
 
 const TRIGGER_THEMES = {
+  'WhatsApp Call': 'blue',
   'WhatsApp Incoming': 'green',
   'ERPNext Document Event': 'blue',
   Scheduled: 'amber',
@@ -115,6 +120,18 @@ const ui = useUI()
 const toggling = ref(null)
 const lastRuns = ref({})
 const gallery = ref(false)
+const legacy = ref([])
+const legacyMenu = computed(() => [
+  ...legacy.value.flatMap(row => [
+    ...(row.published_version ? [{ label: __('{0} · Published').format(row.flow_name), icon: 'lucide-import', onClick: () => importLegacy(row.name, 'published') }] : []),
+    { label: __('{0} · Draft').format(row.flow_name), icon: 'lucide-import', onClick: () => importLegacy(row.name, 'draft') },
+  ]),
+])
+function importLegacy(name, source) { router.push({ name: 'FlowBuilder', params: { name: 'new' }, query: { legacy: name, source } }) }
+onMounted(async () => {
+  try { legacy.value = await call('onechat.calling.unified_api.legacy_flows') || [] }
+  catch { legacy.value = [] }
+})
 
 const list = useDocList({
   doctype: 'OneChat Flow',
@@ -214,7 +231,7 @@ async function create(recipe) {
           graph_json: JSON.stringify({ nodes: graph.nodes, edges: graph.edges }, null, 2),
         },
       })
-      toast.success(__('Created from the {0} recipe. Edit it, try it in Test chat, then switch it on.').format(__(recipe.title)))
+      toast.success(__('Created from the {0} recipe. Edit and test it before switching it on.').format(__(recipe.title)))
       openFlow(saved.name)
       return
     } catch (err) {

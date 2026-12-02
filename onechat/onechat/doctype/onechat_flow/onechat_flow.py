@@ -32,7 +32,7 @@ class OneChatFlow(Document):
 		run_count: DF.Int
 		stop_on_agent_reply: DF.Check
 		trigger_type: DF.Literal[
-			"WhatsApp Incoming", "ERPNext Document Event", "Scheduled", "Manual", "Webhook"
+			"WhatsApp Incoming", "ERPNext Document Event", "Scheduled", "Manual", "Webhook", "WhatsApp Call"
 		]
 
 	# end: auto-generated types
@@ -58,7 +58,20 @@ class OneChatFlow(Document):
 		trigger_nodes = [node for node in graph["nodes"] if is_trigger(node)]
 		if not trigger_nodes and self.is_active:
 			frappe.throw(_("Active flow must have at least one trigger node"))
-		if self.is_active and (self.has_value_changed("is_active") or self.has_value_changed("graph_json")):
+		from onechat.calling.unified import has_voice, validate_native, TRIGGER_TYPE
+		before = self.get_doc_before_save()
+		if before and before.graph_json and before.is_active and (
+			has_voice(before.graph_json) != has_voice(graph)
+		):
+			frappe.throw(_("Do not convert an active chat flow into a voice flow or vice versa. Duplicate it first."))
+		if self.is_active and (has_voice(graph) or self.trigger_type == TRIGGER_TYPE):
+			if self.trigger_type != TRIGGER_TYPE:
+				frappe.throw(_("Voice steps need an incoming call trigger. Mixed-channel execution is not enabled."))
+			try:
+				validate_native(graph)
+			except ValueError as exc:
+				frappe.throw(str(exc))
+		elif self.is_active and (self.has_value_changed("is_active") or self.has_value_changed("graph_json")):
 			self.check_steps()
 
 	def check_steps(self):

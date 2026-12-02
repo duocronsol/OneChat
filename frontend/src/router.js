@@ -130,8 +130,7 @@ const routes = [
   {
     path: '/automation/ivr',
     name: 'IVRFlows',
-    component: () => import('@/pages/IVRFlows.vue'),
-    meta: { section: 'automation', title: 'IVR flows', admin: true, fixed: true },
+    redirect: { name: 'Flows' },
   },
   {
     path: '/automation/actions',

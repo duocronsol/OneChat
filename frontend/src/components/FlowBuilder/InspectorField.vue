@@ -112,6 +112,15 @@
     @update:model-value="(value) => update(slug(value))"
   />
 
+  <div v-else-if="field.type === 'voice_days'" class="flex flex-col gap-2">
+    <p class="text-sm text-ink-gray-6">{{ __(field.label) }}</p>
+    <div class="flex flex-wrap gap-1">
+      <Button v-for="(day, index) in voiceDays" :key="day" size="sm"
+        :variant="(modelValue || []).includes(index) ? 'solid' : 'subtle'" :label="__(day)"
+        @click="update((modelValue || []).includes(index) ? modelValue.filter(value => value !== index) : [...(modelValue || []), index].sort())" />
+    </div>
+  </div>
+
   <FormControl
     v-else-if="field.type === 'time'"
     type="time"
@@ -226,7 +235,7 @@
 
 <script setup>
 import { computed, inject, ref, watch } from 'vue'
-import { FormControl, Select, Switch } from 'frappe-ui'
+import { Button, FormControl, Select, Switch } from 'frappe-ui'
 import AgentSelect from './AgentSelect.vue'
 import ChoiceEditor from './ChoiceEditor.vue'
 import ExpressionField from './ExpressionField.vue'
@@ -250,7 +259,10 @@ const props = defineProps({
 
 const emit = defineEmits(['update:modelValue'])
 
+const voiceDays = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']
 const LINKS = {
+  voice_flow: 'OneChat Flow',
+  legacy_ivr: 'OneChat IVR Flow',
   form: 'WhatsApp Flow',
   label: 'OneChat Label',
   chat_link: 'OneChat Chat Link',
@@ -260,6 +272,8 @@ const LINKS = {
 }
 
 const LINK_FILTERS = {
+  voice_flow: { trigger_type: 'WhatsApp Call', is_active: 1 },
+  legacy_ivr: { published_version: ['>', 0] },
   ai_model: { enabled: 1 },
 }
 
