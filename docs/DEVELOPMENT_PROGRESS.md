@@ -1,0 +1,26 @@
+# IVR and conversation actions development
+
+Approved scope: complete WhatsApp calling and IVR functionality plus configurable conversation actions. Keep the existing chatbot builder and other OneChat features unchanged.
+
+Base: OneChat version-1 at 7c68fdf1e2115c434377897f1015c4b1117f8e14.
+Reference: Whatomate main at f341507fcbdcd79502e596f06f97d394df29a3ef.
+Both AGPL-3.0. No upstream voice code copied yet.
+
+| Batch | Deliverable | Acceptance gate | Status |
+|---|---|---|---|
+| V01 | Architecture and IVR graph contract | Validated typed graph; unit tests; no production behavior change | In progress |
+| V02 | Voice media service adapter | Pion session interfaces; isolate state; authenticated service contract | Planned |
+| V03 | Calling webhook/signaling | Account-level HMAC, idempotency, fast acknowledgement, feature flag; messaging regressions | Planned |
+| V04 | Inbound browser calling | Real bidirectional WhatsApp audio; incoming ring; answer and hangup | Planned |
+| V05 | Native IVR designer | Shared visual conventions; 8 core voice nodes; draft/publish/version validation | Planned |
+| V06 | IVR runtime | Greetings, audio/TTS, DTMF menu and gather, callbacks, timing, goto, hangup | Planned |
+| V07 | Team queues/transfers | Available agent, sticky route, rotation, hold/resume and no-answer fallback | Planned |
+| V08 | Chat-to-call | Native voice_call CTA; reuse verified project/team context; no duplicate inbox | Planned |
+| V09 | Logs/recordings | Unified history, IVR path, missed call, private recording consent and retention | Planned |
+| V10 | Outbound calling | Permission and geography eligibility checks; no unsupported calls | Planned |
+| A01 | Safe custom action backend | Registry, role and contact/document authorization, typed inputs, audit | Planned |
+| A02 | Action administration + inbox UI | Configure enabled actions; native menu, forms, validation and feedback | Planned |
+| A03 | ERPNext actions | Permissioned ticket/task/meeting and existing record actions; duplicate protection | Planned |
+| R01 | Staging and release | Unit/integration/browser tests, real Meta inbound UAT, network and security checks, rollback | Planned |
+
+Release gates: no modification of live Portal in this branch until authorized; test with isolated account/site first. Verify number-specific calling eligibility, WebRTC NAT/UDP/TURN, consent and storage, and source license obligations. No claim of live calling until real two-way audio is verified.
