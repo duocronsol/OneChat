@@ -22,6 +22,12 @@ SPECS = {
 		"create_helpdesk_ticket", "Create Helpdesk ticket",
 		(ActionField("customer", "Helpdesk customer ID", max_length=140), ActionField("subject", "Subject", max_length=140), ActionField("description", "Description")),
 	),
+	"update_ticket_status": ActionSpec("update_ticket_status", "Update Helpdesk ticket status",
+		(ActionField("ticket", "Ticket ID", max_length=140), ActionField("status", "Status", max_length=140))),
+	"update_ticket_priority": ActionSpec("update_ticket_priority", "Update Helpdesk ticket priority",
+		(ActionField("ticket", "Ticket ID", max_length=140), ActionField("priority", "Priority", max_length=140))),
+	"add_ticket_note": ActionSpec("add_ticket_note", "Add internal Helpdesk note",
+		(ActionField("ticket", "Ticket ID", max_length=140), ActionField("content", "Internal note"))),
 }
 
 
@@ -42,7 +48,11 @@ def permitted(key, role):
 		return can("OneChat Note", "create")
 	if not integrations.find("helpdesk") or not can("HD Ticket", "read"):
 		return False
-	return key != "create_helpdesk_ticket" or can("HD Ticket", "create")
+	if key == "create_helpdesk_ticket":
+		return can("HD Ticket", "create")
+	if key in ("update_ticket_status", "update_ticket_priority", "add_ticket_note"):
+		return can("HD Ticket", "write")
+	return True
 
 
 def configs():
@@ -67,11 +77,18 @@ def request_key(contact, key, actor, request_id):
 	return hashlib.sha256(frappe.as_json([contact, key, actor, identifier]).encode()).hexdigest()
 
 
-def ticket_status(contact, data):
-	ticket = frappe.get_doc("HD Ticket", data["ticket"])
+def scoped_ticket(contact, ticket_id, write=False):
+	ticket = frappe.get_doc("HD Ticket", ticket_id)
 	ticket.check_permission("read")
 	if ticket.customer not in helpdesk.customer_ids(contact):
 		frappe.throw(_("Ticket is not linked to this customer."), frappe.PermissionError)
+	if write:
+		ticket.check_permission("write")
+	return ticket
+
+
+def ticket_status(contact, data):
+	ticket = scoped_ticket(contact, data["ticket"])
 	return {"reference": ticket.name, "subject": ticket.subject, "status": ticket.status, "priority": ticket.priority}
 
 
@@ -107,7 +124,46 @@ def add_note(contact, data):
 	return {"reference": note["name"]}
 
 
-HANDLERS = {"add_internal_note": add_note, "view_ticket_status": ticket_status, "create_helpdesk_ticket": create_ticket}
+def update_ticket_field(contact, data, field):
+	if field not in ("status", "priority"):
+		frappe.throw(_("Unsupported ticket field."))
+	ticket = scoped_ticket(contact, data["ticket"], write=True)
+	descriptor = frappe.get_meta("HD Ticket").get_field(field)
+	value = data[field]
+	if descriptor.fieldtype == "Link":
+		expected = {"status": "HD Ticket Status", "priority": "HD Ticket Priority"}[field]
+		if descriptor.options != expected or not frappe.db.exists(expected, value):
+			frappe.throw(_("Select an existing Helpdesk value."))
+		if frappe.get_meta(expected).has_field("disabled") and frappe.db.get_value(expected, value, "disabled"):
+			frappe.throw(_("The selected value is disabled."))
+	elif descriptor.fieldtype == "Select":
+		if value not in (descriptor.options or "").splitlines():
+			frappe.throw(_("Select an existing Helpdesk value."))
+	else:
+		frappe.throw(_("Unsupported Helpdesk schema."))
+	ticket.set(field, value)
+	ticket.save()
+	ticket.reload()
+	if ticket.get(field) != value:
+		frappe.throw(_("Helpdesk did not permit this change."), frappe.PermissionError)
+	return {"reference": ticket.name, "status": ticket.status, "priority": ticket.priority}
+
+
+def add_ticket_note(contact, data):
+	ticket = scoped_ticket(contact, data["ticket"], write=True)
+	# Use the Helpdesk's own agent-only internal comment implementation.
+	if not callable(getattr(ticket, "new_comment", None)):
+		frappe.throw(_("This Helpdesk version does not support internal notes here."))
+	ticket.new_comment(escape(data["content"]).replace("\\n", "<br>"), attachments=[])
+	return {"reference": ticket.name, "status": ticket.status}
+
+
+HANDLERS = {"add_internal_note": add_note, "view_ticket_status": ticket_status,
+	"create_helpdesk_ticket": create_ticket,
+	"update_ticket_status": lambda contact, data: update_ticket_field(contact, data, "status"),
+	"update_ticket_priority": lambda contact, data: update_ticket_field(contact, data, "priority"),
+	"add_ticket_note": add_ticket_note,
+}
 
 
 @frappe.whitelist(methods=["POST"])
