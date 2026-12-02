@@ -2,7 +2,7 @@
 import frappe
 from frappe import _
 from frappe.utils import now_datetime, add_to_date
-from onechat.calling.ledger import CALL, FINAL, enabled, lock, control, close_media
+from onechat.calling.ledger import CALL, FINAL, enabled, account_enabled, lock, control, close_media
 from onechat.calling.meta import send
 from onechat.calling.signaling import SignalError, MAX_BODY
 from onechat.inbox import accounts, visibility
@@ -53,6 +53,12 @@ def answer(name: str, sdp: str):
 		frappe.throw(_("Calling is unavailable."))
 	doc = lock(name)
 	require_visible(doc)
+	if not account_enabled(doc.account):
+		frappe.throw(_("Calling is not enabled for this account."))
+	# One browser agent may claim only one call, including across tabs.
+	frappe.db.sql("select name from `tabUser` where name=%s for update", (frappe.session.user,))
+	if frappe.db.exists(CALL, {"agent": frappe.session.user, "status": ["in", ["Connected", "Held"]]}):
+		frappe.throw(_("Finish your current call first."))
 	if doc.status != "Ringing" or not doc.prepared or doc.agent:
 		frappe.throw(_("Call is no longer available."))
 	meta_answer = frappe.cache().get_value("onechat:voice:answer:" + name)
@@ -97,10 +103,21 @@ def command(name: str, op: str):
 		close_media(name)
 		doc.status = "Completed"
 		doc.ended_at = now_datetime()
-	elif enabled():
+	elif account_enabled(doc.account):
 		expected = "Connected" if op == "hold" else "Held"
 		if doc.status == expected:
 			control(doc, op)
 			doc.status = "Held" if op == "hold" else "Connected"
 	doc.save(ignore_permissions=True)
 	return public(doc)
+
+
+@frappe.whitelist()
+def ice_config():
+	guard()
+	if not enabled():
+		return []
+	# Only explicitly configured public STUN URLs. Short-lived TURN credentials
+	# require a dedicated credential issuer and are intentionally not exposed here.
+	urls = frappe.conf.get("onechat_voice_browser_stun") or []
+	return [{"urls": [url for url in urls[:4] if isinstance(url, str) and url.startswith("stun:")]}] if isinstance(urls, list) and urls else []
