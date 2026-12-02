@@ -95,6 +95,7 @@ def answer(name: str, sdp: str):
 	doc.queue_since = None
 	doc.accepted_at = doc.accepted_at or now_datetime()
 	doc.agent_seen_at = now_datetime()
+	doc.first_agent_at = doc.first_agent_at or doc.agent_seen_at
 	doc.save(ignore_permissions=True)
 	frappe.cache().delete_value("onechat:voice:answer:" + name)
 	return {"sdp": agent_answer, "call": public(doc)}
