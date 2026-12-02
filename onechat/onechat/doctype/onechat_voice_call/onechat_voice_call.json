@@ -23,7 +23,8 @@
     "queue_team",
     "ivr_flow",
     "ivr_trace",
-    "provider_accepted"
+    "provider_accepted",
+    "queue_since"
   ],
   "fields": [
     {
@@ -170,6 +171,14 @@
       "fieldtype": "Check",
       "read_only": 1,
       "no_copy": 1
+    },
+    {
+      "fieldname": "queue_since",
+      "label": "Queue since",
+      "fieldtype": "Datetime",
+      "read_only": 1,
+      "no_copy": 1,
+      "search_index": 1
     }
   ],
   "permissions": [
