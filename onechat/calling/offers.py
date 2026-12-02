@@ -3,6 +3,7 @@ import frappe
 from frappe.utils import get_datetime, now_datetime
 from onechat.calling.state import Candidate, queue_order
 from onechat.inbox import visibility
+from onechat.calling.reservations import active_owner, required, available_agent, is_waiting, eligible_for_transfer
 
 SLOT = 15
 
@@ -22,6 +23,10 @@ def offered(doc, now=None):
 	from onechat.calling.ledger import CALL
 	from onechat.workspace.session import can_use_app
 
+	now = get_datetime(now or now_datetime())
+	owner = active_owner(doc, now)
+	if owner:
+		return owner
 	if not rotating(doc.account):
 		return None
 	filters = {"enabled": 1, "availability": "Available"}
@@ -33,16 +38,29 @@ def offered(doc, now=None):
 	if not users:
 		return None
 	busy = set(frappe.get_all(CALL, filters={"agent": ["in", users], "status": ["in", ["Connected", "Held"]]}, pluck="agent"))
+	leases = frappe.get_all(CALL, filters={"reservation_owner": ["in", users],
+		"reservation_until": [">", now], "status": ["in", ["Ringing", "Queued"]], "name": ["!=", doc.name]},
+		fields=["name", "status", "prepared", "agent", "reservation_owner", "reservation_until", "answer_deadline"],
+		limit_page_length=200)
+	busy.update(owner for row in leases if (owner := active_owner(row, now)))
 	assigned = frappe.db.get_value("OneChat Contact", doc.contact, "assigned_to")
 	candidates = [Candidate(row.user, True, int(row.user in busy), 1,
 		int(get_datetime(row.last_voice_assigned_at).timestamp()) if row.last_voice_assigned_at else 0)
-		for row in rows if can_use_app(row.user) and visible(doc, row.user)]
+		for row in rows if can_use_app(row.user) and eligible_for_transfer(doc, row.user) and visible(doc, row.user)]
 	start = doc.queue_since or doc.started_at
-	elapsed = (get_datetime(now or now_datetime()) - get_datetime(start)).total_seconds() if start else 0
+	elapsed = (now - get_datetime(start)).total_seconds() if start else 0
 	return pick(candidates, assigned, elapsed)
 
 
 def may_answer(doc, user, now=None):
+	now = get_datetime(now or now_datetime())
+	if not is_waiting(doc, now) or not eligible_for_transfer(doc, user):
+		return False
+	owner = active_owner(doc, now)
+	if owner:
+		return owner == user
+	if required(doc.account) and not available_agent(user):
+		return False
 	if not rotating(doc.account):
 		return True
 	return offered(doc, now) == user

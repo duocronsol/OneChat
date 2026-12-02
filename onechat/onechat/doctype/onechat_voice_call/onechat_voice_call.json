@@ -26,7 +26,16 @@
     "ivr_trace",
     "provider_accepted",
     "queue_since",
-    "first_agent_at"
+    "first_agent_at",
+    "reservation_owner",
+    "reservation_until",
+    "reservation_digest",
+    "answer_deadline",
+    "queue_source",
+    "handoff_count",
+    "transfer_count",
+    "last_handoff_at",
+    "last_transfer_agent"
   ],
   "fields": [
     {
@@ -193,6 +202,78 @@
       "fieldname": "ivr_revision",
       "label": "IVR published revision",
       "fieldtype": "Int",
+      "read_only": 1,
+      "no_copy": 1
+    },
+    {
+      "fieldname": "reservation_owner",
+      "label": "Reserved agent",
+      "fieldtype": "Link",
+      "read_only": 1,
+      "no_copy": 1,
+      "options": "User",
+      "search_index": 1
+    },
+    {
+      "fieldname": "reservation_until",
+      "label": "Reservation expires",
+      "fieldtype": "Datetime",
+      "read_only": 1,
+      "no_copy": 1,
+      "search_index": 1
+    },
+    {
+      "fieldname": "reservation_digest",
+      "label": "Reservation token digest",
+      "fieldtype": "Data",
+      "read_only": 1,
+      "no_copy": 1,
+      "hidden": 1
+    },
+    {
+      "fieldname": "answer_deadline",
+      "label": "Answer deadline",
+      "fieldtype": "Datetime",
+      "read_only": 1,
+      "no_copy": 1,
+      "search_index": 1
+    },
+    {
+      "fieldname": "queue_source",
+      "label": "Queue source",
+      "fieldtype": "Select",
+      "read_only": 1,
+      "no_copy": 1,
+      "options": "\nIVR\nTransfer"
+    },
+    {
+      "fieldname": "handoff_count",
+      "label": "Agent handoffs",
+      "fieldtype": "Int",
+      "read_only": 1,
+      "no_copy": 1,
+      "default": "0"
+    },
+    {
+      "fieldname": "transfer_count",
+      "label": "Blind transfers",
+      "fieldtype": "Int",
+      "read_only": 1,
+      "no_copy": 1,
+      "default": "0"
+    },
+    {
+      "fieldname": "last_handoff_at",
+      "label": "Last handoff",
+      "fieldtype": "Datetime",
+      "read_only": 1,
+      "no_copy": 1
+    },
+    {
+      "fieldname": "last_transfer_agent",
+      "label": "Last transferring agent",
+      "fieldtype": "Link",
+      "options": "User",
       "read_only": 1,
       "no_copy": 1
     }

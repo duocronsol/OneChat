@@ -3,12 +3,16 @@
     <div class="flex items-center gap-2">
       <span class="lucide-phone-call size-5 text-ink-green-3" aria-hidden="true" />
       <div class="min-w-0 flex-1">
-        <p class="truncate text-sm font-medium">{{ active?.contact || __('Connecting call') }}</p>
-        <p class="text-xs text-ink-gray-5">{{ active ? __(active.status) : __('Connecting') }} · {{ state }} <span v-if="active">· {{ elapsed }}</span></p>
+        <p class="truncate text-sm font-medium">{{ active?.contact || pending?.contact || __('Connecting call') }}</p>
+        <p class="text-xs text-ink-gray-5">{{ active ? __(active.status) : __('Connecting') }} · {{ __(state) }} <span v-if="active">· {{ elapsed }}</span></p>
       </div>
       <Button variant="ghost" :icon="expanded ? 'lucide-chevron-down' : 'lucide-chevron-up'" :label="expanded ? __('Minimize') : __('Expand')" @click="expanded = !expanded" />
     </div>
     <ErrorMessage :message="error" />
+    <div v-if="pending && !active" class="flex flex-wrap items-center gap-2">
+      <p class="flex-1 text-xs text-ink-gray-5">{{ state === 'connecting' ? __('Finishing connection') : pendingDeadline ? __('Connection window: {0}s').format(remaining) : __('Reserving call') }}</p>
+      <Button v-if="state !== 'connecting'" size="sm" variant="subtle" :label="__('Cancel connection')" @click="release" />
+    </div>
     <audio ref="audio" v-show="expanded && active" autoplay playsinline controls class="w-full" />
     <div v-if="active" class="flex flex-wrap gap-1.5">
       <Button size="sm" :icon-left="muted ? 'lucide-mic-off' : 'lucide-mic'" :label="muted ? __('Unmute') : __('Mute')" @click="toggleMute" />
@@ -34,7 +38,7 @@ import { useVoiceCall } from '@/composables/useVoiceCall'
 import { errorMessage } from '@/utils/format'
 import { translate as __ } from '@/translation'
 const router = useRouter()
-const { active, busy, state, muted, remote, toggleMute, control, transfer, heartbeat, release } = useVoiceCall()
+const { active, busy, state, muted, remote, pending, pendingDeadline, toggleMute, control, transfer, heartbeat, release } = useVoiceCall()
 const audio = ref(null)
 const expanded = ref(true)
 const error = ref('')
@@ -42,6 +46,7 @@ const transferOpen = ref(false)
 const options = ref([])
 const target = ref('')
 const seconds = ref(0)
+const remaining = ref(0)
 let began = 0
 let timer
 let polling = false
@@ -57,6 +62,7 @@ watch([remote, audio], async () => {
   }
 })
 async function tick() {
+  remaining.value = Math.max(0, Math.ceil((pendingDeadline.value - Date.now()) / 1000))
   if (!active.value) return
   seconds.value = Math.max(0, Math.floor((Date.now() - began) / 1000))
   if (busy.value || polling || Date.now() - lastBeat < 4000) return

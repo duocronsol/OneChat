@@ -13,13 +13,14 @@
         <p class="mt-1 text-xl font-semibold tabular-nums">{{ item.value }}</p>
       </div>
     </div>
-    <p class="text-xs text-ink-gray-5">{{ __('Metrics summarize visible records on this page only. Wait time starts at call arrival; post-handoff time includes hold and transfers.') }}</p>
+    <p class="text-xs text-ink-gray-5">{{ __('Metrics summarize visible records on this page only. Wait time starts at call arrival; post-handoff time includes hold and transfers. Handoff and transfer counts are recorded for calls processed after this update.') }}</p>
     <div v-if="!rows.length && !loading" class="rounded-4 border border-outline-gray-2 p-4 text-sm text-ink-gray-5">{{ __('No visible calls in this page') }}</div>
     <div v-for="row in rows" :key="row.name" class="flex flex-wrap items-center gap-3 rounded-4 border border-outline-gray-2 p-3">
       <div class="min-w-0 flex-1">
         <p class="truncate text-sm font-medium">{{ row.contact }}</p>
         <p class="text-xs text-ink-gray-5">{{ formatDateTime(row.started_at) }} · {{ row.queue_team || row.account }}</p>
         <p class="text-xs text-ink-gray-5">{{ __('Agent') }}: {{ row.agent || '—' }}</p>
+        <p v-if="row.handoff_count || row.transfer_count" class="text-xs text-ink-gray-5">{{ __('Handoffs') }}: {{ row.handoff_count || 0 }} · {{ __('Transfers') }}: {{ row.transfer_count || 0 }}</p>
       </div>
       <Badge>{{ __(row.status) }}</Badge>
       <div class="min-w-[72px] text-right text-xs tabular-nums">
@@ -68,7 +69,7 @@ async function showJourney(row) {
   finally { journeyLoading.value = false }
 }
 function duration(value) { return value == null ? '—' : Math.floor(value / 60) + ':' + String(value % 60).padStart(2, '0') }
-const metrics = computed(() => [{ label:'Visible calls', value:summary.value.total || 0 },{ label:'Agent connected',value:summary.value.agent_connected || 0 },{ label:'Missed',value:summary.value.missed || 0 },{ label:'Average wait',value:duration(summary.value.average_wait_seconds) }])
+const metrics = computed(() => [{ label:'Visible calls', value:summary.value.total || 0 },{ label:'Agent connected',value:summary.value.agent_connected || 0 },{ label:'Missed',value:summary.value.missed || 0 },{ label:'Average wait',value:duration(summary.value.average_wait_seconds) },{ label:'Transferred calls',value:summary.value.transferred_calls || 0 },{ label:'Agent handoffs',value:summary.value.handoffs || 0 }])
 async function load(reset) {
   const id = ++generation
   if (reset) start.value = 0
