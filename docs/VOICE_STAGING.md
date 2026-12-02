@@ -210,3 +210,43 @@ Frappe. No activation or production deployment is implied by merging.
 - Do not activate a new account or deploy the site/sidecar simply because
   this increment merged. Outbound permission, recordings, attended transfer,
   durable offer reservation and actual Meta/browser acceptance are pending.
+
+
+## B07: durable answer reservations and queue lifecycle
+
+- Migrate the additional OneChat Voice Call fields on an isolated Frappe site
+  before testing. Use onechat_voice_reservation_accounts as an explicit list
+  of exact account document names. Existing calling flags/account allowlist
+  remain necessary. Default disabled. Frontend and backend should be updated
+  together; old clients without the reservation token cannot answer an
+  opted-in call.
+- An agent must be registered, enabled, Available, and authorized to see the
+  contact/account/team. Clicking Answer acquires an exclusive 45-second lease
+  capped by the call's deadline, before browser microphone/ICE work. The
+  random token stays in the pending browser attempt; only its digest is
+  persisted. No token/other reservation owner is exposed in the list.
+  Competing tabs/agents must not acquire another active lease. Cancellation
+  and expiry release it; a late token cannot cancel or claim a newer lease.
+  Timed offers still rotate before reservation; this is not automatic
+  durable offer assignment or a global FIFO scheduler.
+- Test with simultaneous browser tabs, separate agents, revoked availability,
+  slow or rejected microphone permission, ICE failure, network interruption,
+  remote hangup and scheduler expiry. Check real MariaDB row locks and
+  deadlock/retry behavior. Confirm another call cannot be answered by an
+  agent who already has a live reservation or connected/held call.
+- Direct ringing answer deadline is 90 seconds after preparation (subject to
+  existing hard cleanup); IVR queues follow their configured time within the
+  remaining runner budget; blind-transfer queue deadline is 120 seconds.
+  Lease expiry does not extend these deadlines. Verify the IVR no-answer edge
+  runs without a scheduler prematurely terminating the call, and that a slow
+  media negotiation cannot take a queue that has passed its deadline.
+  Provider latency after the final deadline check can still add delay.
+- Blind transfer requires another authorized team member and excludes the
+  transferring agent from answering that same queue. It does not consult
+  or return to the original agent automatically. Test no-answer termination,
+  repeated transfer, and re-answer with different authorized users.
+- Queue metrics and filters summarize only the loaded authorized calls
+  (maximum 100 source rows), and history metrics only the visible page.
+  Handoff/transfer counts are not reconstructed for historical calls.
+  Real browser/Meta integration and release gates remain; no live activation
+  is implied by the merge.
