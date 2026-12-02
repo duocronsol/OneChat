@@ -149,6 +149,7 @@
         @changed="applyLink"
       />
 
+      <ProjectContext :contact="contactName" />
       <CallHistory :contact="contactName" />
       <HelpdeskTickets class="mt-6" :contact="contactName" :scope-key="JSON.stringify([contact.reference_doctype, contact.reference_docname, contact.linked])" />
 
@@ -176,6 +177,7 @@ import ReminderList from './ReminderList.vue'
 import CustomerStats from '@/components/Customer/CustomerStats.vue'
 import CustomerTimeline from '@/components/Customer/CustomerTimeline.vue'
 import IntegrationCards from '@/components/Integrations/IntegrationCards.vue'
+import ProjectContext from '@/components/Integrations/ProjectContext.vue'
 import CallHistory from './CallHistory.vue'
 import HelpdeskTickets from '@/components/Integrations/HelpdeskTickets.vue'
 import LabelBadges from '@/components/Labels/LabelBadges.vue'
