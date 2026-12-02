@@ -12,6 +12,12 @@ const routes = [
     meta: { section: 'inbox', title: 'Conversations', fixed: true },
   },
   {
+    path: '/calls',
+    name: 'VoiceCalls',
+    component: () => import('@/pages/VoiceCalls.vue'),
+    meta: { section: 'inbox', title: 'WhatsApp calls', fixed: true },
+  },
+  {
     path: '/comments',
     name: 'Comments',
     component: () => import('@/pages/Comments.vue'),
