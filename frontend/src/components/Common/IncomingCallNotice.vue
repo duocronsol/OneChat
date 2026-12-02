@@ -28,7 +28,7 @@ async function refresh() {
   loading = true
   try {
     const result = await call('onechat.calling.agent.calls')
-    if (alive) count.value = result.enabled ? (result.rows || []).filter(row => row.prepared && ['Ringing', 'Queued'].includes(row.status)).length : 0
+    if (alive) count.value = result.enabled ? (result.rows || []).filter(row => row.can_answer && ['Ringing', 'Queued'].includes(row.status)).length : 0
   } catch { if (alive) count.value = 0 }
   finally { loading = false }
 }
