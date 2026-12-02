@@ -41,9 +41,17 @@ def calls(contact=None):
 		visibility.check(contact)
 	rows = frappe.get_all(CALL, filters={"contact": contact} if contact else {
 		"status": ["in", ["Ringing", "Queued", "Connected", "Held"]], "creation": [">", add_to_date(now_datetime(), hours=-2)]},
-		fields=["name", "contact", "account", "status", "agent", "started_at", "ended_at", "prepared", "queue_team"],
+		fields=["name", "contact", "account", "status", "agent", "started_at", "ended_at", "prepared", "queue_team", "queue_since"],
 		order_by="creation desc", limit_page_length=100)
-	return {"enabled": enabled(), "rows": [public(row) for row in rows if visible(row)]}
+	from onechat.calling.offers import may_answer
+	out = []
+	for row in rows:
+		if not visible(row):
+			continue
+		item = public(row)
+		item["can_answer"] = bool(account_enabled(row.account) and row.prepared and row.status in ("Ringing", "Queued") and may_answer(row, frappe.session.user))
+		out.append(item)
+	return {"enabled": enabled(), "rows": out}
 
 
 def account_for(doc):
@@ -71,6 +79,9 @@ def answer(name: str, sdp: str):
 		frappe.throw(_("Calling is not enabled for this account."))
 	if doc.status not in ("Ringing", "Queued") or not doc.prepared or doc.agent:
 		frappe.throw(_("Call is no longer available."))
+	from onechat.calling.offers import may_answer
+	if not may_answer(doc, frappe.session.user):
+		frappe.throw(_("This call is currently offered to another agent."))
 	meta_answer = frappe.cache().get_value("onechat:voice:answer:" + name)
 	if not doc.provider_accepted and not meta_answer:
 		frappe.throw(_("Call offer expired."))
@@ -97,6 +108,9 @@ def answer(name: str, sdp: str):
 	doc.agent_seen_at = now_datetime()
 	doc.first_agent_at = doc.first_agent_at or doc.agent_seen_at
 	doc.save(ignore_permissions=True)
+	user_row = frappe.db.get_value("OneChat User", {"user": frappe.session.user}, "name")
+	if user_row:
+		frappe.db.set_value("OneChat User", user_row, "last_voice_assigned_at", doc.agent_seen_at, update_modified=False)
 	frappe.cache().delete_value("onechat:voice:answer:" + name)
 	return {"sdp": agent_answer, "call": public(doc)}
 
