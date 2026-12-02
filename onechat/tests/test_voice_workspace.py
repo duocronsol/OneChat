@@ -6,7 +6,7 @@ import base64
 import hashlib
 import hmac
 
-from onechat.calling import turn, history, offers
+from onechat.calling import turn, history, offers, invite
 from onechat.calling.state import Candidate
 from onechat.integrations import projects, ticket_links
 from onechat.inbox import conversation_actions as actions
@@ -85,3 +85,31 @@ class TestVoiceWorkspace(TestCase):
 			with self.assertRaises(PermissionError):
 				ticket_links.pin("chat", "T1")
 			get.assert_not_called()
+
+
+	def test_call_invitation_payload_has_native_voice_button(self):
+		payload = invite.payload("Call our support team", {"button":"Call now","ttl_minutes":15})
+		self.assertEqual(payload, {"type":"voice_call","body":{"text":"Call our support team"},"action":{"name":"voice_call","parameters":{"display_text":"Call now","ttl_minutes":15}}})
+		for spec in ({"ttl_minutes":0},{"ttl_minutes":61},{"ttl_minutes":True},{"button":"x"*21}):
+			with self.assertRaises(ValueError):
+				invite.payload("Hi", spec)
+
+	def test_invitation_requires_explicit_account_opt_in(self):
+		with patch.object(invite.frappe, "conf", {"onechat_voice_cta_accounts":["a"]}), patch.object(invite, "account_enabled", return_value=True):
+			self.assertTrue(invite.enabled_for("a"))
+			self.assertFalse(invite.enabled_for("b"))
+		with patch.object(invite.frappe, "conf", {"onechat_voice_cta_accounts":["a"]}), patch.object(invite, "account_enabled", return_value=False):
+			self.assertFalse(invite.enabled_for("a"))
+
+	def test_invitation_does_not_send_without_confirmation(self):
+		with patch.object(invite.frappe, "throw", side_effect=ValueError), patch.object(invite.frappe, "get_doc") as get:
+			with self.assertRaises(ValueError):
+				invite.send("chat", {"confirm":"NO", "message":"Call our team"})
+			get.assert_not_called()
+
+	def test_invitation_does_not_send_on_different_account(self):
+		row = SimpleNamespace(whatsapp_account="other")
+		with patch.object(invite.frappe, "get_doc", return_value=row) as get, patch.object(invite, "enabled_for", return_value=False), patch.object(invite.frappe, "throw", side_effect=PermissionError):
+			with self.assertRaises(PermissionError):
+				invite.send("chat", {"confirm":"SEND", "message":"Call our team"})
+			get.assert_called_once_with("OneChat Contact", "chat")
