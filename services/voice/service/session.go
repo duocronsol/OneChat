@@ -24,6 +24,8 @@ type Session struct {
  callerAnswer,agentAnswer string
  held,closed bool
  digits []byte
+ holdCancel context.CancelFunc
+ holdGeneration uint64
  playCancel context.CancelFunc
  playState string
  playGeneration uint64
@@ -118,17 +120,20 @@ func (s *Session) answer(ctx context.Context,cfg media.Config,role,offer string)
 
 func (s *Session) close() {
  s.mu.Lock()
- s.closed=true;s.stopPromptLocked(); a,b:=s.caller,s.agent;s.caller=nil;s.agent=nil;s.digits=nil
+ s.closed=true;s.stopHoldLocked();s.stopPromptLocked(); a,b:=s.caller,s.agent;s.caller=nil;s.agent=nil;s.digits=nil
  s.mu.Unlock()
  if a!=nil {a.Close()};if b!=nil {b.Close()}
 }
 func (s *Session) detachAgent() {
- s.mu.Lock();p:=s.agent;s.agent=nil;s.agentAnswer="";s.last=time.Now();s.callerSeq.reset=true;s.agentSeq=rewriter{};s.mu.Unlock()
+ s.mu.Lock();s.stopHoldLocked();s.held=false;p:=s.agent;s.agent=nil;s.agentAnswer="";s.last=time.Now();s.callerSeq.reset=true;s.agentSeq=rewriter{};s.mu.Unlock()
  if p!=nil {p.Close()}
 }
-func (s *Session) setHold(held bool) {
+func (s *Session) setHold(held bool, frames [][]byte) {
  s.mu.Lock();defer s.mu.Unlock()
- if s.held!=held {s.callerSeq.reset=true;s.agentSeq.reset=true;s.held=held}
+ if s.closed || s.held==held {return}
+ s.stopHoldLocked()
+ s.callerSeq.reset=true;s.agentSeq.reset=true;s.held=held
+ if held && s.caller!=nil && s.agent!=nil && len(frames)>0 {s.startHoldLocked(frames)}
 }
 type Status struct {
  Caller string `json:"caller"`

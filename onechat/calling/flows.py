@@ -78,7 +78,7 @@ def publish_flow(name: str, modified: str):
 	doc = load(name, "write")
 	if str(doc.modified) != modified:
 		frappe.throw(_("This flow changed. Reload before publishing."))
-	doc.publish()
+	doc.publish(modified=modified)
 	return snapshot(load(name))
 
 
@@ -90,3 +90,47 @@ def choices():
 		"flows": frappe.get_list(FLOW, filters={"published_version": [">", 0]},
 			fields=["name", "flow_name"], limit_page_length=200),
 	}
+
+
+@frappe.whitelist()
+def revisions(name: str):
+	guard()
+	load(name)
+	from onechat.calling.revisions import REVISION
+	return frappe.get_list(REVISION, filters={"flow": name},
+		fields=["revision", "published_by", "published_at", "definition_hash"],
+		order_by="revision desc", limit_page_length=100)
+
+
+@frappe.whitelist(methods=["POST"])
+def restore_draft(name: str, revision: int, modified: str):
+	guard()
+	from onechat.calling.revisions import REVISION, key, definition, lock_current
+	lock_current(name, modified)
+	doc = load(name, "write")
+	if str(doc.modified) != modified:
+		frappe.throw(_("This flow changed. Reload before restoring."))
+	row = frappe.get_doc(REVISION, key(name, revision))
+	row.check_permission("read")
+	if row.flow != name:
+		frappe.throw(_("Revision does not belong to this flow."))
+	doc.draft_json = definition(row)
+	doc.save()
+	return snapshot(doc)
+
+
+@frappe.whitelist(methods=["POST"])
+def simulate(draft_json: str, outcomes: str = "[]", name: str | None = None, at: str | None = None):
+	guard()
+	from onechat.calling.simulator import simulate_graph, clock_value, parse_outcomes
+	try:
+		graph = parse_graph(draft_json)
+		def resolve(target):
+			if target == name:
+				raise GraphError("A flow cannot jump to itself.")
+			row = load(target)
+			return parse_graph(row.published_json) if row.published_version else None
+		return simulate_graph(graph, parse_outcomes(outcomes), clock_value(at),
+			resolve, lambda team: bool(frappe.db.exists("OneChat Team", team)))
+	except (GraphError, ValueError, TypeError) as exc:
+		frappe.throw(str(exc))

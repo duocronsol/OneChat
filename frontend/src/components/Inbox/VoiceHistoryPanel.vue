@@ -26,7 +26,16 @@
         <p>{{ __('Duration') }} {{ duration(row.duration_seconds) }}</p>
         <p class="text-ink-gray-5">{{ __('Wait') }} {{ duration(row.wait_seconds) }}</p>
       </div>
+      <Button variant="ghost" size="sm" :label="__('IVR journey')" :disabled="journeyLoading" @click="showJourney(row)" />
       <Button variant="ghost" size="sm" :label="__('Conversation')" @click="router.push({ name: 'Inbox', params: { contact: row.contact } })" />
+    </div>
+    <div v-if="journey" class="rounded-4 border border-outline-gray-2 p-3 text-sm">
+      <div class="flex items-center justify-between">
+        <p class="font-medium">{{ __('IVR journey') }} · {{ journey.contact }} <span v-if="journey.revision" class="text-xs text-ink-gray-5">· {{ __('Version {0}').format(journey.revision) }}</span></p>
+        <Button variant="ghost" size="sm" :label="__('Close')" @click="journey = null" />
+      </div>
+      <p v-if="journey.steps.length" class="mt-2 break-words">{{ journey.steps.map(step => __(step.replaceAll('_', ' '))).join(' → ') }}</p>
+      <p v-else class="mt-2 text-ink-gray-5">{{ __('No IVR steps recorded for this call.') }}</p>
     </div>
     <div class="flex items-center justify-between">
       <Button variant="subtle" :label="__('Previous')" :disabled="!start || loading" @click="move(-50)" />
@@ -47,12 +56,23 @@ const rows = ref([]), summary = ref({}), loading = ref(false), error = ref('')
 const periods = [7, 30, 90].map(value => ({ label: String(value) + ' ' + __('days'), value: String(value) }))
 const statuses = [{ label: __('All finished calls'), value: '' }, ...['Completed', 'Missed', 'Rejected', 'Failed'].map(value => ({ label: __(value), value }))]
 let generation = 0
+const journey = ref(null), journeyLoading = ref(false)
+async function showJourney(row) {
+  const id = generation
+  journeyLoading.value = true
+  error.value = ''
+  try {
+    const result = await call('onechat.calling.history.journey', { name: row.name })
+    if (id === generation) journey.value = { ...result, contact: row.contact }
+  } catch (err) { if (id === generation) error.value = errorMessage(err) }
+  finally { journeyLoading.value = false }
+}
 function duration(value) { return value == null ? '—' : Math.floor(value / 60) + ':' + String(value % 60).padStart(2, '0') }
 const metrics = computed(() => [{ label:'Visible calls', value:summary.value.total || 0 },{ label:'Agent connected',value:summary.value.agent_connected || 0 },{ label:'Missed',value:summary.value.missed || 0 },{ label:'Average wait',value:duration(summary.value.average_wait_seconds) }])
 async function load(reset) {
   const id = ++generation
   if (reset) start.value = 0
-  loading.value = true; error.value = ''; rows.value = []; summary.value = {}; more.value = false
+  loading.value = true; error.value = ''; journey.value = null; rows.value = []; summary.value = {}; more.value = false
   try {
     const result = await call('onechat.calling.history.history', { days: Number(days.value), status: status.value || undefined, start: start.value })
     if (id !== generation) return

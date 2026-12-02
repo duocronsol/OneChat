@@ -27,6 +27,7 @@ type Server struct {
  Auth Authenticator
  Config media.Config
  Prompts PromptSource
+ HoldFrames [][]byte
  MaxSessions int
  mu sync.Mutex
  sessions map[sessionKey]*Session
@@ -107,8 +108,8 @@ func (s *Server) ServeHTTP(w http.ResponseWriter,r *http.Request) {
  case "play":
   if err:=v.startPrompt(s.Prompts,req.Prompt);err!=nil{write(w,409,map[string]string{"error":"playback unavailable"});return}
  case "stop_prompt":v.stopPrompt()
- case "hold":v.setHold(true)
- case "resume":v.setHold(false)
+ case "hold":v.setHold(true,s.HoldFrames)
+ case "resume":v.setHold(false,nil)
  case "detach_agent":v.detachAgent()
  }
  write(w,200,map[string]bool{"ok":true})

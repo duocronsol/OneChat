@@ -22,6 +22,7 @@
     "agent_seen_at",
     "queue_team",
     "ivr_flow",
+    "ivr_revision",
     "ivr_trace",
     "provider_accepted",
     "queue_since",
@@ -185,6 +186,13 @@
       "fieldname": "first_agent_at",
       "label": "First agent connected",
       "fieldtype": "Datetime",
+      "read_only": 1,
+      "no_copy": 1
+    },
+    {
+      "fieldname": "ivr_revision",
+      "label": "IVR published revision",
+      "fieldtype": "Int",
       "read_only": 1,
       "no_copy": 1
     }
