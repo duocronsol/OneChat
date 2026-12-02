@@ -9,21 +9,21 @@ Both AGPL-3.0. The B02 media primitives adapt Whatomate WebRTC/DTMF code with so
 | Batch | Deliverable | Acceptance gate | Status |
 |---|---|---|---|
 | V01 | Architecture and IVR graph contract | Validated typed graph; unit tests; no production behavior change | IVR definition persistence, draft validation and publish API implemented; real Frappe test pending |
-| V02 | Voice media service adapter | Pion session interfaces; isolate state; authenticated service contract | Signed runnable Go service; bidirectional RTP and staged Opus prompt playback loopback passed; live Meta/NAT/TURN pending |
+| V02 | Voice media service adapter | Pion session interfaces; isolate state; authenticated service contract | Signed Go sidecar, RTP bridge and prerecorded Opus playback tested in B04; B05 issues short-lived browser TURN credentials; real coturn/Meta connectivity pending |
 | V03 | Calling webhook/signaling | Account-level HMAC, idempotency, fast acknowledgement, feature flag; messaging regressions | Account-gated dispatch and staged pre-accept/accept with frozen published flow; mocked tests passed; real webhook latency and DB tests pending |
-| V04 | Inbound browser calling | Real bidirectional WhatsApp audio; incoming ring; answer and hangup | Page-local browser softphone, direct/queued answers and global incoming notice implemented; live browser/Meta UAT pending |
+| V04 | Inbound browser calling | Real bidirectional WhatsApp audio; incoming ring; answer and hangup | Application-root persistent browser softphone, global incoming notices, mute/hold/transfer and heartbeat cleanup implemented; real browser and Meta tests pending |
 | V05 | Native IVR designer | Shared visual conventions; 8 core voice nodes; draft/publish/version validation | Separate Vue Flow canvas and inspector implemented; browser UAT pending |
 | V06 | IVR runtime | Greetings, audio/TTS, DTMF menu and gather, callbacks, timing, goto, hangup | Published IVR runner integrated with bounded Opus prompts, optional local TTS, DTMF menus/gather, retries, timing, flow jumps and team/no-answer handoff; local RTP and mocked runner tests passed; live Meta speech/DTMF and verified callbacks pending |
-| V07 | Team queues/transfers | Available agent, sticky route, rotation, hold/resume and no-answer fallback | Scoped team queues, blind transfer, agent claims, expiry and notification implemented; mocked permission/transfer checks passed; automatic ringing/rotation, hold music and live media transfer tests pending |
-| V08 | Chat-to-call | Native voice_call CTA; reuse verified project/team context; no duplicate inbox | Planned |
-| V09 | Logs/recordings | Unified history, IVR path, missed call, private recording consent and retention | Call ledger, history, first agent handoff and IVR node-type trace; missed/abandoned cleanup; recording, consent and retention still pending |
+| V07 | Team queues/transfers | Available agent, sticky route, rotation, hold/resume and no-answer fallback | Scoped team queues, blind transfers, optional 15s preferred/available-agent offers, final answer gate, expiry and notification implemented; reservation, attended transfer, hold music and live multi-agent UAT pending |
+| V08 | Chat-to-call | Native voice_call CTA; reuse verified project/team context; no duplicate inbox | Native voice_call invitation through existing message ledger, account allowlist/service window/confirmation gates and chat rendering implemented; no live CTA delivery or sticky project-context routing verified |
+| V09 | Logs/recordings | Unified history, IVR path, missed call, private recording consent and retention | Call ledger, IVR node-type trace, first agent handoff, filtered/paged call history and visible-page duration/wait metrics implemented; consent, recording, retention and full organizational analytics pending |
 | V10 | Outbound calling | Permission and geography eligibility checks; no unsupported calls | Planned |
 | A01 | Safe custom action backend | Registry, role and contact/document authorization, typed inputs, audit | Allowlisted handlers, per-action roles, contact scope, validation and request audit implemented; real Frappe permissions/transaction tests pending |
 | A02 | Action administration + inbox UI | Configure enabled actions; native menu, forms, validation and feedback | Native conversation action dialog and admin configuration implemented; browser UAT pending |
-| A03 | ERPNext actions | Permissioned ticket/task/meeting and existing record actions; duplicate protection | Six allowlisted actions implemented (internal conversation note, ticket lookup/create/status/priority/internal note); other ERPNext document actions pending |
+| A03 | ERPNext actions | Permissioned ticket/task/meeting and existing record actions; duplicate protection | Thirteen actions including project status, task read/create/update and Helpdesk actions implemented; normal permissions and mocked tests passed; meeting and other actions pending |
 | H01 | Helpdesk local integration and customer ticket panel | Registry, explicit ERPNext/HD Customer mapping, permission-filtered pagination, UI and disconnect tests | Initial implementation and mocked unit tests passed; full runtime tests pending |
-| H02 | Helpdesk conversation actions | Permission-checked creation, linking, status and reply actions | Customer-scoped ticket creation, status, priority and internal-note actions implemented; replies and linking pending; real Helpdesk test pending |
-| R01 | Staging and release | Unit/integration/browser tests, real Meta inbound UAT, network and security checks, rollback | Full isolated Vite build and Go binary build passed; real Frappe schema/concurrency, browser microphone, Meta eligibility and staged UAT pending |
+| H02 | Helpdesk conversation actions | Permission-checked creation, linking, status and reply actions | Customer-scoped ticket create/status/priority/internal note/link/reply implemented; reply requires explicit confirmation and queued native Helpdesk agent method; real schema and email test pending |
+| R01 | Staging and release | Unit/integration/browser tests, real Meta inbound UAT, network and security checks, rollback | B04 Go and frontend builds passed; B05 Python regression passed, final frontend rebuild pending; real Frappe database, browser, Meta and network UAT remain release gates |
 
 Release gates: no modification of live Portal in this branch until authorized; test with isolated account/site first. Verify number-specific calling eligibility, WebRTC NAT/UDP/TURN, consent and storage, and source license obligations. No claim of live calling until real two-way audio is verified.
 
@@ -72,3 +72,38 @@ Branch feature/ivr-live-runtime-b04 based on ff0a6146a200f4eca25ce5c0691615f1a9c
 - Python: 69/69 isolated tests passed; job job_01M8VR4TZ9006XZR4MEWQ36MGE, exit 0. New tests cover menu branching, invalid input, no answer, budget, failed playback, snapshot, WABA/account team access, single staged accept, transfer ownership and authorization. An invalid test fixture (transfer timeout 2 vs minimum 5) was corrected at 1bac3140583dfb0f3a476dd6371add2e4bc0ac1a before passing. Mocked Frappe, not live concurrency/migration tests.
 - Reproducible harness committed as tools/test_voice_isolated.py. Full isolated Vite production build from 42f200741714a02e54858553f1b090b8b43115a1 succeeded, exit 0, 2,652 modules transformed (job job_01M8VQZX3M00BK9VVBBYFD78RS). Dependency download retried and upstream peer warnings remain; no frontend source changes after tested checkout. Reproducible harness and compileall rerun passed, 69/69, job job_01M8VR6AYD00VYBDBGG2FCSM89, exit 0.
 - Activation requires both existing staging flags, account allowlist, and per-account published flow map. Unknown callers/BSUID-only identities still not routed. Existing chat permissions are never weakened by queue or transfer; target agents must already be able to see the contact and account. Blind transfer only; no auto agent rotation, attended transfer, hold music, recording, call CTA, outbound call permission, persistent cross-page softphone, dynamic ERPNext project/menu lookup or Helpdesk reply added this cycle. Gather digits discarded; HTTP callbacks blocked. Fixed English local TTS optional; espeak-ng and ffmpeg were not found on Pilot execution PATH. No production deployment, migration, voice flag or Meta change.
+
+
+## B05 development increment — 2026-12-02
+
+Branch feature/voice-workspace-b05, based on 5d8fb1af9f046295dec8afff4c3c227f4f8dd022. Twenty implementation increments (not twenty end-to-end accepted milestones):
+
+| Increment | Deliverable | Status |
+|---|---|---|
+| B05.01 | Singleton browser media session | Implemented |
+| B05.02 | Global expandable/minimizable softphone | Implemented |
+| B05.03 | Conversation navigation during call | Implemented |
+| B05.04 | Call timer, heartbeat and microphone cleanup | Implemented |
+| B05.05 | Short-lived browser TURN REST credentials | Implemented |
+| B05.06 | Prefer existing agent | Implemented |
+| B05.07 | Timed offers and available-agent rotation | Implemented |
+| B05.08 | Eligibility and final claim enforcement | Implemented |
+| B05.09 | Duration and first-agent wait calculations | Implemented |
+| B05.10 | Scoped paginated call history and filters | Implemented |
+| B05.11 | Visible-page call metrics UI | Implemented |
+| B05.12 | Linked ERPNext customer projects | Implemented |
+| B05.13 | Project task listing in conversation sidebar | Implemented |
+| B05.14 | View project status action | Implemented |
+| B05.15 | View task status action | Implemented |
+| B05.16 | Create project task action | Implemented |
+| B05.17 | Update task status action | Implemented |
+| B05.18 | Explicit audited ticket link and indicator | Implemented |
+| B05.19 | Helpdesk reply with explicit confirmation | Implemented |
+| B05.20 | Native WhatsApp voice_call invitation and bubble | Implemented |
+
+Evidence:
+- Final Python source at 46bedabed1dd293312924771e8d1473092611dfb: 82/82 tests passed; job job_01M8VS1QH0004EE7MNPDBP1WMW, exit 0. Compileall passed for changed calling, integrations and message paths. Includes 13 new tests for TURN credentials, rotation, metrics, scope, task creation, Helpdesk reply/link and CTA payload/gating. Mocked Frappe and no external messages sent.
+- Earlier frontend build at 954e413b5775fc3055576301cdf7422cd39f931e succeeded, exit 0, 2655 modules transformed (job job_01M8VRPG53006HS801TT6MC2ZA). The final source build at 46bedabed1dd293312924771e8d1473092611dfb is in progress, job job_01M8VS1JG0003TT3YK1BVAGGK5. Record final result before claiming final build success.
+- GitHub compare confirms no Go source or dependency changes; previous 10/10 B04 Go tests and compiled sidecar still apply to unchanged source; not a fresh Go test execution in B05.
+- Docs: VOICE_STAGING.md contains activation keys, migration notes and acceptance criteria. All new actions disabled by default. Calling remains gated by existing staging flags and specific account allowlist; rotation and CTA have separate opt-in account lists. No live site configuration, Meta changes, migration, deployment, customer message, call or email performed.
+- Rotation uses current candidate pool and 15-second slots, not a durable reservation; slow permission/ICE negotiation may miss a slot. Existing contact/account permissions remain mandatory. Call invite uses existing message delivery pipeline; provider delivery/transaction retry behavior requires staging tests. No same-agent sticky CTA correlation. Call history metrics cover visible records of the current page only, not global KPIs. Existing contact auto-link behavior unchanged; dynamic customer-facing project/ticket lookup and unverified caller access are not enabled. Unknown callers, actual outbound permission/calling, attended transfer, hold music, recordings/consent/retention, verified dynamic menus, and real integration UAT remain outstanding.
