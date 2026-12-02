@@ -72,8 +72,13 @@ async function load() {
     enabled.value = result.enabled
     if (active.value && !busy.value) {
       const row = rows.value.find(item => item.name === active.value.name)
-      if (row) active.value = row
-      else release()
+      if (row) {
+        const current = await call('onechat.calling.agent.heartbeat', { name: row.name })
+        if (alive && active.value?.name === row.name) {
+          if (['Connected', 'Held'].includes(current.status)) active.value = current
+          else release()
+        }
+      } else release()
     }
   } catch (err) {
     if (alive) error.value = errorMessage(err)
