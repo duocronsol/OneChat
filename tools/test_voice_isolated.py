@@ -20,7 +20,7 @@ frappe.throw=MagicMock(side_effect=PermissionError)
 frappe.as_json=json.dumps
 frappe.parse_json=json.loads
 sys.modules["frappe"]=frappe
-utils=types.ModuleType("frappe.utils"); utils.cint=lambda value:int(value or 0); utils.validate_email_address=MagicMock(); utils.now_datetime=MagicMock(); utils.add_to_date=MagicMock()
+utils=types.ModuleType("frappe.utils"); utils.cint=lambda value:int(value or 0); utils.validate_email_address=MagicMock(); utils.now_datetime=MagicMock(); utils.add_to_date=MagicMock(); utils.get_datetime=MagicMock()
 sys.modules["frappe.utils"]=utils
 sys.modules["onechat.integrations"].find=MagicMock()
 for name, attrs in {
@@ -35,6 +35,6 @@ for name, attrs in {
     for attr in attrs: setattr(mod,attr,MagicMock())
     sys.modules[name]=mod
     parent, child=name.rsplit(".",1); setattr(sys.modules[parent],child,mod)
-suite=unittest.defaultTestLoader.loadTestsFromNames(["onechat.tests.test_ivr_graph","onechat.tests.test_ivr_runtime","onechat.tests.test_call_signaling","onechat.tests.test_action_contract","onechat.tests.test_conversation_actions","onechat.tests.test_helpdesk_integration","onechat.tests.test_voice_contracts","onechat.tests.test_voice_ledger","onechat.tests.test_helpdesk_action_updates","onechat.tests.test_ivr_runner","onechat.tests.test_ivr_staging"])
+suite=unittest.defaultTestLoader.loadTestsFromNames(["onechat.tests.test_ivr_graph","onechat.tests.test_ivr_runtime","onechat.tests.test_call_signaling","onechat.tests.test_action_contract","onechat.tests.test_conversation_actions","onechat.tests.test_helpdesk_integration","onechat.tests.test_voice_contracts","onechat.tests.test_voice_ledger","onechat.tests.test_helpdesk_action_updates","onechat.tests.test_ivr_runner","onechat.tests.test_ivr_staging","onechat.tests.test_voice_workspace"])
 result=unittest.TextTestRunner(verbosity=2).run(suite)
 sys.exit(not result.wasSuccessful())
