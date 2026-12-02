@@ -1,0 +1,103 @@
+"""Bounded IVR transport runner, independent of Frappe.
+
+Transport methods have bounded deadlines. Numeric gather values are discarded:
+until a verified callback registry exists, only completion is exposed.
+"""
+import time
+from datetime import datetime, timezone
+
+from onechat.calling.runtime import Interpreter
+from onechat.calling.graph import DIGITS
+
+
+class CallStopped(Exception):
+	pass
+
+
+def run_graph(graph, transport, resolve_flow=None, *, clock=time.monotonic, sleep=time.sleep, budget=150):
+	deadline = clock() + budget
+	engine = Interpreter(graph, lambda: datetime.now(timezone.utc), resolve_flow)
+
+	def alive():
+		if clock() >= deadline or not transport.alive():
+			raise CallStopped()
+
+	def wait(seconds, poll):
+		until = min(deadline, clock() + seconds)
+		while clock() < until:
+			alive()
+			value = poll()
+			if value is not None:
+				return value
+			sleep(min(0.25, max(0, until - clock())))
+		alive()
+		return None
+
+	def prompt(text):
+		if not text:
+			return
+		alive()
+		transport.play(text)
+		try:
+			def result():
+				state = transport.playback()
+				if state == "failed":
+					raise CallStopped()
+				return True if state == "done" else None
+			if not wait(45, result):
+				raise CallStopped()
+		finally:
+			transport.stop()
+
+	while True:
+		alive()
+		effect = engine.next_effect()
+		if not effect:
+			return "ended"
+		kind, cfg = effect["type"], effect["config"]
+		# Trace node type only, never keypad digits, prompts, or customer data.
+		transport.trace(kind)
+		if kind == "hangup":
+			prompt(cfg.get("prompt"))
+			return "ended"
+		if kind == "greeting":
+			prompt(cfg["prompt"])
+			engine.advance()
+			continue
+		if kind in ("menu", "gather"):
+			outcome = "max_retries"
+			for _ in range(cfg.get("retries", 2) + 1):
+				alive()
+				transport.digits()  # clear stale input from previous steps
+				prompt(cfg["prompt"])
+				collected = ""
+				def input_ready():
+					nonlocal collected
+					for digit in transport.digits():
+						if digit not in DIGITS:
+							continue
+						if kind == "menu":
+							return "digit:" + digit
+						collected = (collected + digit)[:cfg.get("digits", 4)]
+						if len(collected) >= cfg.get("digits", 4):
+							return "default"
+					return None
+				value = wait(cfg.get("timeout", 10), input_ready)
+				collected = ""
+				if value and (kind == "gather" or (engine.current, value) in engine.edges or
+						(engine.current, "default") in engine.edges):
+					outcome = value
+					break
+			engine.advance(outcome)
+			continue
+		if kind == "transfer":
+			# Claim is the handoff boundary: the agent owns the call from here.
+			# If nobody claims, follow the published no-answer edge.
+			transport.queue(cfg["team"])
+			result = wait(cfg.get("timeout", 30), transport.claimed)
+			if result or not transport.unqueue():
+				return "handed_off"
+			engine.advance("no_answer")
+			continue
+		# HTTP callbacks are deliberately not enabled.
+		raise CallStopped()
