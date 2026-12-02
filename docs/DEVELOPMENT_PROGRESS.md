@@ -21,7 +21,7 @@ Both AGPL-3.0. No upstream voice code copied yet.
 | A01 | Safe custom action backend | Registry, role and contact/document authorization, typed inputs, audit | In progress: typed input contract implemented; registry/permissions/audit pending |
 | A02 | Action administration + inbox UI | Configure enabled actions; native menu, forms, validation and feedback | Planned |
 | A03 | ERPNext actions | Permissioned ticket/task/meeting and existing record actions; duplicate protection | Planned |
-| H01 | Helpdesk local integration and customer ticket panel | Registry, explicit ERPNext/HD Customer mapping, permission-filtered pagination, UI and disconnect tests | Initial implementation committed; runtime tests pending |
+| H01 | Helpdesk local integration and customer ticket panel | Registry, explicit ERPNext/HD Customer mapping, permission-filtered pagination, UI and disconnect tests | Initial implementation and mocked unit tests passed; full runtime tests pending |
 | H02 | Helpdesk conversation actions | Permission-checked creation, linking, status and reply actions | Planned |
 | R01 | Staging and release | Unit/integration/browser tests, real Meta inbound UAT, network and security checks, rollback | Planned |
 
@@ -38,3 +38,5 @@ Release gates: no modification of live Portal in this branch until authorized; t
 ## Helpdesk addition — 2026-12-02
 
 - Local read-only ticket endpoint: 21c2cbfc0da4621b7cddc62146d5dec740505ca3. Native panel: 50097c73d00cd0ee566b24d673327857496c0473. Registered in hooks and mounted in ContactPanel. Existing enable/disable semantics apply (installed integrations are enabled by default). Requires explicit HD Customer.erpnext_customer link and agent permissions; no fallback based on customer name. Pagination is 20 tickets per page. No Portal deployment or Frappe/frontend runtime tests yet. Validate against installed Helpdesk schema, account scope, customer links and roles before release. Create/update/reply actions remain pending.
+
+- Helpdesk tests: d86c2b97996691ff255c2c1f4467a7908e73e723. Isolated execution of branch source on Pilot in a temporary directory with mocked Frappe: 23/23 unit tests passed (12 graph, 6 actions, 5 Helpdesk). Job job_01M8VMB6S40011ET9S66FCBWFK. No live bench or database changes. Browser build, real permissions/records and integration UAT remain pending. User requests incremental PR merges without manual review; full manual UAT at completion.
