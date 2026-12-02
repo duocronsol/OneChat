@@ -1,5 +1,6 @@
 """Explicit staging IVR adapter. One bounded long-queue job per accepted call."""
 import json
+import time
 
 import frappe
 from frappe.utils import now_datetime
@@ -59,7 +60,18 @@ class Transport:
 		return bool(row and row.status in ("IVR", "Queued", "Connected", "Held") and account_enabled(self.doc.account))
 
 	def play(self, prompt):
-		control(self.doc, "play", prompt=prompt)
+		deadline = time.monotonic() + 10
+		while time.monotonic() < deadline:
+			if not self.alive():
+				raise SignalError("Call ended.")
+			state = control(self.doc, "status").get("caller")
+			if state == "connected":
+				control(self.doc, "play", prompt=prompt)
+				return
+			if state in ("failed", "closed", "absent"):
+				break
+			time.sleep(0.25)
+		raise SignalError("Caller media did not connect.")
 
 	def playback(self):
 		return control(self.doc, "status").get("playback")
