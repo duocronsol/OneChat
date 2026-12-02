@@ -5,7 +5,13 @@ import json
 
 from onechat.calling import ivr, agent, ledger
 from onechat.calling.signaling import SignalError
-from onechat.tests.test_ivr_runner import graph
+from onechat.tests.test_ivr_runner import graph as runner_graph
+
+
+def graph():
+	value = runner_graph()
+	value["nodes"][1]["config"]["timeout"] = 5
+	return value
 
 
 class TestIVRStaging(TestCase):
