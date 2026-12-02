@@ -3,14 +3,14 @@ from frappe.model.document import Document
 from frappe.utils import now_datetime
 
 from onechat.calling.graph import GraphError
-from onechat.calling.publish import parse_graph, validate_publish
+from onechat.calling.publish import parse_draft, parse_graph, validate_publish
 from onechat.workspace.session import require_admin, require_app_user, require
 
 
 class OneChatIVRFlow(Document):
 	def validate(self):
 		try:
-			parse_graph(self.draft_json)
+			parse_draft(self.draft_json)
 		except GraphError as exc:
 			frappe.throw(str(exc))
 		before = self.get_doc_before_save()
