@@ -22,7 +22,13 @@
       <div class="flex flex-wrap gap-2">
         <Button :icon-left="muted ? 'lucide-mic-off' : 'lucide-mic'" :label="muted ? __('Unmute') : __('Mute')" @click="toggleMute" />
         <Button :icon-left="active.status === 'Held' ? 'lucide-play' : 'lucide-pause'" :label="active.status === 'Held' ? __('Resume') : __('Hold')" :disabled="busy" @click="run(active.status === 'Held' ? 'resume' : 'hold')" />
+        <Button variant="subtle" icon-left="lucide-phone-forwarded" :label="__('Transfer')" :disabled="busy" @click="openTransfer" />
         <Button theme="red" variant="solid" icon-left="lucide-phone-off" :label="__('End call')" :loading="busy" @click="run('hangup')" />
+      </div>
+      <div v-if="transferOpen" class="flex flex-wrap items-end gap-2 border-t border-outline-gray-1 pt-3">
+        <FormControl v-model="targetTeam" type="select" :options="teamOptions" :label="__('Transfer to team')" class="min-w-[180px] flex-1" />
+        <Button variant="solid" :label="__('Transfer call')" :disabled="!targetTeam || busy || transferring" :loading="transferring" @click="sendTransfer" />
+        <Button variant="ghost" :label="__('Cancel')" :disabled="transferring" @click="transferOpen = false" />
       </div>
       <p class="text-xs text-ink-gray-5">{{ __('Keep this page open during the call. If audio does not autoplay, use the audio player.') }}</p>
     </div>
@@ -47,7 +53,7 @@
 <script setup>
 import { nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { onBeforeRouteLeave, useRouter } from 'vue-router'
-import { Badge, Button, ErrorMessage, call } from 'frappe-ui'
+import { Badge, Button, ErrorMessage, FormControl, call } from 'frappe-ui'
 import AppHeader from '@/components/Layouts/AppHeader.vue'
 import { useVoiceCall } from '@/composables/useVoiceCall'
 import { errorMessage, formatDateTime } from '@/utils/format'
@@ -59,6 +65,10 @@ const enabled = ref(false)
 const loading = ref(false)
 const error = ref('')
 const audio = ref(null)
+const transferOpen = ref(false)
+const transferring = ref(false)
+const teamOptions = ref([])
+const targetTeam = ref('')
 const { active, busy, state, muted, remote, answer, toggleMute, control, release } = useVoiceCall()
 let timer
 let alive = true
@@ -70,7 +80,7 @@ async function load() {
     if (!alive) return
     rows.value = result.rows || []
     enabled.value = result.enabled
-    if (active.value && !busy.value) {
+    if (active.value && !busy.value && !transferring.value) {
       const row = rows.value.find(item => item.name === active.value.name)
       if (row) {
         const current = await call('onechat.calling.agent.heartbeat', { name: row.name })
@@ -88,6 +98,28 @@ async function accept(row) {
   error.value = ''
   try { await answer(row); await load() } catch (err) { error.value = errorMessage(err) }
 }
+async function openTransfer() {
+  if (!active.value || busy.value) return
+  error.value = ''
+  try {
+    const teams = await call('onechat.calling.agent.teams', { name: active.value.name })
+    teamOptions.value = [{ label: __('Select team'), value: '' }, ...teams.map(team => ({ label: team, value: team }))]
+    targetTeam.value = ''
+    transferOpen.value = true
+  } catch (err) { error.value = errorMessage(err) }
+}
+async function sendTransfer() {
+  if (!active.value || !targetTeam.value || transferring.value) return
+  transferring.value = true
+  error.value = ''
+  try {
+    await call('onechat.calling.agent.transfer', { name: active.value.name, team: targetTeam.value })
+    transferOpen.value = false
+    release()
+    await load()
+  } catch (err) { error.value = errorMessage(err) }
+  finally { transferring.value = false }
+}
 async function run(op) {
   error.value = ''
   try { await control(op); await load() } catch (err) { error.value = errorMessage(err) }
@@ -101,7 +133,7 @@ watch([remote, audio], async () => {
 })
 onMounted(() => { load(); timer = setInterval(load, 4000) })
 onBeforeRouteLeave(async () => {
-  if (busy.value) return false
+  if (busy.value || transferring.value) return false
   if (!active.value) return true
   if (!window.confirm(__('End the call before leaving this page?'))) return false
   try { await control('hangup'); return true } catch { return false }
