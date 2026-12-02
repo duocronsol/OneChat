@@ -22,14 +22,24 @@ def text_value(config, key, limit=2000, required=True):
 	return value
 
 
-def parse_graph(value):
+def parse_draft(value):
 	if not isinstance(value, str) or len(value.encode("utf-8")) > MAX_BYTES:
 		raise GraphError("IVR definition is too large.")
 	try:
 		graph = json.loads(value)
 	except (ValueError, RecursionError) as exc:
 		raise GraphError("Invalid IVR JSON.") from exc
-	return validate_graph(graph)
+	if not isinstance(graph, dict) or graph.get("version") != 2:
+		raise GraphError("Expected IVR graph version 2.")
+	if not isinstance(graph.get("nodes"), list) or not isinstance(graph.get("edges"), list):
+		raise GraphError("IVR definition requires nodes and edges.")
+	if len(graph["nodes"]) > 200 or len(graph["edges"]) > 1000:
+		raise GraphError("IVR definition exceeds graph limits.")
+	return graph
+
+
+def parse_graph(value):
+	return validate_graph(parse_draft(value))
 
 
 def validate_publish(graph, team_exists, flow_exists):
