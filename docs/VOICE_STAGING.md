@@ -71,13 +71,17 @@ message webhook branch remains unchanged for non-call events.
 - No live Meta call has been verified yet. Direct calls currently require an
   unambiguous existing full-number/account contact match; unknown callers and
   BSUID-only identities are recorded but are not routed to ordinary agents.
-- The browser is a page-local softphone; navigation ends a call after
-  confirmation. Global incoming call notices are implemented; the persistent softphone remains pending.
-- Hold pauses forwarding; hold music, recording, attended transfer, voice-call CTA,
-  outbound calling and short-lived TURN credential issuance remain pending.
+- B05 mounts the softphone at the OneChat application root. In-app navigation
+  keeps the session; full page refresh, logout and closing the browser end local
+  media. Real browser/navigation and microphone tests are still required.
+- Hold pauses forwarding; hold music, recording, attended transfer and outbound
+  calling remain pending. B05 adds opt-in native voice_call invitations and
+  short-lived browser TURN credentials; actual Meta and TURN UAT is required.
 - B04 supports blind team transfer subject to account, membership and contact access.
   Team transfer does not modify the existing chat assignment or bypass its visibility.
-  Agent rotation/automatic ringing remains pending.
+  B05 adds optional time-slot offers to available authorized agents. It does not
+  reserve an agent before browser permission/ICE negotiation; an offer can expire
+  while the agent is preparing to answer.
 - The call ledger uses SQL row locks and a unique deterministic key. The
   isolated tests mock Frappe; real database concurrency and transaction behavior
   need staging verification. Pre-accept/accept timing and job latency also
@@ -118,3 +122,60 @@ dedicated worker capacity and Meta pre-accept/accept latency must be evaluated
 before production. Numeric gather is consumed/discarded, not used to authorize
 ERPNext access. Raw keypad digits are not persisted. HTTP callbacks remain
 blocked. Unknown callers and BSUID-only identities are still not routed.
+
+
+## B05: workspace and opt-in routing
+
+- `onechat_voice_rotation_accounts`: list of exact account document names
+  to enable timed agent offers. Default is disabled. Candidates must be
+  registered enabled OneChat Users, Available, not already on a call, able to
+  see the conversation and account, and members of the IVR destination team.
+  Prefer the existing conversation owner, then least recently assigned voice
+  agent, rotating every 15 seconds. Ordering is recalculated from the current
+  candidate pool, not a durable reservation. Agents may miss a slot while
+  granting microphone access; test offer timeout behavior before deployment.
+- `onechat_voice_browser_turn`: up to four configured turn:/turns: URLs with
+  DNS host names, optional ports and optional transport. Requires an actual
+  coturn instance configured for shared-secret REST authentication.
+- `onechat_voice_turn_secret`: separate strong shared secret, at least
+  32 bytes, never committed or sent to the browser. The API issues
+  HMAC-SHA1 credentials with a 125-minute lifetime (maximum sidecar call
+  lifetime plus grace) and a pseudonymous username. Configure coturn
+  limits and verify relayed media independently.
+- `onechat_voice_cta_accounts`: explicit list of calling-enabled accounts
+  allowed to send the native voice_call interactive invitation. Requires
+  both existing staging flags, account allowlist, enabled Send WhatsApp call
+  invitation action, ordinary message permission, exact contact/account,
+  an open service window and explicit SEND confirmation. Button lifetime
+  deliberately limited to 15 minutes for the agent action (validator 1–60).
+  The invitation goes through the standard OneChat message ledger and is
+  subject to its consent check. It does not place an outbound call or
+  guarantee that the same agent answers. The Meta CTA format is based on
+  the Whatomate voice_call contract (f341507f) and
+  https://development.chattigo.com/en/api-cloud-channel-bsp-chattigo-isv/calling/.
+  Confirm account/API-version support and delivery before enabling it.
+
+New schema: OneChat User.last_voice_assigned_at, OneChat Ticket Link, and
+new values in OneChat Conversation Action.action_key. Migrate only on an
+isolated site first. New actions are disabled by default. Local ERPNext
+customer/project/task lookups use explicit existing conversation links and
+normal document permissions. The existing ERPNext auto-link matcher is not
+changed; do not rely on it or a project ID alone as customer authentication.
+No customer-facing dynamic menu was enabled in B05. Helpdesk replies use the
+native agent method and existing requester, require SEND confirmation, and
+refuse immediate-send mode; email settings and installed API compatibility
+must be verified on staging. Ticket linking does not grant additional
+permissions. No actual customer message or email was sent during development.
+
+Call history summary covers only visible records on the returned source
+page (50 underlying rows), not total organizational KPIs. Duration is from
+provider acceptance to end, wait from call arrival to first agent handoff.
+Post-handoff duration includes hold and transfer, not measured talk time.
+
+B05 acceptance: answer with two real browsers, navigate between pages while
+retaining the media stream, minimize/restore, test permissions revoked and
+heartbeat failures, transfer and re-answer, check timed offers with multiple
+available/away/busy users, validate TURN with relay-only connectivity, and
+verify a test CTA with a supported WhatsApp client. Validate linked project
+and ticket permissions, queued Helpdesk reply and schema migration in real
+Frappe. No activation or production deployment is implied by merging.
