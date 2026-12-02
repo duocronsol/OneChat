@@ -11,3 +11,5 @@ Scope approved 2026-12-02: WhatsApp voice calling and IVR (including related que
 - Maintain docs/DEVELOPMENT_PROGRESS.md with actual commit/test evidence; distinguish implemented, tested, deployed and live Meta verified. Keep changes incremental and regression-test existing messaging. Do not deploy to Portal or alter its live webhook without explicit deployment authorization and a rollback plan.
 
 - Scope addition (2026-12-02): native same-site Helpdesk integration through the existing integrations registry. Show authorized customer HD Tickets alongside conversation; no separate ticket database, no fuzzy customer-name match, no elevated reads. Later ticket actions reuse the approved custom action framework.
+
+- Merge policy (2026-12-02): user authorizes merging incremental PRs into this fork without waiting for their manual testing. Run automated checks and record any remaining integration/UAT gaps. Do not merge known failing or unsafe changes. Manual user UAT is deferred until development is complete; merge permission does not imply live deployment or permission to modify Meta configuration.
