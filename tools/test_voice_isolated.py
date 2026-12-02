@@ -24,7 +24,8 @@ utils=types.ModuleType("frappe.utils"); utils.cint=lambda value:int(value or 0);
 sys.modules["frappe.utils"]=utils
 sys.modules["onechat.integrations"].find=MagicMock()
 for name, attrs in {
-    "onechat.inbox.conversations":["guard","save_note"],
+    "onechat.inbox.conversations":["guard","save_note","digits","stop_for_agent"],
+    "onechat.inbox.contact_accounts":["require_window"],
     "onechat.inbox.visibility":["check","can_see","teams_of","app_users"],
     "onechat.inbox.accounts":["can_use","teams_for"],
     "onechat.integrations.connection":["site"],
