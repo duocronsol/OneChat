@@ -321,3 +321,54 @@ follow-up, not arbitrary same-graph mixed-channel suspension/resumption.
 Actual provider payload echo, TTS, browser media, real DB concurrent claim,
 template fallbacks, shared variables and verified ERP/Helpdesk reads remain
 integration/development work. No live provider messages/calls issued by tests.
+
+## B11 — exclusive direct-agent IVR routing and incoming-call answer card
+
+Portal investigation (2026-12-02): B10 was deployed at ed3d46c. Active
+native flow "WhatsApp IVR welcome menu", revision 1, passed snapshot
+validation. The duocron account is Connected, provider calling settings
+reported ENABLED, expected app subscribed to the WABA, but no voice-call
+rows existed. Both local calling flags were 0, Frappe's shared media
+control secret was absent, the native account mapping was absent, and
+the SDO team had no saved members. The sidecar service was active.
+
+Restored the user's stated SDO membership for soral.apoorv@duocron.com
+and configured the account-to-native-flow mapping, preserving the legacy
+mapping. Job job_01M8W058X5001ZZS2JWGZCZYWT exit 0. Credential linkage
+attempt was blocked; Gateway managed Parameter Store is unavailable.
+Live activation flags deliberately remain off. Do not report live
+calling as operational until authenticated local control and real Meta
+call/DTMF/browser tests succeed. Existing exact-contact guard remains;
+unknown callers cannot yet be routed.
+
+Development:
+- Native Transfer call to agent uses existing enabled agent selector,
+  a bounded 5–120 second timeout, and explicit No answer / unavailable
+  or fallback path. Registered agent and account/contact permissions
+  are checked; unavailable target takes no-answer branch.
+- Additive queue_user link on OneChat Voice Call. One named agent owns
+  eligibility while queued, independent of team rotation. Recheck
+  target, permission, availability, lease and capacity at answer.
+  Team queues, transfers and no-answer unqueue clear the direct target.
+  No automatic expansion to other users. Existing chat assignments
+  and history visibility rules remain unchanged.
+- Global incoming-call card shows authorized waiting call, direct/team
+  distinction and Answer action, using existing singleton softphone.
+  Realtime advisory notification plus six-second fallback poll. No
+  guarantee of an audible ringtone or notifications outside browser.
+- Offline simulator offers answered/no-answer for a direct transfer.
+  Existing native and legacy team flows remain compatible.
+
+Tests: 232/232 isolated Python regressions (14 added); job
+job_01M8W0CTPR00TA02TWV848MH9P exit 0, compileall and diff check passed.
+These are mocked boundaries, not live calling. Direct user targets
+must already be enabled OneChat agents. Ganesh was not found among the
+two current enabled Portal agents; add him through OneChat user setup
+and grant appropriate account/contact visibility before selecting him.
+
+Read-only real Portal/Frappe rehearsal from isolated source:
+job job_01M8W0GFMW000Q0PE936QKRYY3 exit 0. Verified restored SDO
+membership, native binding, registered personal target, synthetic
+waiting/answered/no-answer states. No real call or message sent.
+Production frontend/PWA build passed, job
+job_01M8W0DEM100D5DTMVJJ3ZJ9WD exit 0.

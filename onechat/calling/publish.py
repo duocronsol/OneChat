@@ -64,7 +64,7 @@ def parse_graph(value):
 	return validate_graph(parse_draft(value))
 
 
-def validate_publish(graph, team_exists, flow_exists):
+def validate_publish(graph, team_exists, flow_exists, user_exists=lambda _: False):
 	validate_graph(graph)
 	for node in graph["nodes"]:
 		kind, config = node["type"], node.get("config", {})
@@ -78,6 +78,10 @@ def validate_publish(graph, team_exists, flow_exists):
 		if kind == "transfer":
 			if not team_exists(text_value(config, "team", 140)):
 				raise GraphError("Transfer team is unavailable.")
+			bounded_int(config, "timeout", 5, 120, 30)
+		if kind == "transfer_user":
+			if set(config) - {"user", "timeout"} or not user_exists(text_value(config, "user", 140)):
+				raise GraphError("Choose a registered and authorized OneChat agent.")
 			bounded_int(config, "timeout", 5, 120, 30)
 		if kind == "goto_flow" and not flow_exists(text_value(config, "flow", 140)):
 			raise GraphError("Destination flow is unavailable.")

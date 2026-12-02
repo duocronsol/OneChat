@@ -140,3 +140,15 @@ rehearsal uses synthetic confirm/decline/no-input outcomes.
 These bounded transitions deliberately do not run arbitrary mixed-channel
 graphs or resume a suspended chat session. Shared context and path-aware
 continuation are still future work.
+
+### B11: personal and team routing
+
+The native Voice & IVR library includes Transfer call to agent (exact enabled
+OneChat user), alongside Transfer call to team. Personal routes set queue_user
+and clear queue_team; non-target agents cannot see or claim that waiting
+call. The target must remain authorized, enabled and available. No-answer or
+unavailable follows the explicit configured branch. No automatic broadcast,
+no personal WhatsApp phone dialing, and no changes to existing chat assignment
+or visibility semantics. Successful claim transfers media ownership to the
+agent. Global incoming-call card has an Answer action; browser media and
+notification behavior require live verification.

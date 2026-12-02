@@ -90,7 +90,8 @@ def ensure_capacity(user, name):
 
 
 def eligible_for_transfer(doc, user):
-	return not (getattr(doc, "queue_source", None) == "Transfer"
+	from onechat.calling.direct_agent import target_matches
+	return target_matches(doc, user) and not (getattr(doc, "queue_source", None) == "Transfer"
 		and getattr(doc, "last_transfer_agent", None) == user)
 
 

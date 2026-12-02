@@ -7,7 +7,7 @@ This is an original implementation; it does not execute calls.
 from collections import defaultdict
 
 NODE_TYPES = frozenset(
-	{"greeting", "menu", "gather", "http_callback", "transfer", "goto_flow", "timing", "hangup", "continue_chat"}
+	{"greeting", "menu", "gather", "http_callback", "transfer", "transfer_user", "goto_flow", "timing", "hangup", "continue_chat"}
 )
 TERMINAL = frozenset({"goto_flow", "hangup", "continue_chat"})
 MAX_NODES = 200
@@ -18,6 +18,7 @@ OUTPUTS = {
 	"gather": {"default", "max_retries"},
 	"http_callback": {"default", "http:2xx", "http:non2xx"},
 	"transfer": {"default", "completed", "no_answer", "abandoned"},
+	"transfer_user": {"default", "no_answer"},
 	"timing": {"default", "in_hours", "out_of_hours"},
 }
 DIGITS = frozenset("0123456789*#")
@@ -91,7 +92,7 @@ def validate_graph(graph):
 
 	for key, node in by_id.items():
 		kind = node["type"]
-		if kind not in TERMINAL and kind != "transfer" and not adjacency[key]:
+		if kind not in TERMINAL and kind not in ("transfer", "transfer_user") and not adjacency[key]:
 			fail(f"Node {key} has no continuation.")
 
 	reachable = set()
@@ -104,7 +105,7 @@ def validate_graph(graph):
 	if reachable != set(by_id):
 		fail("All nodes must be reachable from the entry node.")
 	if not any(
-		node["type"] in TERMINAL or (node["type"] == "transfer" and not adjacency[key])
+		node["type"] in TERMINAL or (node["type"] in ("transfer", "transfer_user") and not adjacency[key])
 		for key, node in by_id.items()
 	):
 		fail("Flow must have a terminal exit.")

@@ -11,7 +11,7 @@
       <ErrorMessage :message="error" />
       <Badge v-if="result">{{ __(result.status) }}</Badge>
       <div v-for="(row,index) in result?.trace || []" :key="index" class="rounded-4 border border-outline-gray-2 p-2 text-sm">
-        <span class="text-ink-gray-5">{{ index + 1 }}. </span>{{ __(row.type === 'continue_chat' ? 'Continue in chat' : (IVR_NODES[row.type]?.label || row.type)) }}
+        <span class="text-ink-gray-5">{{ index + 1 }}. </span>{{ __(row.type === 'transfer_user' ? 'Transfer call to agent' : row.type === 'continue_chat' ? 'Continue in chat' : (IVR_NODES[row.type]?.label || row.type)) }}
       </div>
       <p v-if="result?.options?.length" class="text-sm font-medium">{{ __('Choose an outcome') }}</p>
       <div class="flex flex-wrap gap-2">
