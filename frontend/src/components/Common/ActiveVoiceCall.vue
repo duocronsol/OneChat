@@ -29,7 +29,7 @@
 <script setup>
 import { computed, nextTick, onMounted, onBeforeUnmount, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
-import { Button, ErrorMessage, FormControl, call } from 'frappe-ui'
+import { Button, ErrorMessage, FormControl, call, toast } from 'frappe-ui'
 import { useVoiceCall } from '@/composables/useVoiceCall'
 import { errorMessage } from '@/utils/format'
 import { translate as __ } from '@/translation'
@@ -46,8 +46,9 @@ let began = 0
 let timer
 let polling = false
 let lastBeat = 0
+let failures = 0
 const elapsed = computed(() => String(Math.floor(seconds.value / 60)).padStart(2, '0') + ':' + String(seconds.value % 60).padStart(2, '0'))
-watch(() => active.value?.name, name => { began = name ? Date.now() : 0; seconds.value = 0; transferOpen.value = false; error.value = ''; expanded.value = true })
+watch(() => active.value?.name, name => { began = name ? Date.now() : 0; failures = 0; seconds.value = 0; transferOpen.value = false; error.value = ''; expanded.value = true })
 watch([remote, audio], async () => {
   await nextTick()
   if (audio.value) {
@@ -61,7 +62,13 @@ async function tick() {
   if (busy.value || polling || Date.now() - lastBeat < 4000) return
   polling = true
   lastBeat = Date.now()
-  try { await heartbeat() } catch (err) { error.value = errorMessage(err) }
+  try { await heartbeat(); failures = 0 } catch (err) {
+    error.value = errorMessage(err)
+    if (++failures >= 3) {
+      release()
+      toast.error(__('Call session lost. Microphone released.'))
+    }
+  }
   finally { polling = false }
 }
 async function run(op) {
