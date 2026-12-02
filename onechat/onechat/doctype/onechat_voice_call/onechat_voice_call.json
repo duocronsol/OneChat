@@ -70,7 +70,8 @@
       "fieldtype": "Link",
       "read_only": 1,
       "no_copy": 1,
-      "options": "OneChat Contact"
+      "options": "OneChat Contact",
+      "search_index": 1
     },
     {
       "fieldname": "status",
@@ -80,7 +81,8 @@
       "no_copy": 1,
       "options": "Ringing\nConnected\nHeld\nCompleted\nMissed\nRejected\nFailed",
       "reqd": 1,
-      "in_list_view": 1
+      "in_list_view": 1,
+      "search_index": 1
     },
     {
       "fieldname": "agent",
@@ -88,7 +90,8 @@
       "fieldtype": "Link",
       "read_only": 1,
       "no_copy": 1,
-      "options": "User"
+      "options": "User",
+      "search_index": 1
     },
     {
       "fieldname": "started_at",
@@ -130,7 +133,8 @@
       "label": "Agent last seen",
       "fieldtype": "Datetime",
       "read_only": 1,
-      "no_copy": 1
+      "no_copy": 1,
+      "search_index": 1
     }
   ],
   "permissions": [
