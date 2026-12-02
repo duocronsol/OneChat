@@ -46,6 +46,8 @@ class TestFlowInvitation(TestCase):
 		row=SimpleNamespace(disable=0,channel="WhatsApp",whatsapp_account="A",wa_number="123456789")
 		doc=MagicMock()
 		doc.name="M"
+		doc.message_id="provider-message"
+		doc.status="Success"
 		window=SimpleNamespace(account="A")
 		with patch.object(frappe,"session",SimpleNamespace(user="agent")),patch.object(f,"enabled_for",return_value=True),patch.object(frappe,"get_doc",side_effect=[row,doc]) as get,patch("onechat.workspace.session.can_read",return_value=True),patch.object(contact_accounts,"rows_of",return_value=[window],create=True),patch.object(contact_accounts,"window_open",return_value=True,create=True),patch.object(f,"validate_message") as validate:
 			self.assertEqual(f.create_invitation("C","A",CFG,"agent"),"M")

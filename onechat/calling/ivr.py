@@ -57,6 +57,14 @@ class Transport:
 		self.name = name
 		self.doc = frappe.get_doc(CALL, name)
 		self.steps = []
+		self.chat_request = None
+
+	def chat_available(self):
+		from onechat.calling.chat_handoff import enabled_for
+		return enabled_for(self.doc.account)
+
+	def request_chat(self, message):
+		self.chat_request = message
 
 	def status(self):
 		# End the read transaction before any network wait so remote hangup and
@@ -147,12 +155,17 @@ def run(name):
 		return
 	doc.ivr_trace = json.dumps(transport.steps)[:4000]
 	if doc.status in ("IVR", "Queued") and not doc.first_agent_at:
-		doc.status = "Completed" if result == "ended" else "Failed"
+		from onechat.calling.chat_handoff import stage
+		pending = result == "chat_requested" and stage(doc, transport.chat_request)
+		doc.status = "Completed" if result in ("ended", "chat_requested") else "Failed"
 		doc.ended_at = now_datetime()
 		reservations.clear_waiting(doc)
 		doc.save(ignore_permissions=True)
+		if pending:
+			frappe.enqueue("onechat.calling.chat_handoff.run", name=name, enqueue_after_commit=True, queue="short", timeout=120)
 		frappe.db.commit()
-		terminate_media(name)
+		if not pending:
+			terminate_media(name)
 	elif doc.status in ("Connected", "Held"):
 		# Do not interfere with an already claimed conversation.
 		doc.save(ignore_permissions=True)

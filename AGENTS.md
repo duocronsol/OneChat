@@ -33,3 +33,10 @@ execution rather than skip steps. Do not weaken normal ERPNext/Helpdesk
 document permissions or allow arbitrary callbacks from voice. A call
 invitation is not an outbound call or a guarantee of permission.
 Follow docs/UNIFIED_FLOW_DESIGN.md for the revised development sequence.
+
+- Deployment instruction (2026-12-02): the user explicitly requests keeping
+  Portal updated during development. After verified merges, update OneChat on
+  portal.duocron.com in the Pilot regular bench, with a backup/rollback plan,
+  additive schema sync, frontend build and service/HTTP checks. Do not change
+  Meta credentials, subscriptions, calling flags or account mappings merely
+  to demonstrate development. Do not deploy to other sites by default.

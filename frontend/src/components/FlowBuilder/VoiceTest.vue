@@ -11,11 +11,11 @@
       <ErrorMessage :message="error" />
       <Badge v-if="result">{{ __(result.status) }}</Badge>
       <div v-for="(row,index) in result?.trace || []" :key="index" class="rounded-4 border border-outline-gray-2 p-2 text-sm">
-        <span class="text-ink-gray-5">{{ index + 1 }}. </span>{{ __(IVR_NODES[row.type]?.label || row.type) }}
+        <span class="text-ink-gray-5">{{ index + 1 }}. </span>{{ __(row.type === 'continue_chat' ? 'Continue in chat' : (IVR_NODES[row.type]?.label || row.type)) }}
       </div>
       <p v-if="result?.options?.length" class="text-sm font-medium">{{ __('Choose an outcome') }}</p>
       <div class="flex flex-wrap gap-2">
-        <Button v-for="outcome in result?.options || []" :key="outcome" :label="__(outputLabel(outcome))" :disabled="busy" @click="choose(outcome)" />
+        <Button v-for="outcome in result?.options || []" :key="outcome" :label="__(handoffLabel(outcome))" :disabled="busy" @click="choose(outcome)" />
       </div>
     </div>
   </div>
@@ -40,5 +40,6 @@ async function simulate() {
   finally { busy.value = false }
 }
 function start() { snapshot = JSON.stringify(props.graph()); at = new Date().toISOString(); outcomes = []; return simulate() }
+function handoffLabel(outcome) { return ({ confirm_chat:'Confirm message', decline_chat:'Decline message', no_input:'No input' })[outcome] || outputLabel(outcome) }
 function choose(outcome) { if (!busy.value) { outcomes.push(outcome); return simulate() } }
 </script>

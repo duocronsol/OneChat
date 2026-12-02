@@ -52,6 +52,13 @@ def simulate_graph(graph, outcomes, now, resolve, team_exists):
 		kind = effect["type"]
 		row = {"node": effect.get("node"), "type": kind}
 		trace.append(row)
+		if kind == "continue_chat":
+			if index == len(outcomes):
+				return {"status":"waiting","options":["confirm_chat","decline_chat","no_input"],"trace":trace}
+			choice = outcomes[index]
+			if choice not in ("confirm_chat","decline_chat","no_input"):
+				raise GraphError("Invalid chat handoff outcome.")
+			return {"status":"chat_requested" if choice == "confirm_chat" else "ended","trace":trace}
 		if kind == "hangup":
 			reason = effect.get("reason")
 			return {"status": "limited" if reason else "ended", "reason": reason, "trace": trace}

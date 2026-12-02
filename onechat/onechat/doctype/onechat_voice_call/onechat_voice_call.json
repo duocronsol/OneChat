@@ -37,7 +37,12 @@
     "last_handoff_at",
     "last_transfer_agent",
     "unified_flow",
-    "call_invitation"
+    "call_invitation",
+    "chat_handoff_status",
+    "chat_handoff_text",
+    "chat_handoff_until",
+    "chat_handoff_message",
+    "invitation_routed"
   ],
   "fields": [
     {
@@ -294,6 +299,46 @@
       "options": "OneChat Call Invitation",
       "read_only": 1,
       "no_copy": 1
+    },
+    {
+      "fieldname": "chat_handoff_status",
+      "label": "Chat follow-up status",
+      "fieldtype": "Select",
+      "read_only": 1,
+      "no_copy": 1,
+      "options": "\nPending\nProcessing\nSent\nFailed\nUncertain\nExpired",
+      "search_index": 1
+    },
+    {
+      "fieldname": "chat_handoff_text",
+      "label": "Pending follow-up text",
+      "fieldtype": "Small Text",
+      "read_only": 1,
+      "no_copy": 1,
+      "hidden": 1
+    },
+    {
+      "fieldname": "chat_handoff_until",
+      "label": "Follow-up expiry",
+      "fieldtype": "Datetime",
+      "read_only": 1,
+      "no_copy": 1
+    },
+    {
+      "fieldname": "chat_handoff_message",
+      "label": "Follow-up message",
+      "fieldtype": "Link",
+      "read_only": 1,
+      "no_copy": 1,
+      "options": "OneChat Message"
+    },
+    {
+      "fieldname": "invitation_routed",
+      "label": "Routed by invitation",
+      "fieldtype": "Check",
+      "read_only": 1,
+      "no_copy": 1,
+      "default": "0"
     }
   ],
   "permissions": [

@@ -57,6 +57,24 @@ def run_graph(graph, transport, resolve_flow=None, *, clock=time.monotonic, slee
 		kind, cfg = effect["type"], effect["config"]
 		# Trace node type only, never keypad digits, prompts, or customer data.
 		transport.trace(kind)
+		if kind == "continue_chat":
+			from onechat.calling.chat_handoff import PROMPT, validate
+			message = validate(cfg)
+			if not transport.chat_available():
+				return "ended"
+			transport.digits()
+			prompt(PROMPT)
+			def consent():
+				for digit in transport.digits():
+					if digit in DIGITS:
+						return digit == "1"
+				return None
+			choice = wait(15, consent)
+			if choice is True:
+				alive()
+				transport.request_chat(message)
+				return "chat_requested"
+			return "ended"
 		if kind == "hangup":
 			prompt(cfg.get("prompt"))
 			return "ended"

@@ -115,3 +115,28 @@ execution contract. Native voice publication must match the archived version;
 mapped and published native voice flows and tracked invitation origins cannot
 be destructively removed via normal flow deletion. Do not change existing
 account bindings automatically.
+
+### B10: explicit cross-flow transitions
+
+The existing native canvas now offers an optional voice destination on Invite
+customer to call, and Continue in chat at the end of a voice path. A selected
+destination is separately account-gated; at invitation time the full reachable
+compiled snapshot digest, root revision and permitted automation user are
+stored. Only a correlated, claimed, unexpired inbound call can use it; the
+snapshot and permissions are checked again at call preparation. If the
+definition or authorization changes, retain ordinary account routing.
+
+Continue in chat speaks a fixed consent prompt. Only an affirmative keypad
+choice stages a literal message on the call ledger. The IVR worker releases
+ownership and commits a Pending request before a separate worker can claim it.
+The worker requires Meta termination acknowledgement and local media close
+acknowledgement, then rechecks exact contact/account, authorized automation
+identity, current messaging window and opt-out. No template fallback,
+automatic retry after an ambiguous send, dynamic data or live media in the
+messaging worker. The scheduler recovers pending work and retires stale
+processing claims; it must not interrupt an agent-owned call. Test call
+rehearsal uses synthetic confirm/decline/no-input outcomes.
+
+These bounded transitions deliberately do not run arbitrary mixed-channel
+graphs or resume a suspended chat session. Shared context and path-aware
+continuation are still future work.
