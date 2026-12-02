@@ -132,12 +132,12 @@ def command(name: str, op: str):
 @frappe.whitelist()
 def ice_config():
 	guard()
-	if not enabled():
+	if not enabled() or not any(account_enabled(name) and accounts.can_use(name) for name in (frappe.conf.get("onechat_voice_accounts") or [])):
 		return []
-	# Only explicitly configured public STUN URLs. Short-lived TURN credentials
-	# require a dedicated credential issuer and are intentionally not exposed here.
-	urls = frappe.conf.get("onechat_voice_browser_stun") or []
-	return [{"urls": [url for url in urls[:4] if isinstance(url, str) and url.startswith("stun:")]}] if isinstance(urls, list) and urls else []
+	from onechat.calling.turn import ice_servers
+	return ice_servers(frappe.conf.get("onechat_voice_browser_stun"),
+		frappe.conf.get("onechat_voice_browser_turn"), frappe.conf.get("onechat_voice_turn_secret"),
+		frappe.session.user)
 
 
 @frappe.whitelist(methods=["POST"])
