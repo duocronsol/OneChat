@@ -1,0 +1,108 @@
+package service
+
+import (
+ "context"
+ "encoding/json"
+ "errors"
+ "io"
+ "net/http"
+ "strings"
+ "sync"
+ "time"
+
+ "github.com/duocronsol/OneChat/services/voice/media"
+)
+
+type Request struct {
+ Site string `json:"site"`
+ Account string `json:"account"`
+ Call string `json:"call"`
+ Op string `json:"op"`
+ SDP string `json:"sdp,omitempty"`
+}
+type sessionKey struct{site,account,call string}
+type Server struct {
+ Site string
+ Auth Authenticator
+ Config media.Config
+ MaxSessions int
+ mu sync.Mutex
+ sessions map[sessionKey]*Session
+ // Recently closed IDs prevent stale connect retries resurrecting a call.
+ ended map[sessionKey]time.Time
+}
+func (s *Server) Sweep(now time.Time) {
+ var closing []*Session
+ s.mu.Lock()
+ for k,v:=range s.ended {if !v.After(now){delete(s.ended,k)}}
+ for k,v:=range s.sessions {
+  v.mu.Lock();expired:=now.Sub(v.created)>2*time.Hour || (v.agent==nil && now.Sub(v.created)>3*time.Minute) || (v.caller==nil && now.Sub(v.last)>time.Minute);v.mu.Unlock()
+  if expired {delete(s.sessions,k);s.ended[k]=now.Add(10*time.Minute);closing=append(closing,v)}
+ }
+ s.mu.Unlock()
+ for _,v:=range closing {v.close()}
+}
+func (s *Server) Close() {
+ s.mu.Lock();all:=s.sessions;s.sessions=nil;s.mu.Unlock()
+ for _,v:=range all {v.close()}
+}
+func (s *Server) get(r Request,create bool) (*Session,error) {
+ k:=sessionKey{r.Site,r.Account,r.Call}
+ s.mu.Lock();defer s.mu.Unlock()
+ if s.sessions==nil{s.sessions=make(map[sessionKey]*Session)}
+ if s.ended==nil{s.ended=make(map[sessionKey]time.Time)}
+ if _,ok:=s.ended[k];ok{return nil,errors.New("session ended")}
+ if v:=s.sessions[k];v!=nil{return v,nil}
+ if !create{return nil,errors.New("unknown session")}
+ limit:=s.MaxSessions;if limit<=0{limit=16}
+ if len(s.sessions)>=limit || len(s.ended)>=10000{return nil,errors.New("session capacity")}
+ v:=&Session{created:time.Now(),last:time.Now()};s.sessions[k]=v;return v,nil
+}
+func (s *Server) end(r Request) {
+ k:=sessionKey{r.Site,r.Account,r.Call}
+ s.mu.Lock()
+ v:=s.sessions[k];delete(s.sessions,k)
+ if s.ended==nil{s.ended=make(map[sessionKey]time.Time)}
+ if v!=nil || len(s.ended)<10000 {s.ended[k]=time.Now().Add(10*time.Minute)}
+ s.mu.Unlock()
+ if v!=nil{v.close()}
+}
+func write(w http.ResponseWriter,code int,value any) {
+ w.Header().Set("Content-Type","application/json");w.Header().Set("Cache-Control","no-store");w.WriteHeader(code);_ = json.NewEncoder(w).Encode(value)
+}
+func (s *Server) ServeHTTP(w http.ResponseWriter,r *http.Request) {
+ if r.URL.Path=="/health" && r.Method=="GET" {write(w,200,map[string]bool{"ok":true});return}
+ if r.URL.Path!="/v1/session" || r.Method!="POST" {write(w,404,map[string]string{"error":"not found"});return}
+ body,err:=io.ReadAll(http.MaxBytesReader(w,r.Body,MaxBody))
+ if err!=nil {write(w,413,map[string]string{"error":"invalid request"});return}
+ if s.Auth.Verify(body,r.Header.Get("X-Voice-Timestamp"),r.Header.Get("X-Voice-Nonce"),r.Header.Get("X-Voice-Signature"),time.Now())!=nil {
+  write(w,401,map[string]string{"error":"unauthorized"});return
+ }
+ var req Request
+ if json.Unmarshal(body,&req)!=nil || req.Site!=s.Site || !identifier.MatchString(req.Account)||!identifier.MatchString(req.Call) {
+  write(w,400,map[string]string{"error":"invalid scope"});return
+ }
+ if req.Op=="close" {s.end(req);write(w,200,map[string]bool{"ok":true});return}
+ switch req.Op {
+ case "caller_offer","agent_offer":
+  if !strings.HasPrefix(req.SDP,"v=0"){write(w,400,map[string]string{"error":"invalid offer"});return}
+ case "status","hold","resume","detach_agent","digits":
+ default:write(w,400,map[string]string{"error":"unsupported operation"});return
+ }
+ v,err:=s.get(req,req.Op=="caller_offer")
+ if err!=nil{write(w,409,map[string]string{"error":"session unavailable"});return}
+ switch req.Op {
+ case "caller_offer","agent_offer":
+  role:="caller";if req.Op=="agent_offer"{role="agent"}
+  ctx,cancel:=context.WithTimeout(r.Context(),15*time.Second);defer cancel()
+  answer,err:=v.answer(ctx,s.Config,role,req.SDP)
+  if err!=nil{write(w,409,map[string]string{"error":"negotiation failed"});return}
+  write(w,200,map[string]string{"sdp":answer});return
+ case "status":write(w,200,v.status());return
+ case "digits":write(w,200,map[string]string{"digits":v.drainDigits()});return
+ case "hold":v.setHold(true)
+ case "resume":v.setHold(false)
+ case "detach_agent":v.detachAgent()
+ }
+ write(w,200,map[string]bool{"ok":true})
+}

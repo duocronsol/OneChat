@@ -1,0 +1,41 @@
+package main
+
+import (
+ "context"
+ "encoding/json"
+ "log"
+ "net"
+ "net/http"
+ "os"
+ "os/signal"
+ "strconv"
+ "syscall"
+ "time"
+
+ "github.com/duocronsol/OneChat/services/voice/media"
+ "github.com/duocronsol/OneChat/services/voice/service"
+ "github.com/pion/webrtc/v4"
+)
+func main(){
+ site,secret:=os.Getenv("ONECHAT_VOICE_SITE"),os.Getenv("ONECHAT_VOICE_SECRET")
+ if site==""||len(secret)<32{log.Fatal("site and minimum 32-byte secret required")}
+ addr:=os.Getenv("ONECHAT_VOICE_LISTEN");if addr==""{addr="127.0.0.1:8765"}
+ host,_,err:=net.SplitHostPort(addr);if err!=nil{log.Fatal("invalid listen address")}
+ // Only bind to loopback. For a separate host, use an authenticated TLS reverse proxy.
+ if ip:=net.ParseIP(host);ip==nil||!ip.IsLoopback(){log.Fatal("control listener must be loopback")}
+ cfg:=media.Config{PublicIP:os.Getenv("ONECHAT_VOICE_PUBLIC_IP")}
+ if raw:=os.Getenv("ONECHAT_VOICE_ICE_JSON");raw!=""{
+  if err=json.Unmarshal([]byte(raw),&cfg.ICEServers);err!=nil{log.Fatal("invalid ICE configuration")}
+ }
+ if len(cfg.ICEServers)==0{cfg.ICEServers=[]webrtc.ICEServer{}}
+ cfg.RelayOnly=os.Getenv("ONECHAT_VOICE_RELAY_ONLY")=="1"
+ parsePort:=func(key string)uint16{raw:=os.Getenv(key);if raw==""{return 0};p,e:=strconv.ParseUint(raw,10,16);if e!=nil||p==0{log.Fatal("invalid UDP port")};return uint16(p)}
+ cfg.UDPPortMin=parsePort("ONECHAT_VOICE_UDP_MIN");cfg.UDPPortMax=parsePort("ONECHAT_VOICE_UDP_MAX")
+ s:=&service.Server{Site:site,Auth:service.Authenticator{Secret:[]byte(secret)},Config:cfg,MaxSessions:16}
+ httpServer:=&http.Server{Addr:addr,Handler:s,ReadHeaderTimeout:3*time.Second,ReadTimeout:5*time.Second,WriteTimeout:20*time.Second,IdleTimeout:30*time.Second,MaxHeaderBytes:8192}
+ ctx,stop:=signal.NotifyContext(context.Background(),os.Interrupt,syscall.SIGTERM);defer stop()
+ go func(){ticker:=time.NewTicker(time.Minute);defer ticker.Stop();for{select{case <-ctx.Done():return;case now:=<-ticker.C:s.Sweep(now)}}}()
+ go func(){<-ctx.Done();shutdown,cancel:=context.WithTimeout(context.Background(),20*time.Second);defer cancel();_ = httpServer.Shutdown(shutdown);s.Close()}()
+ log.Print("OneChat voice control listening")
+ if err=httpServer.ListenAndServe();err!=nil&&err!=http.ErrServerClosed{log.Fatal("voice listener failed")}
+}

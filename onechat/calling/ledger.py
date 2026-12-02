@@ -1,0 +1,184 @@
+"""Call event intake for the explicitly enabled direct-call staging path.
+
+No live voice activation on install. Never log incoming SDP or keypad values.
+Only strict account+full-number matches are attached to conversations.
+"""
+import hashlib
+import re
+
+import frappe
+from frappe.utils import now_datetime, cint, add_to_date
+from onechat.calling.meta import verify_account_signature
+from onechat.calling.signaling import normalize, SignalError
+from onechat.calling.client import request_voice
+
+CALL = "OneChat Voice Call"
+ACCOUNT = "OneChat Account"
+CONTACT = "OneChat Contact"
+FINAL = {"Completed", "Missed", "Rejected", "Failed"}
+
+
+def enabled():
+	return bool(cint(frappe.conf.get("onechat_voice_enabled")) and cint(frappe.conf.get("onechat_voice_staging_enabled")))
+
+
+def account_enabled(name):
+	allowed = frappe.conf.get("onechat_voice_accounts") or []
+	return enabled() and isinstance(allowed, list) and name in allowed
+
+
+def call_key(account, call_id):
+	return hashlib.sha256(f"{account}\n{call_id}".encode()).hexdigest()
+
+
+def exact_contact(account, peer):
+	# Do not guess contacts by the last 10 digits, BSUID or another account.
+	if not re.fullmatch(r"[0-9]{7,15}", peer):
+		return None
+	rows = frappe.get_all(CONTACT, filters={"wa_number": peer, "channel": "WhatsApp",
+		"whatsapp_account": account, "disable": 0}, pluck="name", limit_page_length=2)
+	return rows[0] if len(rows) == 1 else None
+
+
+def accept_change(value, waba_id, raw, header):
+	if not enabled():
+		return
+	phone = str((value.get("metadata") or {}).get("phone_number_id") or "")
+	if not phone or not waba_id:
+		return
+	accounts = frappe.get_all(ACCOUNT, filters={"phone_id": phone, "business_id": str(waba_id),
+		"channel": "WhatsApp", "status": "Active"}, pluck="name", limit_page_length=2)
+	if len(accounts) != 1 or not account_enabled(accounts[0]):
+		return
+	account = frappe.get_doc(ACCOUNT, accounts[0])
+	if not verify_account_signature(account.get_password("app_secret", raise_exception=False), raw, header):
+		return
+	for event in normalize({"field": "calls", "value": value}, phone):
+		if event.direction == "USER_INITIATED":
+			record(account.name, event)
+
+
+def lock(name):
+	rows = frappe.db.sql("select name from `tabOneChat Voice Call` where name=%s for update", (name,))
+	return frappe.get_doc(CALL, name) if rows else None
+
+
+def record(account, event):
+	name = call_key(account, event.call_id)
+	# Deterministic primary key is a durable dedupe boundary. Lock existing rows.
+	doc = lock(name)
+	if not doc:
+		doc = frappe.get_doc({"doctype": CALL, "name": name, "call_key": name, "account": account,
+			"call_id": event.call_id, "phone_id": event.phone_id, "peer": event.peer,
+			"contact": exact_contact(account, event.peer), "status": "Ringing", "started_at": now_datetime()})
+		doc.insert(ignore_permissions=True, ignore_if_duplicate=True)
+		doc = lock(name)
+		if not doc:
+			raise SignalError("Call ledger unavailable.")
+	if doc.status in FINAL or doc.peer != event.peer:
+		return
+	if event.event in ("terminate", "reject", "failed", "missed"):
+		doc.status = ("Completed" if doc.agent and doc.accepted_at else "Missed") if event.event == "terminate" else {
+			"reject": "Rejected", "failed": "Failed", "missed": "Missed"}[event.event]
+		doc.ended_at = now_datetime()
+		doc.save(ignore_permissions=True)
+		frappe.cache().delete_value("onechat:voice:offer:" + name)
+		frappe.enqueue("onechat.calling.ledger.close_media", name=name, enqueue_after_commit=True, queue="short")
+		return
+	if event.event == "connect" and event.sdp_type == "offer" and event.sdp and not doc.offer_received:
+		# Ephemeral SDP only; don't persist it in the ledger or pass it as job arguments.
+		frappe.cache().set_value("onechat:voice:offer:" + name, event.sdp, expires_in_sec=90)
+		doc.offer_received = 1
+		doc.save(ignore_permissions=True)
+		# No unverified contact is connected to an agent.
+		if doc.contact:
+			frappe.enqueue("onechat.calling.ledger.prepare", name=name, enqueue_after_commit=True, queue="short")
+
+
+def control(doc, op, sdp=None):
+	return request_voice(frappe.local.site, doc.phone_id, doc.call_id, op, sdp)
+
+
+def close_media(name):
+	doc = frappe.get_doc(CALL, name)
+	try:
+		control(doc, "close")
+	except SignalError:
+		# Sidecar expiry is a second cleanup boundary.
+		pass
+
+
+def prepare(name):
+	from onechat.calling.meta import send
+
+	if not enabled():
+		return
+	doc = lock(name)
+	if not doc or not account_enabled(doc.account) or doc.status != "Ringing" or doc.prepared or not doc.contact:
+		return
+	offer = frappe.cache().get_value("onechat:voice:offer:" + name)
+	if not offer:
+		doc.status = "Failed"
+		doc.ended_at = now_datetime()
+		doc.save(ignore_permissions=True)
+		return
+	try:
+		answer = control(doc, "caller_offer", offer).get("sdp")
+		account = frappe.get_doc(ACCOUNT, doc.account)
+		if str(account.phone_id) != doc.phone_id:
+			raise SignalError("Account changed.")
+		send(account, doc.call_id, "pre_accept", answer)
+		frappe.cache().set_value("onechat:voice:answer:" + name, answer, expires_in_sec=90)
+		doc.prepared = 1
+	except Exception:
+		doc.status = "Failed"
+		doc.ended_at = now_datetime()
+		close_media(name)
+	finally:
+		frappe.cache().delete_value("onechat:voice:offer:" + name)
+	doc.save(ignore_permissions=True)
+
+
+def expire_calls():
+	"""Bound stale staging entries and release media; disabled on normal sites."""
+	if not enabled():
+		return
+	cutoff = add_to_date(now_datetime(), minutes=-3)
+	rows = frappe.get_all(CALL, filters={"status": "Ringing", "creation": ["<", cutoff]},
+		pluck="name", limit_page_length=100)
+	for name in rows:
+		doc = lock(name)
+		if doc and doc.status == "Ringing":
+			doc.status = "Missed"
+			doc.ended_at = now_datetime()
+			doc.save(ignore_permissions=True)
+			frappe.cache().delete_value("onechat:voice:offer:" + name)
+			frappe.cache().delete_value("onechat:voice:answer:" + name)
+			frappe.enqueue("onechat.calling.ledger.close_media", name=name, enqueue_after_commit=True, queue="short")
+
+
+def terminate_media(name):
+	from onechat.calling.meta import send
+	doc = frappe.get_doc(CALL, name)
+	try:
+		account = frappe.get_doc(ACCOUNT, doc.account)
+		if str(account.phone_id) == doc.phone_id:
+			send(account, doc.call_id, "terminate")
+	except Exception:
+		pass
+	close_media(name)
+
+
+def expire_abandoned():
+	if not enabled():
+		return
+	cutoff = add_to_date(now_datetime(), minutes=-2)
+	rows = frappe.get_all(CALL, filters={"status": ["in", ["Connected", "Held"]],
+		"agent_seen_at": ["<", cutoff]}, pluck="name", limit_page_length=100)
+	for name in rows:
+		doc = lock(name)
+		if doc and doc.status in ("Connected", "Held") and doc.agent_seen_at and doc.agent_seen_at < cutoff:
+			doc.status = "Failed"
+			doc.ended_at = now_datetime()
+			doc.save(ignore_permissions=True)
+			frappe.enqueue("onechat.calling.ledger.terminate_media", name=name, enqueue_after_commit=True, queue="short")

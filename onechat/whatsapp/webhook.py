@@ -36,10 +36,25 @@ def webhook():
 	except ValueError:
 		return Response("Invalid payload", status=400)
 
+	call_failed = False
 	for entry_id, change in changes(payload):
+		if change.get("field") == "calls":
+			# Calling remains explicitly disabled on existing installations.
+			from onechat.calling.ledger import accept_change, enabled
+			if enabled():
+				frappe.db.savepoint("onechat_call_webhook")
+				try:
+					accept_change(change.get("value") or {}, entry_id,
+						frappe.request.get_data(), frappe.get_request_header("X-Hub-Signature-256"))
+				except Exception:
+					frappe.db.rollback(save_point="onechat_call_webhook")
+					# Never attach the raw call payload or SDP to an Error Log.
+					call_failed = True
+			continue
 		handle_change(change, entry_id)
 
-	return Response("OK", status=200)
+	# Preserve ordinary message processing; Meta can retry call events.
+	return Response("Retry" if call_failed else "OK", status=503 if call_failed else 200)
 
 
 def verify():

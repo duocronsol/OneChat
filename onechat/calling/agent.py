@@ -1,0 +1,140 @@
+"""Direct inbound staging calls: permission-scoped list, claim and controls."""
+import frappe
+from frappe import _
+from frappe.utils import now_datetime, add_to_date
+from onechat.calling.ledger import CALL, FINAL, enabled, account_enabled, lock, control, close_media
+from onechat.calling.meta import send
+from onechat.calling.signaling import SignalError, MAX_BODY
+from onechat.inbox import accounts, visibility
+from onechat.workspace.session import require_app_user, can_read
+
+
+def guard():
+	require_app_user()
+
+
+def visible(doc):
+	return bool(doc.contact and accounts.can_use(doc.account)
+		and visibility.can_see(doc.contact) and can_read("OneChat Contact", doc.contact))
+
+
+def require_visible(doc):
+	if not doc or not visible(doc):
+		frappe.throw(_("Call is not available."), frappe.PermissionError)
+
+
+def public(doc):
+	return {k: doc.get(k) for k in ("name", "contact", "account", "status", "agent", "started_at", "ended_at", "prepared")}
+
+
+@frappe.whitelist()
+def calls(contact=None):
+	guard()
+	if contact:
+		visibility.check(contact)
+	rows = frappe.get_all(CALL, filters={"contact": contact} if contact else {
+		"status": ["in", ["Ringing", "Connected", "Held"]], "creation": [">", add_to_date(now_datetime(), hours=-2)]},
+		fields=["name", "contact", "account", "status", "agent", "started_at", "ended_at", "prepared"],
+		order_by="creation desc", limit_page_length=100)
+	return {"enabled": enabled(), "rows": [public(row) for row in rows if visible(row)]}
+
+
+def account_for(doc):
+	account = frappe.get_doc("OneChat Account", doc.account)
+	if str(account.phone_id) != doc.phone_id:
+		raise SignalError("Account changed.")
+	return account
+
+
+@frappe.whitelist(methods=["POST"])
+def answer(name: str, sdp: str):
+	guard()
+	if not enabled() or not isinstance(sdp, str) or len(sdp.encode()) > MAX_BODY or not sdp.startswith("v=0"):
+		frappe.throw(_("Calling is unavailable."))
+	# Lock the agent before a call row, and use a current (locking) read rather
+	# than an earlier transaction snapshot when enforcing one active call.
+	frappe.db.sql("select name from `tabUser` where name=%s for update", (frappe.session.user,))
+	active = frappe.db.sql("select name from `tabOneChat Voice Call` where agent=%s and status in ('Connected','Held') for update",
+		(frappe.session.user,))
+	if active:
+		frappe.throw(_("Finish your current call first."))
+	doc = lock(name)
+	require_visible(doc)
+	if not account_enabled(doc.account):
+		frappe.throw(_("Calling is not enabled for this account."))
+	if doc.status != "Ringing" or not doc.prepared or doc.agent:
+		frappe.throw(_("Call is no longer available."))
+	meta_answer = frappe.cache().get_value("onechat:voice:answer:" + name)
+	if not meta_answer:
+		frappe.throw(_("Call offer expired."))
+	try:
+		agent_answer = control(doc, "agent_offer", sdp).get("sdp")
+		if not agent_answer:
+			raise SignalError("No media answer.")
+		send(account_for(doc), doc.call_id, "accept", meta_answer)
+	except Exception:
+		# Cleanup peer on a failed accept; never leak upstream request/response bodies.
+		close_media(name)
+		doc.status = "Failed"
+		doc.ended_at = now_datetime()
+		doc.save(ignore_permissions=True)
+		return {"error": _("Unable to connect call."), "call": public(doc)}
+	doc.agent = frappe.session.user
+	doc.status = "Connected"
+	doc.accepted_at = now_datetime()
+	doc.agent_seen_at = doc.accepted_at
+	doc.save(ignore_permissions=True)
+	frappe.cache().delete_value("onechat:voice:answer:" + name)
+	return {"sdp": agent_answer, "call": public(doc)}
+
+
+@frappe.whitelist(methods=["POST"])
+def command(name: str, op: str):
+	guard()
+	if op not in ("hold", "resume", "hangup"):
+		frappe.throw(_("Unsupported call action."))
+	doc = lock(name)
+	require_visible(doc)
+	if doc.agent != frappe.session.user:
+		frappe.throw(_("Only the connected agent can control this call."), frappe.PermissionError)
+	if doc.status in FINAL:
+		return public(doc)
+	if op == "hangup":
+		try:
+			send(account_for(doc), doc.call_id, "terminate")
+		except SignalError:
+			pass
+		close_media(name)
+		doc.status = "Completed"
+		doc.ended_at = now_datetime()
+	elif account_enabled(doc.account):
+		expected = "Connected" if op == "hold" else "Held"
+		if doc.status == expected:
+			control(doc, op)
+			doc.status = "Held" if op == "hold" else "Connected"
+	doc.save(ignore_permissions=True)
+	return public(doc)
+
+
+@frappe.whitelist()
+def ice_config():
+	guard()
+	if not enabled():
+		return []
+	# Only explicitly configured public STUN URLs. Short-lived TURN credentials
+	# require a dedicated credential issuer and are intentionally not exposed here.
+	urls = frappe.conf.get("onechat_voice_browser_stun") or []
+	return [{"urls": [url for url in urls[:4] if isinstance(url, str) and url.startswith("stun:")]}] if isinstance(urls, list) and urls else []
+
+
+@frappe.whitelist(methods=["POST"])
+def heartbeat(name: str):
+	guard()
+	doc = lock(name)
+	require_visible(doc)
+	if doc.agent != frappe.session.user:
+		frappe.throw(_("Only the connected agent can refresh this call."), frappe.PermissionError)
+	if doc.status in ("Connected", "Held"):
+		doc.agent_seen_at = now_datetime()
+		doc.save(ignore_permissions=True)
+	return public(doc)

@@ -1,0 +1,149 @@
+{
+  "doctype": "DocType",
+  "name": "OneChat Voice Call",
+  "module": "OneChat",
+  "engine": "InnoDB",
+  "autoname": "field:call_key",
+  "naming_rule": "By fieldname",
+  "field_order": [
+    "call_key",
+    "account",
+    "call_id",
+    "phone_id",
+    "peer",
+    "contact",
+    "status",
+    "agent",
+    "started_at",
+    "accepted_at",
+    "ended_at",
+    "offer_received",
+    "prepared",
+    "agent_seen_at"
+  ],
+  "fields": [
+    {
+      "fieldname": "call_key",
+      "label": "Call key",
+      "fieldtype": "Data",
+      "read_only": 1,
+      "no_copy": 1,
+      "unique": 1,
+      "reqd": 1
+    },
+    {
+      "fieldname": "account",
+      "label": "Account",
+      "fieldtype": "Link",
+      "read_only": 1,
+      "no_copy": 1,
+      "options": "OneChat Account",
+      "reqd": 1
+    },
+    {
+      "fieldname": "call_id",
+      "label": "WhatsApp call ID",
+      "fieldtype": "Small Text",
+      "read_only": 1,
+      "no_copy": 1,
+      "reqd": 1
+    },
+    {
+      "fieldname": "phone_id",
+      "label": "Phone ID",
+      "fieldtype": "Data",
+      "read_only": 1,
+      "no_copy": 1,
+      "reqd": 1
+    },
+    {
+      "fieldname": "peer",
+      "label": "Remote identifier",
+      "fieldtype": "Data",
+      "read_only": 1,
+      "no_copy": 1,
+      "reqd": 1
+    },
+    {
+      "fieldname": "contact",
+      "label": "Conversation",
+      "fieldtype": "Link",
+      "read_only": 1,
+      "no_copy": 1,
+      "options": "OneChat Contact",
+      "search_index": 1
+    },
+    {
+      "fieldname": "status",
+      "label": "Status",
+      "fieldtype": "Select",
+      "read_only": 1,
+      "no_copy": 1,
+      "options": "Ringing\nConnected\nHeld\nCompleted\nMissed\nRejected\nFailed",
+      "reqd": 1,
+      "in_list_view": 1,
+      "search_index": 1
+    },
+    {
+      "fieldname": "agent",
+      "label": "Agent",
+      "fieldtype": "Link",
+      "read_only": 1,
+      "no_copy": 1,
+      "options": "User",
+      "search_index": 1
+    },
+    {
+      "fieldname": "started_at",
+      "label": "Started",
+      "fieldtype": "Datetime",
+      "read_only": 1,
+      "no_copy": 1
+    },
+    {
+      "fieldname": "accepted_at",
+      "label": "Accepted",
+      "fieldtype": "Datetime",
+      "read_only": 1,
+      "no_copy": 1
+    },
+    {
+      "fieldname": "ended_at",
+      "label": "Ended",
+      "fieldtype": "Datetime",
+      "read_only": 1,
+      "no_copy": 1
+    },
+    {
+      "fieldname": "offer_received",
+      "label": "Offer received",
+      "fieldtype": "Check",
+      "read_only": 1,
+      "no_copy": 1
+    },
+    {
+      "fieldname": "prepared",
+      "label": "Media prepared",
+      "fieldtype": "Check",
+      "read_only": 1,
+      "no_copy": 1
+    },
+    {
+      "fieldname": "agent_seen_at",
+      "label": "Agent last seen",
+      "fieldtype": "Datetime",
+      "read_only": 1,
+      "no_copy": 1,
+      "search_index": 1
+    }
+  ],
+  "permissions": [
+    {
+      "role": "System Manager",
+      "read": 1
+    }
+  ],
+  "sort_field": "creation",
+  "sort_order": "DESC",
+  "track_changes": 0
+}
