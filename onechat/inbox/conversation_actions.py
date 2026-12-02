@@ -154,7 +154,7 @@ def add_ticket_note(contact, data):
 	# Use the Helpdesk's own agent-only internal comment implementation.
 	if not callable(getattr(ticket, "new_comment", None)):
 		frappe.throw(_("This Helpdesk version does not support internal notes here."))
-	ticket.new_comment(escape(data["content"]).replace("\\n", "<br>"), attachments=[])
+	ticket.new_comment(escape(data["content"]).replace("\n", "<br>"), attachments=[])
 	return {"reference": ticket.name, "status": ticket.status}
 
 
