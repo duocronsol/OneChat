@@ -1,7 +1,8 @@
 """Strict validation for executable IVR drafts; does not activate call routing."""
 import json
+import math
 
-from onechat.calling.graph import GraphError, validate_graph
+from onechat.calling.graph import GraphError, NODE_TYPES, identifier, validate_graph
 from onechat.calling.runtime import in_hours
 from datetime import datetime, timezone
 
@@ -35,6 +36,27 @@ def parse_draft(value):
 		raise GraphError("IVR definition requires nodes and edges.")
 	if len(graph["nodes"]) > 200 or len(graph["edges"]) > 1000:
 		raise GraphError("IVR definition exceeds graph limits.")
+	seen = set()
+	for node in graph["nodes"]:
+		if not isinstance(node, dict) or not identifier(node.get("id")) or node["id"] in seen:
+			raise GraphError("Invalid or duplicate draft node.")
+		if not isinstance(node.get("type"), str) or node["type"] not in NODE_TYPES or not isinstance(node.get("config", {}), dict):
+			raise GraphError("Invalid draft node configuration.")
+		if "position" in node:
+			position = node["position"]
+			if not isinstance(position, dict) or any(
+				type(position.get(axis)) not in (int, float) or not math.isfinite(position[axis]) or abs(position[axis]) > 1e6
+				for axis in ("x", "y")
+			):
+				raise GraphError("Invalid node position.")
+		seen.add(node["id"])
+	for edge in graph["edges"]:
+		if not isinstance(edge, dict) or not identifier(edge.get("from")) or not identifier(edge.get("to")) or edge["from"] not in seen or edge["to"] not in seen:
+			raise GraphError("Invalid draft connection.")
+		if not isinstance(edge.get("condition", "default"), str):
+			raise GraphError("Invalid draft outcome.")
+	if graph.get("entry_node") not in (None, "") and (not identifier(graph["entry_node"]) or graph["entry_node"] not in seen):
+		raise GraphError("Invalid draft entry.")
 	return graph
 
 
