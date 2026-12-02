@@ -25,6 +25,7 @@
         <span class="truncate text-xs text-ink-gray-5">{{ row.name }} · {{ row.customer }}</span>
         <span class="flex flex-wrap items-center gap-1.5">
           <Badge variant="subtle" size="sm">{{ row.status }}</Badge>
+          <Badge v-if="row.linked" variant="subtle" size="sm">{{ __('Linked to chat') }}</Badge>
           <Badge v-if="row.priority" variant="outline" size="sm">{{ row.priority }}</Badge>
         </span>
       </a>
@@ -73,6 +74,7 @@ async function load(reset = false) {
     const result = await call('onechat.integrations.helpdesk.tickets', {
       contact: props.contact,
       start: nextStart.value,
+      include_links: 1,
     })
     if (id !== generation) return
     if (result.reason) rows.value = []

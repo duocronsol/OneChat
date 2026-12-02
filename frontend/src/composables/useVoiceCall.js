@@ -23,7 +23,7 @@ function gather(pc, signal) {
   })
 }
 
-export function useVoiceCall() {
+function createVoiceCall() {
   const active = ref(null)
   const busy = ref(false)
   const state = ref('idle')
@@ -31,7 +31,6 @@ export function useVoiceCall() {
   const remote = shallowRef(null)
   let pc, stream, controller
   let attempt = 0
-  let claimed = ''
 
   function release() {
     ++attempt
@@ -47,7 +46,6 @@ export function useVoiceCall() {
     stream = null
     remote.value = null
     active.value = null
-    claimed = ''
     muted.value = false
     busy.value = false
     state.value = 'idle'
@@ -57,6 +55,7 @@ export function useVoiceCall() {
     if (busy.value || active.value) return
     if (!navigator.mediaDevices?.getUserMedia || !window.RTCPeerConnection) throw new Error('Microphone and WebRTC require a secure browser context.')
     const id = ++attempt
+    let claimed = ''
     busy.value = true
     state.value = 'connecting'
     controller = new AbortController()
@@ -92,7 +91,7 @@ export function useVoiceCall() {
       active.value = result.call
       await peer.setRemoteDescription({ type: 'answer', sdp: result.sdp })
     } catch (err) {
-      if (claimed) await call(API + '.command', { name: claimed, op: 'hangup' }).catch(() => {})
+      if (claimed && id === attempt) await call(API + '.command', { name: claimed, op: 'hangup' }).catch(() => {})
       if (id === attempt) release()
       throw err
     } finally {
@@ -109,10 +108,35 @@ export function useVoiceCall() {
     if (!active.value || busy.value) return
     busy.value = true
     try {
+      const id = attempt
       const result = await call(API + '.command', { name: active.value.name, op })
+      if (id !== attempt) return
       if (op === 'hangup' || ['Completed', 'Missed', 'Rejected', 'Failed'].includes(result.status)) release()
       else active.value = result
     } finally { busy.value = false }
   }
-  return { active, busy, state, muted, remote, answer, toggleMute, control, release }
+  async function transfer(team) {
+    if (!active.value || busy.value || !team) return
+    const id = attempt
+    busy.value = true
+    try {
+      await call(API + '.transfer', { name: active.value.name, team })
+      if (id === attempt) release()
+    } finally { if (id === attempt) busy.value = false }
+  }
+  async function heartbeat() {
+    if (!active.value || busy.value) return
+    const id = attempt
+    const result = await call(API + '.heartbeat', { name: active.value.name })
+    if (id !== attempt || busy.value) return
+    if (!['Connected', 'Held'].includes(result.status)) release()
+    else active.value = result
+  }
+  return { active, busy, state, muted, remote, answer, toggleMute, control, transfer, heartbeat, release }
+}
+
+// One media session for the lifetime of the OneChat SPA, not per route.
+let instance
+export function useVoiceCall() {
+  return instance || (instance = createVoiceCall())
 }

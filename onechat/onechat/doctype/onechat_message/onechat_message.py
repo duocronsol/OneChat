@@ -185,6 +185,11 @@ class OneChatMessage(Document):
 
 	def interactive_payload(self, spec):
 		options = spec.get("options") or []
+		if spec.get("type") == "voice_call":
+			from onechat.calling.invite import payload, validate_message
+
+			validate_message(self)
+			return payload(self.message, spec)
 		if spec.get("type") == "cta_url":
 			payload = {
 				"type": "cta_url",

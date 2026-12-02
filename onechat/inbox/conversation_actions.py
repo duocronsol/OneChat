@@ -9,7 +9,7 @@ from frappe.utils import validate_email_address
 
 from onechat.inbox import conversations, visibility
 from onechat.inbox.action_contract import ActionError, ActionField, ActionSpec
-from onechat.integrations import helpdesk
+from onechat.integrations import helpdesk, projects, ticket_links
 from onechat import integrations
 from onechat.workspace.session import can, require, require_admin, require_app_user
 
@@ -28,6 +28,17 @@ SPECS = {
 		(ActionField("ticket", "Ticket ID", max_length=140), ActionField("priority", "Priority", max_length=140))),
 	"add_ticket_note": ActionSpec("add_ticket_note", "Add internal Helpdesk note",
 		(ActionField("ticket", "Ticket ID", max_length=140), ActionField("content", "Internal note"))),
+	"view_project_status": ActionSpec("view_project_status", "View project status", (ActionField("project", "Project ID", max_length=140),)),
+	"view_task_status": ActionSpec("view_task_status", "View task status", (ActionField("task", "Task ID", max_length=140),)),
+	"create_project_task": ActionSpec("create_project_task", "Create project task", (
+		ActionField("project", "Project ID", max_length=140), ActionField("subject", "Subject", max_length=140), ActionField("description", "Description"))),
+	"update_task_status": ActionSpec("update_task_status", "Update task status", (
+		ActionField("task", "Task ID", max_length=140), ActionField("status", "Status", max_length=140))),
+	"link_helpdesk_ticket": ActionSpec("link_helpdesk_ticket", "Link Helpdesk ticket to chat", (ActionField("ticket", "Ticket ID", max_length=140),)),
+	"reply_helpdesk_ticket": ActionSpec("reply_helpdesk_ticket", "Reply to Helpdesk ticket (may send email)", (
+		ActionField("ticket", "Ticket ID", max_length=140), ActionField("content", "Reply"), ActionField("confirm", "Type SEND to confirm", max_length=4))),
+	"send_call_invitation": ActionSpec("send_call_invitation", "Send WhatsApp call invitation", (
+		ActionField("message", "Invitation text", max_length=1024), ActionField("confirm", "Type SEND to confirm", max_length=4))),
 }
 
 
@@ -46,11 +57,24 @@ def permitted(key, role):
 		return False
 	if key == "add_internal_note":
 		return can("OneChat Note", "create")
+	if key == "send_call_invitation":
+		from onechat.calling.ledger import enabled
+		return enabled() and can("OneChat Message", "create")
+	if key in ("view_project_status", "view_task_status", "create_project_task", "update_task_status"):
+		if not projects.ready() or not can("Project", "read"):
+			return False
+		if key == "view_project_status":
+			return True
+		if key == "create_project_task":
+			return can("Task", "create")
+		return can("Task", "read") and (key != "update_task_status" or can("Task", "write"))
 	if not integrations.find("helpdesk") or not can("HD Ticket", "read"):
 		return False
 	if key == "create_helpdesk_ticket":
 		return can("HD Ticket", "create")
-	if key in ("update_ticket_status", "update_ticket_priority", "add_ticket_note"):
+	if key == "link_helpdesk_ticket":
+		return can("OneChat Contact", "write")
+	if key in ("update_ticket_status", "update_ticket_priority", "add_ticket_note", "reply_helpdesk_ticket"):
 		return can("HD Ticket", "write")
 	return True
 
@@ -63,9 +87,12 @@ def configs():
 @frappe.whitelist()
 def available(contact: str):
 	scope(contact)
+	from onechat.calling.invite import enabled_for
+	account = frappe.db.get_value("OneChat Contact", contact, "whatsapp_account")
 	return [
 		{**SPECS[row.action_key].public(), "label": row.action_label}
 		for row in configs() if permitted(row.action_key, row.allowed_role)
+		and (row.action_key != "send_call_invitation" or enabled_for(account))
 	]
 
 
@@ -158,11 +185,38 @@ def add_ticket_note(contact, data):
 	return {"reference": ticket.name, "status": ticket.status}
 
 
+def send_invitation(contact, data):
+	from onechat.calling.invite import send
+	return send(contact, data)
+
+
+def reply_ticket(contact, data):
+	if data["confirm"] != "SEND":
+		frappe.throw(_("Type SEND to confirm a customer-facing reply."))
+	ticket = scoped_ticket(contact, data["ticket"], write=True)
+	if not callable(getattr(ticket, "reply_via_agent", None)):
+		frappe.throw(_("Installed Helpdesk version does not support this action."))
+	# Never allow arbitrary recipients or mail account overrides. Refuse
+	# instantaneous email mode, which can send before the audit transaction commits.
+	email = validate_email_address(ticket.raised_by or "", throw=True)
+	if not email or not callable(getattr(ticket, "instantly_send_email", None)) or ticket.instantly_send_email():
+		frappe.throw(_("This action requires a valid ticket requester and queued Helpdesk email."))
+	ref = ticket.reply_via_agent(escape(data["content"]).replace("\n", "<br>"), to=email, attachments=[])
+	return {"reference": ticket.name, "status": ticket.status, "communication": ref}
+
+
 HANDLERS = {"add_internal_note": add_note, "view_ticket_status": ticket_status,
 	"create_helpdesk_ticket": create_ticket,
 	"update_ticket_status": lambda contact, data: update_ticket_field(contact, data, "status"),
 	"update_ticket_priority": lambda contact, data: update_ticket_field(contact, data, "priority"),
 	"add_ticket_note": add_ticket_note,
+	"view_project_status": projects.project_status,
+	"view_task_status": projects.task_status,
+	"create_project_task": projects.create_task,
+	"update_task_status": projects.update_task,
+	"link_helpdesk_ticket": lambda contact, data: ticket_links.pin(contact, data["ticket"]),
+	"reply_helpdesk_ticket": reply_ticket,
+	"send_call_invitation": send_invitation,
 }
 
 

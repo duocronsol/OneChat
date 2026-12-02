@@ -1,0 +1,97 @@
+<template>
+  <section v-if="active || busy" class="fixed bottom-[calc(5rem+env(safe-area-inset-bottom))] left-3 right-3 z-40 flex flex-col gap-2 rounded-6 border border-outline-gray-2 bg-surface-base p-3 shadow-lg sm:bottom-6 sm:left-auto sm:right-6 sm:w-[360px]" aria-label="WhatsApp call">
+    <div class="flex items-center gap-2">
+      <span class="lucide-phone-call size-5 text-ink-green-3" aria-hidden="true" />
+      <div class="min-w-0 flex-1">
+        <p class="truncate text-sm font-medium">{{ active?.contact || __('Connecting call') }}</p>
+        <p class="text-xs text-ink-gray-5">{{ active ? __(active.status) : __('Connecting') }} · {{ state }} <span v-if="active">· {{ elapsed }}</span></p>
+      </div>
+      <Button variant="ghost" :icon="expanded ? 'lucide-chevron-down' : 'lucide-chevron-up'" :label="expanded ? __('Minimize') : __('Expand')" @click="expanded = !expanded" />
+    </div>
+    <ErrorMessage :message="error" />
+    <audio ref="audio" v-show="expanded && active" autoplay playsinline controls class="w-full" />
+    <div v-if="active" class="flex flex-wrap gap-1.5">
+      <Button size="sm" :icon-left="muted ? 'lucide-mic-off' : 'lucide-mic'" :label="muted ? __('Unmute') : __('Mute')" @click="toggleMute" />
+      <Button size="sm" :label="active.status === 'Held' ? __('Resume') : __('Hold')" :disabled="busy" @click="run(active.status === 'Held' ? 'resume' : 'hold')" />
+      <Button size="sm" theme="red" variant="solid" icon-left="lucide-phone-off" :label="__('End')" :loading="busy" @click="run('hangup')" />
+    </div>
+    <template v-if="active && expanded">
+      <Button variant="subtle" size="sm" :label="__('Open conversation')" @click="router.push({ name: 'Inbox', params: { contact: active.contact } })" />
+      <Button variant="subtle" size="sm" :label="__('Transfer')" :disabled="busy" @click="openTransfer" />
+      <div v-if="transferOpen" class="flex flex-col gap-2">
+        <FormControl v-model="target" type="select" :options="options" :label="__('Transfer to team')" />
+        <Button :label="__('Transfer call')" variant="solid" :loading="busy" :disabled="!target" @click="sendTransfer" />
+        <Button variant="ghost" :label="__('Cancel')" :disabled="busy" @click="transferOpen = false" />
+      </div>
+    </template>
+  </section>
+</template>
+<script setup>
+import { computed, nextTick, onMounted, onBeforeUnmount, ref, watch } from 'vue'
+import { useRouter } from 'vue-router'
+import { Button, ErrorMessage, FormControl, call, toast } from 'frappe-ui'
+import { useVoiceCall } from '@/composables/useVoiceCall'
+import { errorMessage } from '@/utils/format'
+import { translate as __ } from '@/translation'
+const router = useRouter()
+const { active, busy, state, muted, remote, toggleMute, control, transfer, heartbeat, release } = useVoiceCall()
+const audio = ref(null)
+const expanded = ref(true)
+const error = ref('')
+const transferOpen = ref(false)
+const options = ref([])
+const target = ref('')
+const seconds = ref(0)
+let began = 0
+let timer
+let polling = false
+let lastBeat = 0
+let failures = 0
+const elapsed = computed(() => String(Math.floor(seconds.value / 60)).padStart(2, '0') + ':' + String(seconds.value % 60).padStart(2, '0'))
+watch(() => active.value?.name, name => { began = name ? Date.now() : 0; failures = 0; seconds.value = 0; transferOpen.value = false; error.value = ''; expanded.value = true })
+watch([remote, audio], async () => {
+  await nextTick()
+  if (audio.value) {
+    audio.value.srcObject = remote.value
+    if (remote.value) audio.value.play().catch(() => {})
+  }
+})
+async function tick() {
+  if (!active.value) return
+  seconds.value = Math.max(0, Math.floor((Date.now() - began) / 1000))
+  if (busy.value || polling || Date.now() - lastBeat < 4000) return
+  polling = true
+  lastBeat = Date.now()
+  try { await heartbeat(); failures = 0 } catch (err) {
+    error.value = errorMessage(err)
+    if (++failures >= 3) {
+      release()
+      toast.error(__('Call session lost. Microphone released.'))
+    }
+  }
+  finally { polling = false }
+}
+async function run(op) {
+  error.value = ''
+  try { await control(op) } catch (err) { error.value = errorMessage(err) }
+}
+async function openTransfer() {
+  const name = active.value?.name
+  if (!name || busy.value) return
+  try {
+    const rows = await call('onechat.calling.agent.teams', { name })
+    if (active.value?.name !== name) return
+    options.value = [{ label: __('Select team'), value: '' }, ...rows.map(team => ({ label: team, value: team }))]
+    target.value = ''; transferOpen.value = true
+  } catch (err) { error.value = errorMessage(err) }
+}
+async function sendTransfer() {
+  try { await transfer(target.value); transferOpen.value = false } catch (err) { error.value = errorMessage(err) }
+}
+function leaving(event) {
+  if (!active.value && !busy.value) return
+  event.preventDefault(); event.returnValue = ''
+}
+onMounted(() => { timer = setInterval(tick, 1000); window.addEventListener('beforeunload', leaving) })
+onBeforeUnmount(() => { clearInterval(timer); window.removeEventListener('beforeunload', leaving); release() })
+</script>
