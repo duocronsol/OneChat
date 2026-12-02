@@ -21,7 +21,7 @@
           <p class="text-xs text-ink-gray-5">{{ row.account }}{{ row.queue_team ? ' · ' + row.queue_team : '' }} · {{ formatDateTime(row.started_at) }}</p>
         </div>
         <Badge>{{ __(row.status) }}</Badge>
-        <Button v-if="['Ringing', 'Queued'].includes(row.status)" theme="green" variant="solid" icon-left="lucide-phone" :label="row.prepared ? __('Answer') : __('Preparing')" :disabled="!row.prepared || busy || !!active" @click="accept(row)" />
+        <Button v-if="['Ringing', 'Queued'].includes(row.status)" theme="green" variant="solid" icon-left="lucide-phone" :label="!row.prepared ? __('Preparing') : row.can_answer ? __('Answer') : __('Waiting for offer')" :disabled="!row.can_answer || busy || !!active" @click="accept(row)" />
         <Button variant="ghost" :label="__('Conversation')" :disabled="busy" @click="router.push({ name: 'Inbox', params: { contact: row.contact } })" />
       </div>
     </div>
