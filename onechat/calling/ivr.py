@@ -46,7 +46,7 @@ def snapshot(account, root):
 				raise SignalError("Published IVR flow unavailable.")
 			graph = parse_graph(row.published_json)
 			graph["published_version"] = int(row.published_version)
-		validate_publish(graph, lambda team: team_allowed(account, team), lambda flow: bool(flow))
+		validate_publish(graph, lambda team: team_allowed(account, team), lambda flow: bool(flow), user_exists=lambda _: True)
 		flows[name] = graph
 		pending.extend(n["config"]["flow"] for n in graph["nodes"] if n["type"] == "goto_flow")
 	return flows
@@ -110,12 +110,30 @@ class Transport:
 			raise SignalError("Team is unavailable.")
 		doc.status = "Queued"
 		doc.queue_team = team
+		doc.queue_user = None
 		doc.queue_since = now_datetime()
 		reservations.set_deadline(doc, seconds, now=doc.queue_since, source="IVR")
 		doc.save(ignore_permissions=True)
 		from onechat.calling.notify import incoming
 		incoming(doc)
 		frappe.db.commit()
+
+	def queue_user(self, user, seconds):
+		from onechat.calling.direct_agent import eligible
+		doc = lock(self.name)
+		if not doc or doc.status != "IVR" or not eligible(doc, user):
+			frappe.db.rollback()
+			return False
+		doc.status = "Queued"
+		doc.queue_team = None
+		doc.queue_user = user
+		doc.queue_since = now_datetime()
+		reservations.set_deadline(doc, seconds, now=doc.queue_since, source="IVR")
+		doc.save(ignore_permissions=True)
+		from onechat.calling.notify import incoming
+		incoming(doc)
+		frappe.db.commit()
+		return True
 
 	def claimed(self):
 		row = self.status()
@@ -128,6 +146,7 @@ class Transport:
 			return False
 		doc.status = "IVR"
 		doc.queue_team = None
+		doc.queue_user = None
 		doc.queue_since = None
 		reservations.clear_waiting(doc)
 		doc.save(ignore_permissions=True)

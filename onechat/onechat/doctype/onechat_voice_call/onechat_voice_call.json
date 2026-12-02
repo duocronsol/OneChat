@@ -21,6 +21,7 @@
     "prepared",
     "agent_seen_at",
     "queue_team",
+    "queue_user",
     "ivr_flow",
     "ivr_revision",
     "ivr_trace",
@@ -339,6 +340,15 @@
       "read_only": 1,
       "no_copy": 1,
       "default": "0"
+    },
+    {
+      "fieldname": "queue_user",
+      "label": "Direct agent target",
+      "fieldtype": "Link",
+      "options": "User",
+      "read_only": 1,
+      "no_copy": 1,
+      "search_index": 1
     }
   ],
   "permissions": [

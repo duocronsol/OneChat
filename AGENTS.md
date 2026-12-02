@@ -40,3 +40,10 @@ Follow docs/UNIFIED_FLOW_DESIGN.md for the revised development sequence.
   additive schema sync, frontend build and service/HTTP checks. Do not change
   Meta credentials, subscriptions, calling flags or account mappings merely
   to demonstrate development. Do not deploy to other sites by default.
+
+- User decision (2026-12-02): native IVR must offer individual OneChat agent
+  routing as well as team routing. A direct queue is exclusive to the
+  named agent, not a broadcast; use explicit no-answer/unavailable edges.
+  Preserve normal account/contact permissions and existing chat assignment.
+  Surface actionable incoming-call notifications and account/flow readiness;
+  an active flow is not proof of live provider readiness.

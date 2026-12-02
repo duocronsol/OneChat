@@ -32,7 +32,7 @@ def parse_outcomes(value):
 	return items
 
 
-def simulate_graph(graph, outcomes, now, resolve, team_exists):
+def simulate_graph(graph, outcomes, now, resolve, team_exists, user_exists=lambda _: False):
 	"""Consume explicit synthetic outcomes; pause when a decision is needed."""
 	cache = {}
 	def linked(name):
@@ -40,9 +40,9 @@ def simulate_graph(graph, outcomes, now, resolve, team_exists):
 			target = resolve(name)
 			if target is None:
 				raise GraphError("Destination flow unavailable.")
-			cache[name] = validate_publish(target, team_exists, lambda _: True)
+			cache[name] = validate_publish(target, team_exists, lambda _: True, user_exists)
 		return cache[name]
-	validate_publish(graph, team_exists, lambda _: True)
+	validate_publish(graph, team_exists, lambda _: True, user_exists)
 	trace, index = [], 0
 	engine = Interpreter(graph, lambda: now, linked, lambda kind, node: trace.append({"node": node, "type": kind}))
 	while True:
@@ -65,7 +65,7 @@ def simulate_graph(graph, outcomes, now, resolve, team_exists):
 		if kind == "greeting":
 			engine.advance()
 			continue
-		if kind not in ("menu", "gather", "transfer"):
+		if kind not in ("menu", "gather", "transfer", "transfer_user"):
 			raise GraphError("Unsupported simulation step.")
 		# Match the real runner: unknown menu digits fall through only if
 		# a default edge exists; a claimed transfer terminates IVR ownership.
@@ -82,6 +82,6 @@ def simulate_graph(graph, outcomes, now, resolve, team_exists):
 		index += 1
 		if value not in options:
 			raise GraphError("Invalid simulation outcome for " + kind + ".")
-		if kind == "transfer" and value == "completed":
+		if kind in ("transfer", "transfer_user") and value == "completed":
 			return {"status": "handed_off", "trace": trace}
 		engine.advance(value)

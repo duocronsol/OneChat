@@ -16,6 +16,9 @@ def guard():
 
 def visible(doc, user=None):
 	team = getattr(doc, "queue_team", None)
+	from onechat.calling.direct_agent import target_matches
+	if not target_matches(doc, user or frappe.session.user):
+		return False
 	if user is None:
 		# Keep the normal session path, including existing Frappe permission hooks.
 		return bool(doc.contact and accounts.can_use(doc.account)
@@ -32,7 +35,7 @@ def require_visible(doc):
 
 
 def public(doc):
-	return {k: doc.get(k) for k in ("name", "contact", "account", "status", "agent", "started_at", "ended_at", "prepared", "queue_team", "queue_since", "answer_deadline", "queue_source", "handoff_count", "transfer_count", "last_handoff_at")}
+	return {k: doc.get(k) for k in ("name", "contact", "account", "status", "agent", "started_at", "ended_at", "prepared", "queue_team", "queue_user", "queue_since", "answer_deadline", "queue_source", "handoff_count", "transfer_count", "last_handoff_at")}
 
 
 @frappe.whitelist()
@@ -42,7 +45,7 @@ def calls(contact=None):
 		visibility.check(contact)
 	rows = frappe.get_all(CALL, filters={"contact": contact} if contact else {
 		"status": ["in", ["Ringing", "Queued", "Connected", "Held"]], "creation": [">", add_to_date(now_datetime(), hours=-2)]},
-		fields=["name", "contact", "account", "status", "agent", "started_at", "ended_at", "prepared", "queue_team", "queue_since", "answer_deadline", "queue_source", "reservation_owner", "reservation_until", "last_transfer_agent", "handoff_count", "transfer_count", "last_handoff_at"],
+		fields=["name", "contact", "account", "status", "agent", "started_at", "ended_at", "prepared", "queue_team", "queue_user", "queue_since", "answer_deadline", "queue_source", "reservation_owner", "reservation_until", "last_transfer_agent", "handoff_count", "transfer_count", "last_handoff_at"],
 		order_by="creation desc", limit_page_length=100)
 	from onechat.calling.offers import may_answer
 	out = []
@@ -86,6 +89,9 @@ def answer(name: str, sdp: str, reservation_token: str | None = None):
 		frappe.throw(_("Calling is not enabled for this account."))
 	if not reservations.is_waiting(doc, now) or not reservations.eligible_for_transfer(doc, user):
 		frappe.throw(_("Call is no longer available."))
+	from onechat.calling.direct_agent import target, eligible
+	if target(doc) and not eligible(doc, user):
+		frappe.throw(_("The direct agent is not available."), frappe.PermissionError)
 	owner = reservations.active_owner(doc, now)
 	if owner or reservations.required(doc.account):
 		if not reservations.matches(doc, user, reservation_token, now) or not reservations.available_agent(user):
@@ -236,6 +242,7 @@ def transfer(name: str, team: str):
 	doc.agent = None
 	doc.agent_seen_at = None
 	doc.queue_team = team
+	doc.queue_user = None
 	doc.queue_since = now_datetime()
 	doc.status = "Queued"
 	doc.transfer_count = cint(doc.transfer_count) + 1

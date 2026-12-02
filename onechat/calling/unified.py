@@ -19,6 +19,7 @@ KINDS = {
     "voice_gather": "gather",
     "voice_timing": "timing",
     "voice_transfer": "transfer",
+    "voice_transfer_user": "transfer_user",
     "voice_hangup": "hangup",
     "voice_continue_chat": "continue_chat",
     "voice_jump": "goto_flow",
@@ -60,7 +61,7 @@ def split_ref(ref):
     return (FLOW, ref[len(PREFIX):]) if ref.startswith(PREFIX) else ("OneChat IVR Flow", ref)
 
 
-def compile_graph(graph, team_exists, flow_exists, account=None):
+def compile_graph(graph, team_exists, flow_exists, account=None, user_exists=lambda _: False):
     if isinstance(graph, str):
         if len(graph.encode()) > MAX_BYTES:
             raise GraphError("Voice canvas exceeds size limit.")
@@ -126,7 +127,7 @@ def compile_graph(graph, team_exists, flow_exists, account=None):
             entries.append(target)
         else:
             source_kind = kind(by_id[source])
-            if source_kind == "voice_transfer" and handle not in ("no_answer", "default"):
+            if source_kind in ("voice_transfer", "voice_transfer_user") and handle not in ("no_answer", "default"):
                 raise GraphError("Agent claim ends IVR ownership. Only No answer can continue after a team transfer.")
             if source_kind == "voice_menu" and isinstance(handle, str) and handle.startswith("digit:"):
                 keys = config(by_id[source]).get("keys")
@@ -138,10 +139,10 @@ def compile_graph(graph, team_exists, flow_exists, account=None):
     compiled = {"version": 2, "entry_node": entries[0], "nodes": voice_nodes, "edges": compiled_edges}
     # Enforce the same serialization and size restrictions as legacy IVR.
     compiled = parse_draft(json.dumps(compiled))
-    return validate_publish(compiled, team_exists, flow_exists)
+    return validate_publish(compiled, team_exists, flow_exists, user_exists)
 
 
-def validate_native(graph, account=None):
+def validate_native(graph, account=None, *, runtime=False):
     import frappe
 
     def flow_exists(ref):
@@ -150,7 +151,9 @@ def validate_native(graph, account=None):
             return bool(frappe.db.get_value(FLOW, {"name": name, "is_active": 1, "trigger_type": TRIGGER_TYPE}, "published_version"))
         return bool(frappe.db.get_value(doctype, name, "published_version"))
 
-    return compile_graph(graph, lambda team: bool(frappe.db.exists("OneChat Team", team)), flow_exists, account)
+    from onechat.calling.direct_agent import registered
+    return compile_graph(graph, lambda team: bool(frappe.db.exists("OneChat Team", team)), flow_exists, account,
+        user_exists=(lambda _: True) if runtime else lambda user: registered(user, account))
 
 
 def import_graph(definition):
@@ -189,7 +192,7 @@ def published_graph(name, account=None):
         ["graph_json", "trigger_type"], as_dict=True)
     if not revision or revision.trigger_type != TRIGGER_TYPE or revision.graph_json != row.graph_json:
         raise GraphError("Native voice publication does not match its archived version.")
-    graph = validate_native(revision.graph_json, account)
+    graph = validate_native(revision.graph_json, account, runtime=True)
     graph["published_version"] = version
     return graph
 

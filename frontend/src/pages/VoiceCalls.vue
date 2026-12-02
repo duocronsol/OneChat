@@ -32,6 +32,7 @@
           <p class="text-xs text-ink-gray-5">{{ row.account }}{{ row.queue_team ? ' · ' + row.queue_team : '' }} · {{ formatDateTime(row.started_at) }}</p>
           <p v-if="row.wait_seconds != null" class="text-xs text-ink-gray-5">{{ __('Waiting') }} {{ duration(row.wait_seconds) }} <span v-if="row.queue_source === 'Transfer'">· {{ __('Transferred call') }}</span></p>
         </div>
+        <Badge v-if="row.queue_user" theme="blue">{{ __('Direct call') }}</Badge>
         <Badge>{{ __(row.status) }}</Badge>
         <Badge v-if="row.reservation_state === 'reserved' || row.reservation_state === 'yours'" theme="orange">{{ row.reservation_state === 'yours' ? __('Your connection') : __('Agent connecting') }}</Badge>
         <Button v-if="['Ringing', 'Queued'].includes(row.status)" theme="green" variant="solid" icon-left="lucide-phone" :label="answerLabel(row)" :disabled="!row.can_answer || busy || !!active" @click="accept(row)" />

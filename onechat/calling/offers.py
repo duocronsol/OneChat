@@ -56,6 +56,11 @@ def may_answer(doc, user, now=None):
 	now = get_datetime(now or now_datetime())
 	if not is_waiting(doc, now) or not eligible_for_transfer(doc, user):
 		return False
+	from onechat.calling.direct_agent import target, eligible
+	if target(doc):
+		if not eligible(doc, user):
+			return False
+		return not active_owner(doc, now) or active_owner(doc, now) == user
 	owner = active_owner(doc, now)
 	if owner:
 		return owner == user
