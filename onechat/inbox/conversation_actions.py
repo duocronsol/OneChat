@@ -87,9 +87,12 @@ def configs():
 @frappe.whitelist()
 def available(contact: str):
 	scope(contact)
+	from onechat.calling.invite import enabled_for
+	account = frappe.db.get_value("OneChat Contact", contact, "whatsapp_account")
 	return [
 		{**SPECS[row.action_key].public(), "label": row.action_label}
 		for row in configs() if permitted(row.action_key, row.allowed_role)
+		and (row.action_key != "send_call_invitation" or enabled_for(account))
 	]
 
 
