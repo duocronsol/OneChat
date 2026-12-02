@@ -27,6 +27,9 @@ onechat_integrations = [
 
 before_install = "onechat.setup.install.before_install"
 
+after_install = "onechat.calling.deployment.after_sync"
+after_migrate = "onechat.calling.deployment.after_sync"
+
 before_uninstall = "onechat.setup.install.before_uninstall"
 
 app_include_js = "onechat_desk.bundle.js"

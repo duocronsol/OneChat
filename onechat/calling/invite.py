@@ -13,8 +13,9 @@ from onechat.workspace.session import require
 
 
 def enabled_for(account):
-	allowed = frappe.conf.get("onechat_voice_cta_accounts") or []
-	return bool(account and isinstance(allowed, list) and account in allowed and account_enabled(account))
+	from onechat.calling.settings import feature
+	from onechat.calling.ledger import account_enabled
+	return bool(account_enabled(account) and feature(account,"voice_cta"))
 
 
 def payload(body, spec):

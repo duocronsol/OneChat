@@ -15,10 +15,9 @@ PAYLOAD_RE = re.compile(r"ocj_[0-9a-f]{48}")
 
 
 def enabled_for(account):
-    import frappe
+    from onechat.calling.settings import feature
     from onechat.calling.ledger import account_enabled
-    allowed = frappe.conf.get("onechat_voice_correlated_invitation_accounts") or []
-    return bool(account and account_enabled(account) and isinstance(allowed, list) and account in allowed)
+    return bool(account_enabled(account) and feature(account,"voice_correlation"))
 
 
 def digest(value):

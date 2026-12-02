@@ -7,11 +7,11 @@ from onechat.calling.signaling import CallEvent
 
 
 class TestVoiceLedger(TestCase):
-	def test_explicit_account_allowlist(self):
-		with patch.object(ledger.frappe, "conf", {"onechat_voice_enabled": 1, "onechat_voice_staging_enabled": 1, "onechat_voice_accounts": ["a"]}):
+	def test_explicit_account_setting(self):
+		with patch.object(ledger.frappe,"conf",{}),patch.object(ledger.frappe.db,"has_column",return_value=True),patch.object(ledger.frappe.db,"exists",side_effect=lambda dt,filters:filters["name"]=="a"):
 			self.assertTrue(ledger.account_enabled("a"))
 			self.assertFalse(ledger.account_enabled("b"))
-		with patch.object(ledger.frappe, "conf", {"onechat_voice_enabled": "0", "onechat_voice_staging_enabled": 1, "onechat_voice_accounts": ["a"]}):
+		with patch.object(ledger.frappe,"conf",{"onechat_voice_emergency_stop":1}):
 			self.assertFalse(ledger.account_enabled("a"))
 
 	def test_exact_contact_does_not_guess(self):

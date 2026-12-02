@@ -37,10 +37,10 @@ class TestInvitationRoute(TestCase):
             with self.assertRaises(GraphError): r.fingerprint(obj)
 
     def test_route_explicitly_gated_by_correlation_and_cta(self):
-        with patch.object(frappe,"conf",{"onechat_voice_invitation_route_accounts":["account"]}),patch.object(t,"enabled_for",return_value=True),patch.object(invite,"enabled_for",return_value=True):
+        with patch("onechat.calling.settings.feature",side_effect=lambda account,field: account=="account" and field=="voice_invitation_route"),patch.object(t,"enabled_for",return_value=True),patch.object(invite,"enabled_for",return_value=True):
             self.assertTrue(r.enabled_for("account"))
             self.assertFalse(r.enabled_for("other"))
-        with patch.object(frappe,"conf",{"onechat_voice_invitation_route_accounts":["account"]}),patch.object(t,"enabled_for",return_value=False),patch.object(invite,"enabled_for",return_value=True):
+        with patch("onechat.calling.settings.feature",side_effect=lambda account,field: account=="account" and field=="voice_invitation_route"),patch.object(t,"enabled_for",return_value=False),patch.object(invite,"enabled_for",return_value=True):
             self.assertFalse(r.enabled_for("account"))
 
     def test_freeze_pins_revision_digest_and_identity(self):

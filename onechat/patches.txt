@@ -6,3 +6,4 @@ onechat.patches.migrate_ai_settings
 onechat.patches.backfill_contact_accounts
 onechat.patches.restore_automation_links
 onechat.patches.remove_fac_leftovers
+onechat.patches.migrate_native_call_settings

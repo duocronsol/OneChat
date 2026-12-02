@@ -98,6 +98,12 @@ def is_system_manager(user=None):
 	return user == "Administrator" or "System Manager" in frappe.get_roles(user)
 
 
+def voice_enabled():
+	from onechat.calling.settings import enabled_accounts
+	from onechat.inbox import accounts
+	return any(accounts.can_use(name) for name in enabled_accounts())
+
+
 @frappe.whitelist()
 def me():
 	user = frappe.get_cached_doc("User", frappe.session.user)
@@ -108,7 +114,7 @@ def me():
 		"image": user.user_image,
 		"is_admin": is_admin(),
 		"is_system_manager": is_system_manager(),
-		"voice_enabled": bool(cint(frappe.conf.get("onechat_voice_enabled")) and cint(frappe.conf.get("onechat_voice_staging_enabled"))),
+		"voice_enabled": voice_enabled(),
 		"availability": frappe.db.get_value("OneChat User", {"user": user.name}, "availability")
 		or "Available",
 		"language": frappe.local.lang or user.language or "en",

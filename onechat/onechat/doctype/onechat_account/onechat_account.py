@@ -4,6 +4,16 @@ from frappe.model.document import Document
 
 class OneChatAccount(Document):
 	def validate(self):
+		old = self.get_doc_before_save()
+		from onechat.calling.settings import FEATURES
+		from frappe.utils import cint
+		fields = ("voice_enabled",*FEATURES)
+		if old:
+			changed = any(cint(self.get(key)) != cint(old.get(key)) for key in fields) or (self.voice_flow or "") != (old.voice_flow or "")
+		else:
+			changed = any(cint(self.get(key)) for key in fields) or bool(self.voice_flow)
+		if changed:
+			frappe.throw("Configure calling in OneChat account settings.")
 		if self.channel == "Instagram":
 			self.is_default_incoming = 0
 			self.is_default_outgoing = 0

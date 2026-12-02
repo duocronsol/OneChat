@@ -95,10 +95,10 @@ class TestHandoff(TestCase):
         with self.assertRaises(GraphError):run(["digit:1"])
 
     def test_account_flag_explicit(self):
-        with patch.object(ledger,"account_enabled",return_value=True),patch.object(frappe,"conf",{"onechat_voice_chat_handoff_accounts":["account"]}):
+        with patch.object(ledger,"account_enabled",return_value=True),patch("onechat.calling.settings.feature",side_effect=lambda account,field: account=="account" and field=="voice_chat_handoff"):
             self.assertTrue(h.enabled_for("account"))
             self.assertFalse(h.enabled_for("other"))
-        with patch.object(ledger,"account_enabled",return_value=False),patch.object(frappe,"conf",{"onechat_voice_chat_handoff_accounts":["account"]}):
+        with patch.object(ledger,"account_enabled",return_value=False),patch("onechat.calling.settings.feature",side_effect=lambda account,field: account=="account" and field=="voice_chat_handoff"):
             self.assertFalse(h.enabled_for("account"))
 
     def test_stage_requires_ivr_owner(self):

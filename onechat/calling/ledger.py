@@ -20,12 +20,13 @@ FINAL = {"Completed", "Missed", "Rejected", "Failed"}
 
 
 def enabled():
-	return bool(cint(frappe.conf.get("onechat_voice_enabled")) and cint(frappe.conf.get("onechat_voice_staging_enabled")))
+	from onechat.calling.settings import enabled_accounts
+	return bool(enabled_accounts())
 
 
 def account_enabled(name):
-	allowed = frappe.conf.get("onechat_voice_accounts") or []
-	return enabled() and isinstance(allowed, list) and name in allowed
+	from onechat.calling.settings import account_enabled as configured
+	return configured(name)
 
 
 def call_key(account, call_id):
@@ -42,20 +43,20 @@ def exact_contact(account, peer):
 
 
 def accept_change(value, waba_id, raw, header):
-	if not enabled():
-		return
 	phone = str((value.get("metadata") or {}).get("phone_number_id") or "")
 	if not phone or not waba_id:
 		return
 	accounts = frappe.get_all(ACCOUNT, filters={"phone_id": phone, "business_id": str(waba_id),
 		"channel": "WhatsApp", "status": "Active"}, pluck="name", limit_page_length=2)
-	if len(accounts) != 1 or not account_enabled(accounts[0]):
+	if len(accounts) != 1:
 		return
 	account = frappe.get_doc(ACCOUNT, accounts[0])
 	if not verify_account_signature(account.get_password("app_secret", raise_exception=False), raw, header):
 		return
 	for event in normalize({"field": "calls", "value": value}, phone):
-		if event.direction == "USER_INITIATED":
+		if event.direction != "USER_INITIATED":
+			continue
+		if account_enabled(account.name) or (event.event in ("terminate","reject","failed","missed") and frappe.db.exists(CALL,call_key(account.name,event.call_id))):
 			record(account.name, event)
 
 
@@ -144,6 +145,9 @@ def prepare(name):
 		else:
 			root = configured_flow(doc.account)
 			flows = snapshot(doc.account, root) if root else None
+		from onechat.calling.unified import PREFIX
+		if not root or not root.startswith(PREFIX):
+			raise SignalError("Select an active native calling flow.")
 		send(account, doc.call_id, "pre_accept", answer)
 		if root:
 			frappe.cache().set_value("onechat:voice:flows:" + name, frappe.as_json(flows), expires_in_sec=240)
@@ -151,17 +155,10 @@ def prepare(name):
 			doc.provider_accepted = 1
 			doc.invitation_routed = int(bool(routed))
 			doc.accepted_at = now_datetime()
-			from onechat.calling.unified import PREFIX
-			if root.startswith(PREFIX):
-				doc.unified_flow = root[len(PREFIX):]
-			else:
-				doc.ivr_flow = root
+			doc.unified_flow = root[len(PREFIX):]
 			doc.ivr_revision = flows[root].get("published_version")
 			doc.status = "IVR"
 			frappe.enqueue("onechat.calling.ivr.run", name=name, enqueue_after_commit=True, queue="long", timeout=210)
-		else:
-			frappe.cache().set_value("onechat:voice:answer:" + name, answer, expires_in_sec=90)
-			set_deadline(doc, 90)
 		doc.prepared = 1
 	except Exception:
 		doc.status = "Failed"
@@ -178,7 +175,7 @@ def prepare(name):
 
 def expire_calls():
 	"""Bound stale staging entries and release media; disabled on normal sites."""
-	if not enabled():
+	if not frappe.db.table_exists(CALL):
 		return
 	now = now_datetime()
 	cutoff = add_to_date(now, minutes=-3)
@@ -219,7 +216,7 @@ def terminate_media(name):
 
 
 def expire_abandoned():
-	if not enabled():
+	if not frappe.db.table_exists(CALL):
 		return
 	cutoff = add_to_date(now_datetime(), minutes=-2)
 	rows = frappe.get_all(CALL, filters={"status": ["in", ["Connected", "Held"]],

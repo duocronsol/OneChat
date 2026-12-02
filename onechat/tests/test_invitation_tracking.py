@@ -57,10 +57,10 @@ class TestInvitationTracking(TestCase):
             self.assertEqual(signaling.normalize(raw,"123")[0].cta_payload,expected)
 
     def test_correlation_feature_is_explicitly_opt_in(self):
-        with patch.object(ledger,"account_enabled",return_value=True),patch.object(frappe,"conf",{"onechat_voice_correlated_invitation_accounts":["account"]}):
+        with patch.object(ledger,"account_enabled",return_value=True),patch("onechat.calling.settings.feature",side_effect=lambda account,field: account=="account" and field=="voice_correlation"):
             self.assertTrue(t.enabled_for("account"))
             self.assertFalse(t.enabled_for("other"))
-        with patch.object(ledger,"account_enabled",return_value=False),patch.object(frappe,"conf",{"onechat_voice_correlated_invitation_accounts":["account"]}):
+        with patch.object(ledger,"account_enabled",return_value=False),patch("onechat.calling.settings.feature",side_effect=lambda account,field: account=="account" and field=="voice_correlation"):
             self.assertFalse(t.enabled_for("account"))
 
     def test_deterministic_session_node_key(self):

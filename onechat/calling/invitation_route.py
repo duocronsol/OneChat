@@ -12,11 +12,10 @@ MAX_SNAPSHOT_BYTES = 512 * 1024
 
 
 def enabled_for(account):
-    import frappe
+    from onechat.calling.settings import feature
     from onechat.calling.invitation_tracking import enabled_for as correlated
     from onechat.calling.invite import enabled_for as cta
-    allowed = frappe.conf.get("onechat_voice_invitation_route_accounts") or []
-    return bool(account and isinstance(allowed, list) and account in allowed and correlated(account) and cta(account))
+    return feature(account,"voice_invitation_route") and correlated(account) and cta(account)
 
 
 def fingerprint(graphs):

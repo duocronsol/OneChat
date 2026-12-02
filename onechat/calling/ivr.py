@@ -16,11 +16,8 @@ FLOW = "OneChat IVR Flow"
 
 def configured_flow(account):
 	from onechat.calling.unified import native_ref
-	native = frappe.conf.get("onechat_voice_unified_flows") or {}
-	if isinstance(native, dict) and native.get(account):
-		return native_ref(native[account])
-	mapping = frappe.conf.get("onechat_voice_ivr_flows") or {}
-	return mapping.get(account) if isinstance(mapping, dict) else None
+	name = frappe.db.get_value(ACCOUNT, account, "voice_flow")
+	return native_ref(name) if name else None
 
 
 def team_allowed(account, team):
@@ -38,14 +35,9 @@ def snapshot(account, root):
 		if not name or len(flows) >= 16:
 			raise SignalError("IVR flow limit exceeded.")
 		from onechat.calling.unified import PREFIX, published_graph
-		if name.startswith(PREFIX):
-			graph = published_graph(name[len(PREFIX):], account)
-		else:
-			row = frappe.db.get_value(FLOW, name, ["published_version", "published_json"], as_dict=True)
-			if not row or not row.published_version or not row.published_json:
-				raise SignalError("Published IVR flow unavailable.")
-			graph = parse_graph(row.published_json)
-			graph["published_version"] = int(row.published_version)
+		if not name.startswith(PREFIX):
+			raise SignalError("Legacy IVR routing is retired; import and publish a native flow.")
+		graph = published_graph(name[len(PREFIX):], account)
 		validate_publish(graph, lambda team: team_allowed(account, team), lambda flow: bool(flow), user_exists=lambda _: True)
 		flows[name] = graph
 		pending.extend(n["config"]["flow"] for n in graph["nodes"] if n["type"] == "goto_flow")
@@ -158,7 +150,7 @@ def run(name):
 	transport = Transport(name)
 	from onechat.calling.unified import native_ref
 	native = getattr(transport.doc, "unified_flow", None)
-	root = native_ref(native) if native else transport.doc.ivr_flow
+	root = native_ref(native) if native else None
 	try:
 		flows = json.loads(frappe.cache().get_value("onechat:voice:flows:" + name) or "{}")
 		frappe.db.rollback()
