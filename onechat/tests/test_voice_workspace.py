@@ -95,10 +95,10 @@ class TestVoiceWorkspace(TestCase):
 				invite.payload("Hi", spec)
 
 	def test_invitation_requires_explicit_account_opt_in(self):
-		with patch.object(invite.frappe, "conf", {"onechat_voice_cta_accounts":["a"]}), patch.object(invite, "account_enabled", return_value=True):
+		with patch("onechat.calling.settings.feature",side_effect=lambda account,field: account=="a" and field=="voice_cta"), patch("onechat.calling.ledger.account_enabled", return_value=True):
 			self.assertTrue(invite.enabled_for("a"))
 			self.assertFalse(invite.enabled_for("b"))
-		with patch.object(invite.frappe, "conf", {"onechat_voice_cta_accounts":["a"]}), patch.object(invite, "account_enabled", return_value=False):
+		with patch("onechat.calling.settings.feature",side_effect=lambda account,field: account=="a" and field=="voice_cta"), patch("onechat.calling.ledger.account_enabled", return_value=False):
 			self.assertFalse(invite.enabled_for("a"))
 
 	def test_invitation_does_not_send_without_confirmation(self):

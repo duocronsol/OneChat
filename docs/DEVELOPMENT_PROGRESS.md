@@ -372,3 +372,64 @@ membership, native binding, registered personal target, synthetic
 waiting/answered/no-answer states. No real call or message sent.
 Production frontend/PWA build passed, job
 job_01M8W0DEM100D5DTMVJJ3ZJ9WD exit 0.
+
+## B12 — native-only routing, account calling settings and readiness
+
+Based on B11 merge 40e5102. Portal B11 deployment completed (job
+job_01M8W0N1VC00AHJWYRJ3JPZKEX exit 0); schema/service/HTTP verification
+job job_01M8W0SRGE00M2YHGYPH8H16Z9 exit 0.
+
+Thirty consolidated implementation increments (not independent deployments):
+
+| ID | Deliverable |
+|---|---|
+| B12.01 | Calling tab on existing WhatsApp account editor |
+| B12.02 | Native published flow selector and version display |
+| B12.03 | Account activation switch and persisted status |
+| B12.04 | Additive calling fields on OneChat Account |
+| B12.05 | Six optional calling preferences with dependency validation |
+| B12.06 | Native mapping and feature preference migration |
+| B12.07 | No automatic activation during migration; preserve existing native selection |
+| B12.08 | Retire old global activation flags and account allowlists |
+| B12.09 | Account-level emergency-stop override |
+| B12.10 | Remove legacy root fallback |
+| B12.11 | Reject legacy linked jumps and snapshots |
+| B12.12 | Retire legacy mutation/publication/restore API paths |
+| B12.13 | Preserve historical definitions for non-destructive import |
+| B12.14 | Guarded admin/account read and write permissions |
+| B12.15 | Read authorization on reachable native flows |
+| B12.16 | Prevent ordinary account editing from bypassing calling validation |
+| B12.17 | Account revision check after network readiness probes |
+| B12.18 | Live readiness-gated activation, disable without provider calls |
+| B12.19 | Account and Meta signature configuration check |
+| B12.20 | Authenticated synthetic media control check |
+| B12.21 | Meta calling and business app subscription read checks |
+| B12.22 | Calls-field verification distinguishes unknown from confirmed |
+| B12.23 | Short/long worker and scheduler readiness |
+| B12.24 | Per-team and direct-agent availability diagnostics |
+| B12.25 | Last incoming call receipt/preparation diagnostics |
+| B12.26 | Local browser microphone/WebRTC availability test |
+| B12.27 | Session control refresh following save |
+| B12.28 | Cleanup/terminal handling survives account disable |
+| B12.29 | Install/migrate non-destructive deployment preflight |
+| B12.30 | CLI infrastructure check and updated operational/design documentation |
+
+Tests: 250/250 isolated Python regressions (18 additional over B11);
+job job_01M8W1C0VZ0018EWS32GX80Y8C exit 0; compileall and diff check.
+Real Frappe read-only rehearsal job job_01M8W17WXJ00T9K2YN2AG1KMXN exit 0:
+Portal native welcome menu v2, Cloudy team and direct agent targets healthy,
+Meta calling, business app subscription, scheduler and short/long workers
+healthy; media authentication blocked, field-level webhook and incoming
+call evidence unverified. No real calls/messages or Meta mutations.
+Prior frontend build job job_01M8W1688W00EYAQDDR88FN8XA exit 0.
+Final frontend build after adding microphone test is checked before merge.
+
+Limitations: privileged host installation/credential provisioning remains
+outstanding; auto install/migrate currently performs DB setup and reports
+infrastructure readiness, not root installation. Existing media service
+secret linkage remains blocked. No live activation, first-time caller
+registration or arbitrary mixed-channel continuation in this cycle.
+Final production frontend/PWA build (including microphone test):
+job job_01M8W1ENB500760JY1Z6MVKAR4 exit 0,
+FINAL_FRONTEND_CHECKS_PASS. The preceding isolated npm-path attempt
+failed before build; rerun used checksum-verified Node 22.16.0.

@@ -3,7 +3,7 @@ from unittest import TestCase
 from unittest.mock import patch, MagicMock
 import json
 
-from onechat.calling import ivr, agent, ledger
+from onechat.calling import ivr, agent, ledger, unified
 from onechat.calling.signaling import SignalError
 from onechat.tests.test_ivr_runner import graph as runner_graph
 
@@ -16,18 +16,17 @@ def graph():
 
 class TestIVRStaging(TestCase):
 	def test_snapshot_validates_team_and_freezes_version(self):
-		row = SimpleNamespace(published_version=2, published_json=json.dumps(graph()))
-		with patch.object(ivr.frappe.db, "get_value", return_value=row), patch.object(ivr, "team_allowed", return_value=True):
-			flows = ivr.snapshot("account", "root")
-			self.assertEqual(flows["root"]["entry_node"], "menu")
-			row.published_json = "{}"
-			self.assertEqual(flows["root"]["entry_node"], "menu")
+		value = graph()
+		value["published_version"] = 2
+		with patch.object(unified,"published_graph",return_value=value),patch.object(ivr,"team_allowed",return_value=True):
+			flows=ivr.snapshot("account","native:root")
+			self.assertEqual(flows["native:root"]["entry_node"],"menu")
+			self.assertEqual(flows["native:root"]["published_version"],2)
 
 	def test_snapshot_rejects_unavailable_team(self):
-		row = SimpleNamespace(published_version=1, published_json=json.dumps(graph()))
-		with patch.object(ivr.frappe.db, "get_value", return_value=row), patch.object(ivr, "team_allowed", return_value=False):
+		with patch.object(unified,"published_graph",return_value=graph()),patch.object(ivr,"team_allowed",return_value=False):
 			with self.assertRaises(ValueError):
-				ivr.snapshot("account", "root")
+				ivr.snapshot("account","native:root")
 
 	def test_account_team_rule(self):
 		with patch.object(ivr.accounts, "teams_for", return_value={"Billing"}), patch.object(ivr.frappe.db, "exists", return_value=True):
@@ -54,7 +53,7 @@ class TestIVRStaging(TestCase):
 		doc.phone_id = "123"
 		doc.call_id = "call"
 		account = SimpleNamespace(phone_id="123")
-		with patch.object(ledger, "enabled", return_value=True), patch.object(ledger, "account_enabled", return_value=True), patch.object(ledger, "lock", return_value=doc), patch.object(ledger.frappe, "get_doc", return_value=account), patch.object(ledger, "control", return_value={"sdp":"v=0"}), patch("onechat.calling.meta.send") as send, patch.object(ivr, "configured_flow", return_value="root"), patch.object(ivr, "snapshot", return_value={"root":graph()}), patch.object(ledger.frappe, "enqueue") as enqueue, patch.object(ledger.frappe, "cache") as cache:
+		with patch.object(ledger, "enabled", return_value=True), patch.object(ledger, "account_enabled", return_value=True), patch.object(ledger, "lock", return_value=doc), patch.object(ledger.frappe, "get_doc", return_value=account), patch.object(ledger, "control", return_value={"sdp":"v=0"}), patch("onechat.calling.meta.send") as send, patch.object(ivr, "configured_flow", return_value="native:root"), patch.object(ivr, "snapshot", return_value={"native:root":graph()}), patch.object(ledger.frappe, "enqueue") as enqueue, patch.object(ledger.frappe, "cache") as cache:
 			cache.return_value.get_value.return_value = "v=0"
 			ledger.prepare("call-name")
 			self.assertEqual(doc.status, "IVR")

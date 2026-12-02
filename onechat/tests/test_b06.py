@@ -101,9 +101,11 @@ class TestRevisionAndSimulation(TestCase):
 				simulator.parse_outcomes(data)
 
 	def test_frozen_graph_contains_revision(self):
-		row = SimpleNamespace(published_version=7, published_json=json.dumps(graph()))
-		with patch.object(ivr.frappe.db, "get_value", return_value=row), patch.object(ivr, "team_allowed", return_value=True):
-			self.assertEqual(ivr.snapshot("a", "root")["root"]["published_version"], 7)
+		from onechat.calling import unified
+		value = graph()
+		value["published_version"]=7
+		with patch.object(unified,"published_graph",return_value=value),patch.object(ivr,"team_allowed",return_value=True):
+			self.assertEqual(ivr.snapshot("a","native:root")["native:root"]["published_version"],7)
 
 	def test_journey_does_not_leak_payload(self):
 		doc = SimpleNamespace(ivr_trace=json.dumps(["menu", {"secret":"123"}, "digit:9", "hangup"]), status="Completed", ivr_flow="root", ivr_revision=2)

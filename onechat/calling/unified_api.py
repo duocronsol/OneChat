@@ -45,8 +45,7 @@ def simulate(graph_json: str, outcomes: str = "[]", at: str | None = None):
         require_read(doctype, name)
         if doctype == unified.FLOW:
             return unified.published_graph(name)
-        row = frappe.get_doc(doctype, name)
-        return parse_graph(row.published_json) if row.published_version else None
+        return None
     return simulate_graph(graph, parse_outcomes(outcomes), clock_value(at), resolve,
         lambda team: bool(frappe.db.exists("OneChat Team", team)),
         user_exists=lambda _: True)

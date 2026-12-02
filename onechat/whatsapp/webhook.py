@@ -40,8 +40,8 @@ def webhook():
 	for entry_id, change in changes(payload):
 		if change.get("field") == "calls":
 			# Calling remains explicitly disabled on existing installations.
-			from onechat.calling.ledger import accept_change, enabled
-			if enabled():
+			from onechat.calling.ledger import accept_change, CALL
+			if frappe.db.table_exists(CALL):
 				frappe.db.savepoint("onechat_call_webhook")
 				try:
 					accept_change(change.get("value") or {}, entry_id,

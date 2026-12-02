@@ -99,8 +99,8 @@ def compile_graph(graph, team_exists, flow_exists, account=None, user_exists=lam
                 raise GraphError("Visible keys must be unique keypad keys.")
         if node_kind == "voice_jump":
             cfg["flow"] = native_ref(cfg.get("flow"))
-        if node_kind == "voice_legacy_jump" and str(cfg.get("flow","")).startswith(PREFIX):
-            raise GraphError("Legacy jumps must reference a legacy IVR.")
+        if node_kind == "voice_legacy_jump":
+            raise GraphError("Legacy IVR routing is retired. Import the target and select a native flow.")
         voice_nodes.append({"id": key, "type": KINDS[node_kind], "config": cfg})
     if len(triggers) != 1:
         raise GraphError("Exactly one incoming WhatsApp call trigger is required.")
@@ -149,7 +149,7 @@ def validate_native(graph, account=None, *, runtime=False):
         doctype, name = split_ref(ref)
         if doctype == FLOW:
             return bool(frappe.db.get_value(FLOW, {"name": name, "is_active": 1, "trigger_type": TRIGGER_TYPE}, "published_version"))
-        return bool(frappe.db.get_value(doctype, name, "published_version"))
+        return False
 
     from onechat.calling.direct_agent import registered
     return compile_graph(graph, lambda team: bool(frappe.db.exists("OneChat Team", team)), flow_exists, account,
@@ -204,8 +204,7 @@ def require_chat_graph(graph):
 def require_deletable(name):
     """Keep mapped voice definitions and publication history available."""
     import frappe
-    mapping = frappe.conf.get("onechat_voice_unified_flows") or {}
-    if (isinstance(mapping, dict) and name in mapping.values()) or frappe.db.exists(
+    if frappe.db.exists("OneChat Account", {"voice_flow":name}) or frappe.db.exists(
         "Automation Flow Version", {"flow": name, "trigger_type": TRIGGER_TYPE}):
         frappe.throw("Deactivate or unmap this voice flow instead of deleting its publication history.")
     if frappe.db.table_exists("OneChat Call Invitation") and frappe.db.exists(

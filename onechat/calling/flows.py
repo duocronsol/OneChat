@@ -41,24 +41,7 @@ def get_flow(name: str):
 @frappe.whitelist(methods=["POST"])
 def save_draft(flow_name: str, draft_json: str, name: str | None = None, modified: str | None = None):
 	guard()
-	try:
-		parse_draft(draft_json)
-	except GraphError as exc:
-		frappe.throw(str(exc))
-	flow_name = flow_name.strip()
-	if not flow_name or len(flow_name) > 140:
-		frappe.throw(_("Enter a valid flow name."))
-	if name:
-		doc = load(name, "write")
-		if not modified or str(doc.modified) != modified:
-			frappe.throw(_("This flow changed. Reload before saving."))
-	else:
-		doc = frappe.new_doc(FLOW)
-	doc.flow_name = flow_name
-	doc.draft_json = draft_json
-	doc.save()
-	return snapshot(doc)
-
+	frappe.throw("Legacy IVR is archived. Import into the native Flow Builder.")
 
 @frappe.whitelist(methods=["POST"])
 def check_graph(draft_json: str, name: str | None = None):
@@ -75,12 +58,7 @@ def check_graph(draft_json: str, name: str | None = None):
 @frappe.whitelist(methods=["POST"])
 def publish_flow(name: str, modified: str):
 	guard()
-	doc = load(name, "write")
-	if str(doc.modified) != modified:
-		frappe.throw(_("This flow changed. Reload before publishing."))
-	doc.publish(modified=modified)
-	return snapshot(load(name))
-
+	frappe.throw("Legacy IVR is archived. Publish a native flow instead.")
 
 @frappe.whitelist()
 def choices():
@@ -105,19 +83,7 @@ def revisions(name: str):
 @frappe.whitelist(methods=["POST"])
 def restore_draft(name: str, revision: int, modified: str):
 	guard()
-	from onechat.calling.revisions import REVISION, key, definition, lock_current
-	lock_current(name, modified)
-	doc = load(name, "write")
-	if str(doc.modified) != modified:
-		frappe.throw(_("This flow changed. Reload before restoring."))
-	row = frappe.get_doc(REVISION, key(name, revision))
-	row.check_permission("read")
-	if row.flow != name:
-		frappe.throw(_("Revision does not belong to this flow."))
-	doc.draft_json = definition(row)
-	doc.save()
-	return snapshot(doc)
-
+	frappe.throw("Legacy IVR is archived. Import a copy instead.")
 
 @frappe.whitelist(methods=["POST"])
 def simulate(draft_json: str, outcomes: str = "[]", name: str | None = None, at: str | None = None):

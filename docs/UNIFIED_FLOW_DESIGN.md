@@ -152,3 +152,36 @@ no personal WhatsApp phone dialing, and no changes to existing chat assignment
 or visibility semantics. Successful claim transfers media ownership to the
 agent. Global incoming-call card has an Answer action; browser media and
 notification behavior require live verification.
+
+### B12: account-owned calling setup; native-only execution
+
+Settings > Accounts > WhatsApp account > Calling is the authoritative
+administration surface. Account fields store the native published flow,
+activation and six optional calling preferences. The post-model-sync patch
+copies previously configured native selections and feature preferences,
+never enabling an account automatically. Old site-config routing and feature
+allowlists are no longer consulted by the runtime. All new call preparation,
+linked jumps and publication must use the native graph; legacy definitions
+are retained for import/history and their save/publish/restore endpoints are
+retired. Import of a legacy jump remains an editable draft; replace its target
+with a native flow before publication.
+
+The admin checks exact account access, native graph and linked graph reads,
+team/agent eligibility, Meta calling and app subscription, scheduler and
+worker registration, authenticated media control and recent call evidence.
+Meta field-level subscription may remain unknown until a real event arrives.
+The browser test checks microphone permission, active audio track and WebRTC
+API availability; it stops its local stream, places no call and does not prove
+remote audio. Enabling is gated by live readiness and an optimistic account
+revision check. Disabling does not alter WhatsApp messaging or provider
+settings. Existing terminal events and cleanup may still retire active calls.
+Other agents may need to refresh their sessions to show changed controls.
+
+Infrastructure: the unprivileged Frappe after_install/after_migrate hook
+reports missing media authentication without breaking a messaging-only
+installation. Host provisioning (binary, systemd user/service, public UDP
+range, STUN/TURN, TTS and coordinated secret) remains a separate privileged
+deployment responsibility. The hook is a preflight, not a root installer.
+Portal currently has a running sidecar but its Frappe secret is absent.
+Gateway blocked the earlier credential linkage and its Parameter Store
+was unavailable; do not claim live calling is working or bypass the control.

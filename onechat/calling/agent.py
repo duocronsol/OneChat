@@ -176,7 +176,8 @@ def command(name: str, op: str):
 @frappe.whitelist()
 def ice_config():
 	guard()
-	if not enabled() or not any(account_enabled(name) and accounts.can_use(name) for name in (frappe.conf.get("onechat_voice_accounts") or [])):
+	from onechat.calling.settings import enabled_accounts
+	if not any(accounts.can_use(name) for name in enabled_accounts()):
 		return []
 	from onechat.calling.turn import ice_servers
 	return ice_servers(frappe.conf.get("onechat_voice_browser_stun"),

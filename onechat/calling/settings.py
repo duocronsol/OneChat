@@ -1,0 +1,229 @@
+"""Account-level calling configuration. No provider writes or secret disclosure."""
+import frappe
+from frappe.utils import cint
+
+ACCOUNT = "OneChat Account"
+FLOW = "OneChat Flow"
+FEATURES = {
+    "voice_rotation": "onechat_voice_rotation_accounts",
+    "voice_reservation": "onechat_voice_reservation_accounts",
+    "voice_cta": "onechat_voice_cta_accounts",
+    "voice_correlation": "onechat_voice_correlated_invitation_accounts",
+    "voice_invitation_route": "onechat_voice_invitation_route_accounts",
+    "voice_chat_handoff": "onechat_voice_chat_handoff_accounts",
+}
+
+
+def feature(account, field):
+    return bool(account and field in FEATURES and frappe.db.has_column(ACCOUNT,field)
+        and cint(frappe.db.get_value(ACCOUNT,account,field)))
+
+
+def normalize_features(values):
+    if not isinstance(values,dict) or set(values) - set(FEATURES):
+        frappe.throw("Invalid calling feature settings.")
+    result = {key:int(bool(cint(values.get(key)))) for key in FEATURES}
+    if result["voice_invitation_route"] and not (result["voice_cta"] and result["voice_correlation"]):
+        frappe.throw("Invitation routing requires call invitations and correlation.")
+    if result["voice_correlation"] and not result["voice_cta"]:
+        frappe.throw("Correlation requires call invitations.")
+    return result
+
+
+
+def enabled_accounts():
+    if cint(frappe.conf.get("onechat_voice_emergency_stop")):
+        return []
+    if not frappe.db.has_column(ACCOUNT, "voice_enabled"):
+        return []
+    return frappe.get_all(ACCOUNT, filters={"channel":"WhatsApp","status":"Active","voice_enabled":1}, pluck="name")
+
+
+def account_enabled(name):
+    return bool(name and not cint(frappe.conf.get("onechat_voice_emergency_stop"))
+        and frappe.db.has_column(ACCOUNT, "voice_enabled")
+        and frappe.db.exists(ACCOUNT, {"name":name,"channel":"WhatsApp","status":"Active","voice_enabled":1}))
+
+
+def guard(name, write=False):
+    from onechat.workspace.session import require_app_user, require_admin, require
+    from onechat.inbox import accounts
+    require_app_user()
+    require_admin()
+    require(ACCOUNT, "write" if write else "read", name)
+    if not accounts.can_use(name):
+        frappe.throw("This account is not available to you.", frappe.PermissionError)
+    doc = frappe.get_doc(ACCOUNT, name)
+    if doc.channel != "WhatsApp":
+        frappe.throw("Calling requires a WhatsApp account.")
+    return doc
+
+
+def flow_options(account):
+    from onechat.calling.ivr import snapshot
+    from onechat.calling.unified import native_ref
+    from onechat.workspace.session import can_read
+    rows = frappe.get_list(FLOW, filters={"trigger_type":"WhatsApp Call","is_active":1},
+        fields=["name","flow_name","published_version"], limit_page_length=200)
+    result = []
+    for row in rows:
+        if not row.published_version:
+            continue
+        try:
+            graphs = snapshot(account, native_ref(row.name))
+            if not all(can_read(FLOW,ref[7:]) for ref in graphs):
+                continue
+        except (ValueError, frappe.PermissionError):
+            continue
+        result.append({"name":row.name,"label":row.flow_name or row.name,"version":row.published_version})
+    return result
+
+
+def probe_media():
+    from onechat.calling.client import request_voice
+    from uuid import uuid4
+    if not frappe.conf.get("onechat_voice_url") or len(str(frappe.conf.get("onechat_voice_secret") or "")) < 32:
+        return False
+    try:
+        return request_voice(frappe.local.site,"configuration-test","config-check-"+uuid4().hex,"close").get("ok") is True
+    except Exception:
+        return False
+
+
+def provider_checks(doc):
+    # Never send the account credential to a configurable third-party URL.
+    result = {"provider":False,"subscription":False,"calls_field":None}
+    if str(doc.url).rstrip("/") != "https://graph.facebook.com":
+        return result
+    try:
+        from onechat.whatsapp.accounts import graph
+        phone, business = str(doc.phone_id), str(doc.business_id)
+        if not phone.isdecimal() or not business.isdecimal():
+            return result
+        settings = graph(doc, phone+"/settings")
+        result["provider"] = (settings.get("calling") or {}).get("status") == "ENABLED"
+        data = graph(doc,business+"/subscribed_apps").get("data",[])
+        match = next((r for r in data if str((r.get("whatsapp_business_api_data") or {}).get("id")) == str(doc.app_id)),None)
+        result["subscription"] = bool(match)
+        if match and isinstance(match.get("subscribed_fields"),list):
+            result["calls_field"] = "calls" in match["subscribed_fields"]
+    except Exception:
+        pass
+    return result
+
+
+def readiness(doc, flow, live=False):
+    from onechat.calling.ivr import snapshot
+    from onechat.calling.unified import native_ref
+    from onechat.calling.direct_agent import registered
+    from onechat.calling.reservations import available_agent
+    from onechat.workspace.session import can_read
+    checks = []
+    def add(key, label, state, detail):
+        checks.append({"key":key,"label":label,"state":state,"detail":detail})
+    add("account","WhatsApp account","ok" if doc.status=="Active" else "blocked","Account must be active.")
+    try:
+        secret_ok = bool(doc.get_password("app_secret",raise_exception=False))
+    except Exception:
+        secret_ok = False
+    add("signature","Webhook signature","ok" if secret_ok else "blocked","Meta app secret is configured." if secret_ok else "Set the Meta app secret in Setup.")
+    infra = bool(frappe.conf.get("onechat_voice_url") and len(str(frappe.conf.get("onechat_voice_secret") or ""))>=32)
+    add("media","Media service","ok" if live and infra and probe_media() else "unchecked" if infra and not live else "blocked",
+        "Authenticated local control probe." if infra else "Deployment must provision the media service and shared authentication.")
+    valid = False
+    graphs = {}
+    if flow:
+        try:
+            graphs = snapshot(doc.name,native_ref(flow))
+            valid = all(can_read(FLOW,ref[7:]) for ref in graphs)
+            if not valid:
+                graphs = {}
+        except (ValueError, frappe.PermissionError):
+            pass
+    add("flow","Native IVR publication","ok" if valid else "blocked","Select an active published flow for this account.")
+    users = frappe.get_all("OneChat User",filters={"enabled":1},pluck="user",limit_page_length=200)
+    eligible = [u for u in users if registered(u,doc.name)]
+    available = sum(bool(available_agent(u)) for u in eligible)
+    from onechat.inbox.visibility import teams_of
+    for target in sorted({n["config"]["team"] for g in graphs.values() for n in g["nodes"] if n["type"]=="transfer"}):
+        members = [u for u in eligible if target in teams_of(u)]
+        count = sum(bool(available_agent(u)) for u in members)
+        add("team:"+target,"Team: "+target,"ok" if count else "warning",f"{count} available of {len(members)} eligible members.")
+    for target in sorted({n["config"]["user"] for g in graphs.values() for n in g["nodes"] if n["type"]=="transfer_user"}):
+        add("agent:"+target,"Agent: "+target,"ok" if target in eligible and available_agent(target) else "warning","Selected agent must be available and authorized when the call arrives.")
+    add("agents","Eligible agents","ok" if available else "warning",f"{available} available of {len(eligible)} registered account agents. Actual call routing also checks contact and team access.")
+    add("emergency","Infrastructure stop","blocked" if cint(frappe.conf.get("onechat_voice_emergency_stop")) else "ok","Emergency stop overrides all account settings.")
+    if live:
+        try:
+            from frappe.utils.scheduler import is_scheduler_inactive
+            from frappe.utils.background_jobs import get_workers, get_queue
+            scheduler_ok = not is_scheduler_inactive(verbose=False)
+            short_ok = bool(get_workers(queue=get_queue("short")))
+            long_ok = bool(get_workers(queue=get_queue("long")))
+        except Exception:
+            scheduler_ok = short_ok = long_ok = False
+        add("scheduler","Scheduler","ok" if scheduler_ok else "blocked","Required for timeout and cleanup jobs.")
+        add("short_worker","Short queue worker","ok" if short_ok else "blocked","Required for incoming call preparation.")
+        add("long_worker","Long queue worker","ok" if long_ok else "blocked","Required for IVR execution.")
+        p = provider_checks(doc)
+        add("provider","Meta calling","ok" if p["provider"] else "blocked","Meta number calling must report ENABLED.")
+        add("subscription","Business app subscription","ok" if p["subscription"] else "blocked","Expected app must be subscribed to the business account.")
+        add("webhook","Calls webhook field","ok" if p["calls_field"] is True else "blocked" if p["calls_field"] is False else "warning","Field subscription is not verifiable here; a real incoming call is required." if p["calls_field"] is None else "Calls field subscription.")
+    else:
+        for key,label in (("scheduler","Scheduler"),("short_worker","Short queue worker"),("long_worker","Long queue worker"),("provider","Meta calling"),("subscription","Business app subscription"),("webhook","Calls webhook field")):
+            add(key,label,"unchecked","Run readiness checks.")
+    latest = frappe.db.get_value("OneChat Voice Call",{"account":doc.name},["status","creation","contact","prepared"],order_by="creation desc",as_dict=True)
+    receipt_detail = "No incoming call recorded yet."
+    if latest:
+        receipt_detail = f"Last recorded call: {latest.status} ({latest.creation})."
+        if not latest.contact:
+            receipt_detail += " Caller did not match a known account contact."
+        elif not latest.prepared:
+            receipt_detail += " Media preparation has not completed."
+    add("receipt","Incoming call evidence","ok" if latest and latest.prepared else "warning",receipt_detail)
+    return {"checks":checks,"ready":all(c["state"] not in ("blocked","unchecked") for c in checks)}
+
+
+@frappe.whitelist()
+def get_settings(account: str):
+    doc = guard(account)
+    return {"enabled":bool(doc.voice_enabled),"flow":doc.voice_flow or "",
+        "features":{key:bool(doc.get(key)) for key in FEATURES},"options":flow_options(account),**readiness(doc,doc.voice_flow)}
+
+
+@frappe.whitelist(methods=["POST"])
+def check(account: str, flow: str | None=None):
+    doc = guard(account)
+    from onechat.workspace.session import require_read
+    if flow:
+        require_read(FLOW,flow)
+    return readiness(doc,flow,live=True)
+
+
+@frappe.whitelist(methods=["POST"])
+def save(account: str, flow: str | None=None, enabled: int=0, features=None):
+    doc = guard(account,write=True)
+    from onechat.workspace.session import require_read
+    from onechat.calling.ivr import snapshot
+    from onechat.calling.unified import native_ref
+    values = normalize_features(frappe.parse_json(features)) if features is not None else {key:int(bool(doc.get(key))) for key in FEATURES}
+    active = bool(cint(enabled))
+    if active and not flow:
+        frappe.throw("Choose a published native flow.")
+    if flow and (active or flow != doc.voice_flow):
+        require_read(FLOW,flow)
+        graphs = snapshot(account,native_ref(flow))
+        for ref in graphs:
+            require_read(FLOW,ref[7:])
+    if active:
+        result = readiness(doc,flow,live=True)
+        if not result["ready"]:
+            frappe.throw("Resolve blocked calling readiness checks before enabling.")
+    # Lock and recheck after network probes; only approved calling fields change.
+    locked = frappe.get_doc(ACCOUNT,account,for_update=True)
+    from onechat.workspace.session import require
+    require(ACCOUNT,"write",account)
+    if locked.modified != doc.modified:
+        frappe.throw("Account changed during validation. Refresh and try again.")
+    frappe.db.set_value(ACCOUNT,account,{"voice_enabled":int(active),"voice_flow":flow or None,**values})
+    return {"enabled":active,"flow":flow or ""}

@@ -57,10 +57,10 @@ class TestReservations(TestCase):
 		self.stack.enter_context(patch.object(agent, "enabled", return_value=True))
 
 	def test_config_is_opt_in(self):
-		with patch.object(r.frappe, "conf", {"onechat_voice_reservation_accounts":["account"]}):
+		with patch("onechat.calling.settings.feature",side_effect=lambda account,field: account=="account" and field=="voice_reservation"):
 			self.assertTrue(r.required("account"))
 			self.assertFalse(r.required("other"))
-		with patch.object(r.frappe, "conf", {"onechat_voice_reservation_accounts":"account"}):
+		with patch("onechat.calling.settings.feature",return_value=False):
 			self.assertFalse(r.required("account"))
 
 	def test_token_is_random_and_only_digest_persisted(self):

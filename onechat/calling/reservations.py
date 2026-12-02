@@ -12,8 +12,8 @@ LEASE_SECONDS = 45
 
 
 def required(account):
-	allowed = frappe.conf.get("onechat_voice_reservation_accounts") or []
-	return isinstance(allowed, list) and account in allowed
+	from onechat.calling.settings import feature
+	return feature(account,"voice_reservation")
 
 
 def deadline(doc):
@@ -170,7 +170,7 @@ def cancel(name: str, token: str):
 
 def expire():
 	from onechat.calling.ledger import enabled, lock, CALL
-	if not enabled():
+	if not frappe.db.table_exists(CALL):
 		return
 	now = now_datetime()
 	names = frappe.get_all(CALL, filters={"reservation_until": ["<=", now]},

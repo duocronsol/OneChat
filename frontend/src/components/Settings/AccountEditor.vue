@@ -51,6 +51,8 @@
 
       <AccountProfile v-if="name && section === 'profile'" :name="name" :business="doc.verified_name || doc.account_name" />
 
+      <CallingPanel v-else-if="name && section === 'calling'" :account="name" />
+
       <div v-else-if="name && section === 'payments'" class="flex flex-col gap-6 pt-6">
         <ErrorMessage :message="error" />
         <WhatsAppPayPanel :account="name" @changed="({ configuration }) => (doc.pay_configuration = configuration)" />
@@ -473,6 +475,7 @@ import RecordFilters from '@/components/Common/RecordFilters.vue'
 import AccountProfile from './AccountProfile.vue'
 import CatalogManager from '@/components/Campaigns/CatalogManager.vue'
 import WhatsAppPayPanel from './WhatsAppPayPanel.vue'
+import CallingPanel from './CallingPanel.vue'
 import AccountSetupGuide from './AccountSetupGuide.vue'
 import { activeIntegrations } from '@/data/integrations'
 import { useSocket } from '@/data/socket'
@@ -706,7 +709,7 @@ watch(
 
 const sections = computed(() => [
   { label: __('Setup'), value: 'setup', iconLeft: 'lucide-plug' },
-  ...(instagram.value ? [] : [{ label: __('Business profile'), value: 'profile', iconLeft: 'lucide-store' }]),
+  ...(instagram.value ? [] : [{ label: __('Business profile'), value: 'profile', iconLeft: 'lucide-store' }, { label: __('Calling'), value: 'calling', iconLeft: 'lucide-phone' }]),
   ...(setupDone.value
     ? [
         { label: __('Catalog'), value: 'catalog', iconLeft: 'lucide-shopping-bag' },

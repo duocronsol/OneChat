@@ -250,3 +250,34 @@ Frappe. No activation or production deployment is implied by merging.
   Handoff/transfer counts are not reconstructed for historical calls.
   Real browser/Meta integration and release gates remain; no live activation
   is implied by the merge.
+
+## B12 current configuration (supersedes previous staging flags)
+
+Configure normal operation through OneChat Settings > Accounts > Calling.
+The old onechat_voice_enabled, onechat_voice_staging_enabled,
+onechat_voice_accounts, onechat_voice_unified_flows, onechat_voice_ivr_flows
+and account-level voice feature allowlists are migration input/history only,
+not runtime activation controls. Calling remains disabled by default.
+The optional infrastructure emergency stop onechat_voice_emergency_stop
+overrides every account. Account fields are written through the guarded
+settings endpoint, not raw account editing. The migration imports valid
+native selections and preferences; previously experimental activation is
+not carried over without explicit readiness verification.
+
+Install/migrate automatically checks schema and authenticates a synthetic
+local media control request when deployment configuration is present. No
+provider call, message, privileged command or credential output. For
+deployment automation run the non-whitelisted check via trusted bench CLI:
+bench --site <site> execute onechat.calling.deployment.check
+Require media_authenticated=true before announcing voice infrastructure
+ready. Provision the service and its matched shared authentication through
+the authorized deployment/secret-management mechanism. Frappe migrations
+must not install root packages, open firewalls, restart arbitrary services
+or access root-only credentials. A complete privileged host installer and
+live provider/browser integration verification remain outstanding.
+
+The account's native flow and availability checks, field subscription
+status, and latest call receipt/preparation are available in Calling.
+Use Run readiness checks, then the explicit local Test microphone button.
+A valid provider-side calls webhook and actual inbound call from an existing
+account contact are still required to certify audio/DTMF/agent notifications.

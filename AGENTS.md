@@ -47,3 +47,13 @@ Follow docs/UNIFIED_FLOW_DESIGN.md for the revised development sequence.
   Preserve normal account/contact permissions and existing chat assignment.
   Surface actionable incoming-call notifications and account/flow readiness;
   an active flow is not proof of live provider readiness.
+
+- User decision (2026-12-02): all ordinary calling configuration and
+  readiness tests belong in Settings > Accounts > Calling. OneChat Account
+  owns activation, native flow selection, and optional voice preferences.
+  Never dispatch the legacy IVR runtime or use old site-config account routing
+  or feature allowlists after migration. Retain legacy records for import and
+  history only. Schema/preference conversion and a non-destructive media
+  preflight run during normal install/migrate; deployment must provision
+  privileged media infrastructure, not a browser request or Frappe hook.
+  Do not expose credentials or imply that offline checks prove live calling.

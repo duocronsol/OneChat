@@ -82,7 +82,16 @@
   "spend_storage",
   "billing_0_column_1",
   "spend_synced_at",
-  "spend_sync_error"
+  "spend_sync_error",
+  "voice_settings_section",
+  "voice_enabled",
+  "voice_flow",
+  "voice_rotation",
+  "voice_reservation",
+  "voice_cta",
+  "voice_correlation",
+  "voice_invitation_route",
+  "voice_chat_handoff"
  ],
  "fields": [
   {
@@ -550,6 +559,67 @@
    "fieldtype": "Small Text",
    "label": "Spend Sync Error",
    "read_only": 1
+  },
+  {
+   "fieldname": "voice_settings_section",
+   "label": "Calling",
+   "fieldtype": "Section Break"
+  },
+  {
+   "fieldname": "voice_enabled",
+   "label": "Enable calling",
+   "fieldtype": "Check",
+   "default": "0",
+   "read_only": 1
+  },
+  {
+   "fieldname": "voice_flow",
+   "label": "Incoming call flow",
+   "fieldtype": "Link",
+   "options": "OneChat Flow",
+   "read_only": 1
+  },
+  {
+   "fieldname": "voice_rotation",
+   "label": "Rotate team offers",
+   "fieldtype": "Check",
+   "read_only": 1,
+   "default": "0"
+  },
+  {
+   "fieldname": "voice_reservation",
+   "label": "Reserve agent answer",
+   "fieldtype": "Check",
+   "read_only": 1,
+   "default": "0"
+  },
+  {
+   "fieldname": "voice_cta",
+   "label": "Call invitations",
+   "fieldtype": "Check",
+   "read_only": 1,
+   "default": "0"
+  },
+  {
+   "fieldname": "voice_correlation",
+   "label": "Correlate invitations",
+   "fieldtype": "Check",
+   "read_only": 1,
+   "default": "0"
+  },
+  {
+   "fieldname": "voice_invitation_route",
+   "label": "Invitation routing",
+   "fieldtype": "Check",
+   "read_only": 1,
+   "default": "0"
+  },
+  {
+   "fieldname": "voice_chat_handoff",
+   "label": "Voice to chat follow-up",
+   "fieldtype": "Check",
+   "read_only": 1,
+   "default": "0"
   }
  ],
  "grid_page_length": 50,

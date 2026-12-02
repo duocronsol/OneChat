@@ -23,10 +23,9 @@ def validate(config):
 
 
 def enabled_for(account):
-    import frappe
+    from onechat.calling.settings import feature
     from onechat.calling.ledger import account_enabled
-    values = frappe.conf.get("onechat_voice_chat_handoff_accounts") or []
-    return bool(account and account_enabled(account) and isinstance(values, list) and account in values)
+    return bool(account_enabled(account) and feature(account,"voice_chat_handoff"))
 
 
 def stage(doc, message):

@@ -38,7 +38,8 @@ def send(account, call_id, action, answer=None):
 	import frappe
 	from onechat.whatsapp.accounts import graph
 
-	if not frappe.conf.get("onechat_voice_enabled"):
+	from onechat.calling.ledger import account_enabled
+	if action in ("pre_accept", "accept") and not account_enabled(account.name):
 		raise SignalError("Calling is disabled.")
 	if account.channel != "WhatsApp" or account.status != "Active":
 		raise SignalError("WhatsApp calling account is inactive.")

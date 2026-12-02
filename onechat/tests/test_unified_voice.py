@@ -109,9 +109,9 @@ class TestUnifiedVoice(TestCase):
         g=canvas(); g["nodes"][-1]=node("no","voice_jump",flow="Other")
         self.assertEqual(compile(g)["nodes"][-1]["config"]["flow"],"native:Other")
 
-    def test_legacy_jump_keeps_reference(self):
+    def test_legacy_jump_rejected(self):
         g=canvas(); g["nodes"][-1]=node("no","voice_legacy_jump",flow="legacy")
-        self.assertEqual(compile(g)["nodes"][-1]["config"]["flow"],"legacy")
+        with self.assertRaisesRegex(GraphError,"retired"): compile(g)
 
     def test_legacy_callback_blocked(self):
         g=canvas(); g["nodes"][1]=node("hello","voice_legacy_callback")
@@ -127,12 +127,12 @@ class TestUnifiedVoice(TestCase):
         self.assertEqual(old["nodes"],new["nodes"])
         self.assertEqual(copy["nodes"][0]["data"]["nodeType"],unified.TRIGGER)
 
-    def test_unconfigured_native_flow_keeps_legacy_mapping(self):
-        with patch.object(ivr.frappe,"conf",{"onechat_voice_ivr_flows":{"account":"old"}}):
-            self.assertEqual(ivr.configured_flow("account"),"old")
+    def test_unconfigured_native_flow_never_uses_legacy_mapping(self):
+        with patch.object(ivr.frappe,"conf",{"onechat_voice_ivr_flows":{"account":"old"}}),patch.object(ivr.frappe.db,"get_value",return_value=None):
+            self.assertIsNone(ivr.configured_flow("account"))
 
     def test_explicit_native_mapping_takes_precedence(self):
-        with patch.object(ivr.frappe,"conf",{"onechat_voice_ivr_flows":{"account":"old"},"onechat_voice_unified_flows":{"account":"New"}}):
+        with patch.object(ivr.frappe,"conf",{"onechat_voice_ivr_flows":{"account":"old"},"onechat_voice_unified_flows":{"account":"Stale"}}),patch.object(ivr.frappe.db,"get_value",return_value="New"):
             self.assertEqual(ivr.configured_flow("account"),"native:New")
 
     def test_snapshot_freezes_native_version(self):

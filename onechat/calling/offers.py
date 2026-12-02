@@ -9,8 +9,8 @@ SLOT = 15
 
 
 def rotating(account):
-	config = frappe.conf.get("onechat_voice_rotation_accounts") or []
-	return isinstance(config, list) and account in config
+	from onechat.calling.settings import feature
+	return feature(account,"voice_rotation")
 
 
 def pick(candidates, preferred, elapsed, slot=SLOT):
