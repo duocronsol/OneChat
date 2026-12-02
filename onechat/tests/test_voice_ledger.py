@@ -1,0 +1,66 @@
+from types import SimpleNamespace
+from unittest import TestCase
+from unittest.mock import patch, MagicMock
+
+from onechat.calling import ledger, agent
+from onechat.calling.signaling import CallEvent
+
+
+class TestVoiceLedger(TestCase):
+	def test_explicit_account_allowlist(self):
+		with patch.object(ledger.frappe, "conf", {"onechat_voice_enabled": 1, "onechat_voice_staging_enabled": 1, "onechat_voice_accounts": ["a"]}):
+			self.assertTrue(ledger.account_enabled("a"))
+			self.assertFalse(ledger.account_enabled("b"))
+		with patch.object(ledger.frappe, "conf", {"onechat_voice_enabled": "0", "onechat_voice_staging_enabled": 1, "onechat_voice_accounts": ["a"]}):
+			self.assertFalse(ledger.account_enabled("a"))
+
+	def test_exact_contact_does_not_guess(self):
+		with patch.object(ledger.frappe, "get_all", return_value=["contact"]) as query:
+			self.assertIsNone(ledger.exact_contact("a", "BSUID.123"))
+			query.assert_not_called()
+			self.assertEqual(ledger.exact_contact("a", "17122207512"), "contact")
+			self.assertEqual(query.call_args.kwargs["filters"]["wa_number"], "17122207512")
+			self.assertEqual(query.call_args.kwargs["filters"]["whatsapp_account"], "a")
+		with patch.object(ledger.frappe, "get_all", return_value=["one", "two"]):
+			self.assertIsNone(ledger.exact_contact("a", "17122207512"))
+
+	def test_wrong_waba_or_signature_does_not_record(self):
+		value = {"metadata": {"phone_number_id": "123"}}
+		account = MagicMock()
+		account.name = "a"
+		with patch.object(ledger, "enabled", return_value=True), patch.object(ledger, "account_enabled", return_value=True), patch.object(ledger.frappe, "get_all", return_value=["a"]) as query, patch.object(ledger.frappe, "get_doc", return_value=account), patch.object(ledger, "verify_account_signature", return_value=False), patch.object(ledger, "record") as record:
+			ledger.accept_change(value, "waba", b"{}", "sha256=invalid")
+			record.assert_not_called()
+			self.assertEqual(query.call_args.kwargs["filters"]["business_id"], "waba")
+			self.assertEqual(query.call_args.kwargs["filters"]["phone_id"], "123")
+
+	def test_terminal_not_reopened(self):
+		doc = SimpleNamespace(status="Completed", peer="17122207512")
+		event = CallEvent("123", "call", "connect", "USER_INITIATED", doc.peer, "1", "v=0", "offer")
+		with patch.object(ledger, "lock", return_value=doc), patch.object(ledger.frappe, "cache") as cache:
+			ledger.record("a", event)
+			cache.assert_not_called()
+
+	def test_duplicate_offer_not_enqueued(self):
+		doc = SimpleNamespace(status="Ringing", peer="17122207512", offer_received=1)
+		event = CallEvent("123", "call", "connect", "USER_INITIATED", doc.peer, "1", "v=0", "offer")
+		with patch.object(ledger, "lock", return_value=doc), patch.object(ledger.frappe, "enqueue") as enqueue:
+			ledger.record("a", event)
+			enqueue.assert_not_called()
+
+	def test_permission_scope_checks_account_and_contact(self):
+		doc = SimpleNamespace(contact="customer", account="a")
+		with patch.object(agent.accounts, "can_use", return_value=False), patch.object(agent.visibility, "can_see") as see:
+			self.assertFalse(agent.visible(doc))
+			see.assert_not_called()
+		with patch.object(agent.accounts, "can_use", return_value=True), patch.object(agent.visibility, "can_see", return_value=True), patch.object(agent, "can_read", return_value=False):
+			self.assertFalse(agent.visible(doc))
+		with patch.object(agent.accounts, "can_use", return_value=True), patch.object(agent.visibility, "can_see", return_value=True), patch.object(agent, "can_read", return_value=True):
+			self.assertTrue(agent.visible(doc))
+
+	def test_unowned_call_cannot_be_controlled(self):
+		doc = SimpleNamespace(agent="someone-else", status="Connected")
+		with patch.object(agent, "guard"), patch.object(agent, "lock", return_value=doc), patch.object(agent, "require_visible"), patch.object(agent.frappe, "session", SimpleNamespace(user="agent")), patch.object(agent.frappe, "throw", side_effect=PermissionError), patch.object(agent, "control") as control:
+			with self.assertRaises(PermissionError):
+				agent.command("call", "hold")
+			control.assert_not_called()
