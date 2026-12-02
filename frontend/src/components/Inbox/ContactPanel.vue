@@ -149,6 +149,8 @@
         @changed="applyLink"
       />
 
+      <HelpdeskTickets class="mt-6" :contact="contactName" :scope-key="JSON.stringify([contact.reference_doctype, contact.reference_docname, contact.linked])" />
+
       <div v-if="session.user.is_admin" class="mt-6">
         <Button
           class="w-full"
@@ -173,6 +175,7 @@ import ReminderList from './ReminderList.vue'
 import CustomerStats from '@/components/Customer/CustomerStats.vue'
 import CustomerTimeline from '@/components/Customer/CustomerTimeline.vue'
 import IntegrationCards from '@/components/Integrations/IntegrationCards.vue'
+import HelpdeskTickets from '@/components/Integrations/HelpdeskTickets.vue'
 import LabelBadges from '@/components/Labels/LabelBadges.vue'
 import { customerProfile } from '@/data/customer'
 import { agents, assign, deskUrl, findRow, inbox, loadDetails, plainMessage, revealNote } from '@/data/inbox'
