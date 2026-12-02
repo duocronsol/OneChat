@@ -122,6 +122,18 @@ const routes = [
     meta: { section: 'automation', title: 'Flow builder', admin: true, fixed: true },
   },
   {
+    path: '/automation/ivr',
+    name: 'IVRFlows',
+    component: () => import('@/pages/IVRFlows.vue'),
+    meta: { section: 'automation', title: 'IVR flows', admin: true, fixed: true },
+  },
+  {
+    path: '/automation/actions',
+    name: 'ConversationActionSettings',
+    component: () => import('@/pages/ConversationActionSettings.vue'),
+    meta: { section: 'automation', title: 'Conversation actions', admin: true },
+  },
+  {
     path: '/automation/auto-replies',
     name: 'AutoReplies',
     component: () => import('@/pages/AutoReplies.vue'),

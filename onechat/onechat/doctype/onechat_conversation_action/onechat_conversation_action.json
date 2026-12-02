@@ -1,0 +1,72 @@
+{
+  "doctype": "DocType",
+  "name": "OneChat Conversation Action",
+  "module": "OneChat",
+  "engine": "InnoDB",
+  "autoname": "hash",
+  "naming_rule": "Random",
+  "field_order": [
+    "action_key",
+    "action_label",
+    "enabled",
+    "allowed_role"
+  ],
+  "fields": [
+    {
+      "fieldname": "action_key",
+      "label": "Action",
+      "fieldtype": "Select",
+      "options": "add_internal_note\nview_ticket_status\ncreate_helpdesk_ticket",
+      "reqd": 1,
+      "unique": 1,
+      "in_list_view": 1
+    },
+    {
+      "fieldname": "action_label",
+      "label": "Display label",
+      "fieldtype": "Data",
+      "reqd": 1,
+      "in_list_view": 1
+    },
+    {
+      "fieldname": "enabled",
+      "label": "Enabled",
+      "fieldtype": "Check",
+      "default": "0",
+      "in_list_view": 1
+    },
+    {
+      "fieldname": "allowed_role",
+      "label": "Required role",
+      "fieldtype": "Link",
+      "options": "Role",
+      "description": "Leave empty to allow any OneChat agent who has the underlying document permissions."
+    }
+  ],
+  "permissions": [
+    {
+      "role": "System Manager",
+      "read": 1,
+      "write": 1,
+      "create": 1,
+      "delete": 1
+    },
+    {
+      "role": "OneChat Admin",
+      "read": 1,
+      "write": 1,
+      "create": 1,
+      "delete": 1
+    },
+    {
+      "role": "OneChat Manager",
+      "read": 1,
+      "write": 1,
+      "create": 1,
+      "delete": 1
+    }
+  ],
+  "track_changes": 1,
+  "sort_field": "modified",
+  "sort_order": "DESC"
+}
