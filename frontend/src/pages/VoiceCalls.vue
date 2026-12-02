@@ -28,16 +28,16 @@
     </div>
     <div v-if="enabled" class="flex flex-col gap-2">
       <h2 class="text-base font-medium text-ink-gray-9">{{ __('Incoming calls') }}</h2>
-      <p class="text-sm text-ink-gray-5">{{ __('Direct inbound staging calls. IVR playback and transfers are not active in this build.') }}</p>
+      <p class="text-sm text-ink-gray-5">{{ __('Staging calls and IVR team queues. Only authorized conversations are shown.') }}</p>
       <div v-if="!rows.length && !loading" class="rounded-6 border border-outline-gray-2 p-5 text-sm text-ink-gray-5">{{ __('No active calls') }}</div>
       <div v-for="row in rows" :key="row.name" class="flex flex-wrap items-center gap-3 rounded-6 border border-outline-gray-2 p-3">
         <span class="flex size-9 shrink-0 items-center justify-center rounded-4 bg-surface-gray-2 text-ink-gray-7"><span class="lucide-phone-incoming size-5" aria-hidden="true" /></span>
         <div class="min-w-0 flex-1">
           <p class="truncate text-sm font-medium text-ink-gray-9">{{ row.contact }}</p>
-          <p class="text-xs text-ink-gray-5">{{ row.account }} · {{ formatDateTime(row.started_at) }}</p>
+          <p class="text-xs text-ink-gray-5">{{ row.account }}{{ row.queue_team ? ' · ' + row.queue_team : '' }} · {{ formatDateTime(row.started_at) }}</p>
         </div>
         <Badge>{{ __(row.status) }}</Badge>
-        <Button v-if="row.status === 'Ringing'" theme="green" variant="solid" icon-left="lucide-phone" :label="row.prepared ? __('Answer') : __('Preparing')" :disabled="!row.prepared || busy || !!active" @click="accept(row)" />
+        <Button v-if="['Ringing', 'Queued'].includes(row.status)" theme="green" variant="solid" icon-left="lucide-phone" :label="row.prepared ? __('Answer') : __('Preparing')" :disabled="!row.prepared || busy || !!active" @click="accept(row)" />
         <Button variant="ghost" :label="__('Conversation')" :disabled="!!active || busy" @click="router.push({ name: 'Inbox', params: { contact: row.contact } })" />
       </div>
     </div>
