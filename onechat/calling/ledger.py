@@ -155,3 +155,30 @@ def expire_calls():
 			frappe.cache().delete_value("onechat:voice:offer:" + name)
 			frappe.cache().delete_value("onechat:voice:answer:" + name)
 			frappe.enqueue("onechat.calling.ledger.close_media", name=name, enqueue_after_commit=True, queue="short")
+
+
+def terminate_media(name):
+	from onechat.calling.meta import send
+	doc = frappe.get_doc(CALL, name)
+	try:
+		account = frappe.get_doc(ACCOUNT, doc.account)
+		if str(account.phone_id) == doc.phone_id:
+			send(account, doc.call_id, "terminate")
+	except Exception:
+		pass
+	close_media(name)
+
+
+def expire_abandoned():
+	if not enabled():
+		return
+	cutoff = add_to_date(now_datetime(), minutes=-2)
+	rows = frappe.get_all(CALL, filters={"status": ["in", ["Connected", "Held"]],
+		"agent_seen_at": ["<", cutoff]}, pluck="name", limit_page_length=100)
+	for name in rows:
+		doc = lock(name)
+		if doc and doc.status in ("Connected", "Held") and doc.agent_seen_at and doc.agent_seen_at < cutoff:
+			doc.status = "Failed"
+			doc.ended_at = now_datetime()
+			doc.save(ignore_permissions=True)
+			frappe.enqueue("onechat.calling.ledger.terminate_media", name=name, enqueue_after_commit=True, queue="short")
