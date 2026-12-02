@@ -198,6 +198,7 @@ scheduler_events = {
 			"onechat.workspace.shifts.run",
 			"onechat.campaigns.ab_test.run",
 			"onechat.inbox.service.run",
+			"onechat.calling.ledger.expire_calls",
 		],
 		"*/15 * * * *": [
 			"onechat.whatsapp.pay.retry_pending",
