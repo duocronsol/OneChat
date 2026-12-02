@@ -78,7 +78,7 @@ def record(account, event):
 	if doc.status in FINAL or doc.peer != event.peer:
 		return
 	if event.event in ("terminate", "reject", "failed", "missed"):
-		doc.status = ("Completed" if doc.agent and doc.accepted_at else "Missed") if event.event == "terminate" else {
+		doc.status = ("Completed" if doc.accepted_at else "Missed") if event.event == "terminate" else {
 			"reject": "Rejected", "failed": "Failed", "missed": "Missed"}[event.event]
 		doc.ended_at = now_datetime()
 		doc.save(ignore_permissions=True)
@@ -95,8 +95,8 @@ def record(account, event):
 			frappe.enqueue("onechat.calling.ledger.prepare", name=name, enqueue_after_commit=True, queue="short")
 
 
-def control(doc, op, sdp=None):
-	return request_voice(frappe.local.site, doc.phone_id, doc.call_id, op, sdp)
+def control(doc, op, sdp=None, prompt=None):
+	return request_voice(frappe.local.site, doc.phone_id, doc.call_id, op, sdp, prompt)
 
 
 def close_media(name):
@@ -127,16 +127,32 @@ def prepare(name):
 		account = frappe.get_doc(ACCOUNT, doc.account)
 		if str(account.phone_id) != doc.phone_id:
 			raise SignalError("Account changed.")
+		from onechat.calling.ivr import configured_flow, snapshot
+
+		root = configured_flow(doc.account)
+		flows = snapshot(doc.account, root) if root else None
 		send(account, doc.call_id, "pre_accept", answer)
-		frappe.cache().set_value("onechat:voice:answer:" + name, answer, expires_in_sec=90)
+		if root:
+			frappe.cache().set_value("onechat:voice:flows:" + name, frappe.as_json(flows), expires_in_sec=240)
+			send(account, doc.call_id, "accept", answer)
+			doc.provider_accepted = 1
+			doc.accepted_at = now_datetime()
+			doc.ivr_flow = root
+			doc.status = "IVR"
+			frappe.enqueue("onechat.calling.ivr.run", name=name, enqueue_after_commit=True, queue="long", timeout=210)
+		else:
+			frappe.cache().set_value("onechat:voice:answer:" + name, answer, expires_in_sec=90)
 		doc.prepared = 1
 	except Exception:
 		doc.status = "Failed"
 		doc.ended_at = now_datetime()
-		close_media(name)
+		terminate_media(name)
 	finally:
 		frappe.cache().delete_value("onechat:voice:offer:" + name)
 	doc.save(ignore_permissions=True)
+	if doc.status == "Ringing" and doc.prepared:
+		from onechat.calling.notify import incoming
+		incoming(doc)
 
 
 def expire_calls():
@@ -144,17 +160,20 @@ def expire_calls():
 	if not enabled():
 		return
 	cutoff = add_to_date(now_datetime(), minutes=-3)
-	rows = frappe.get_all(CALL, filters={"status": "Ringing", "creation": ["<", cutoff]},
+	rows = frappe.get_all(CALL, filters={"status": ["in", ["Ringing", "IVR"]], "creation": ["<", cutoff]},
+		pluck="name", limit_page_length=100)
+	rows += frappe.get_all(CALL, filters={"status": "Queued", "queue_since": ["<", cutoff]},
 		pluck="name", limit_page_length=100)
 	for name in rows:
 		doc = lock(name)
-		if doc and doc.status == "Ringing":
+		if doc and ((doc.status in ("Ringing", "IVR") and doc.creation < cutoff) or
+			(doc.status == "Queued" and doc.queue_since and doc.queue_since < cutoff)):
 			doc.status = "Missed"
 			doc.ended_at = now_datetime()
 			doc.save(ignore_permissions=True)
 			frappe.cache().delete_value("onechat:voice:offer:" + name)
 			frappe.cache().delete_value("onechat:voice:answer:" + name)
-			frappe.enqueue("onechat.calling.ledger.close_media", name=name, enqueue_after_commit=True, queue="short")
+			frappe.enqueue("onechat.calling.ledger.terminate_media", name=name, enqueue_after_commit=True, queue="short")
 
 
 def terminate_media(name):

@@ -24,6 +24,9 @@ type Session struct {
  callerAnswer,agentAnswer string
  held,closed bool
  digits []byte
+ playCancel context.CancelFunc
+ playState string
+ playGeneration uint64
  created,last time.Time
  callerSeq,agentSeq rewriter
 }
@@ -69,7 +72,7 @@ func (s *Session) attach(peer *media.Peer, fromCaller bool) {
    if s.closed {s.mu.Unlock();return}
    if (fromCaller && s.caller!=peer)||(!fromCaller && s.agent!=peer) {s.mu.Unlock();return}
    if fromCaller && strings.EqualFold(mime,"audio/telephone-event") {
-    if digit,ok:=decoder.Decode(pkt.SSRC,pkt.Timestamp,pkt.Payload);ok && len(s.digits)<32 {s.digits=append(s.digits,digit)}
+    if digit,ok:=decoder.Decode(pkt.SSRC,pkt.Timestamp,pkt.Payload);ok && s.agent==nil && len(s.digits)<32 {s.digits=append(s.digits,digit)}
     s.mu.Unlock();continue
    }
    if !strings.EqualFold(mime,webrtc.MimeTypeOpus) || s.held {s.mu.Unlock();continue}
@@ -98,7 +101,7 @@ func (s *Session) answer(ctx context.Context,cfg media.Config,role,offer string)
  }
  peer,err:=media.NewPeer(cfg,role)
  if err!=nil{s.mu.Unlock();return "",err}
- if role=="caller" {s.caller=peer;s.callerOffer=hash} else {s.agent=peer;s.agentOffer=hash}
+ if role=="caller" {s.caller=peer;s.callerOffer=hash} else {s.stopPromptLocked();s.digits=nil;s.agent=peer;s.agentOffer=hash}
  s.attach(peer,role=="caller")
  s.mu.Unlock()
  answer,err=peer.Answer(ctx,offer)
@@ -115,12 +118,12 @@ func (s *Session) answer(ctx context.Context,cfg media.Config,role,offer string)
 
 func (s *Session) close() {
  s.mu.Lock()
- s.closed=true; a,b:=s.caller,s.agent;s.caller=nil;s.agent=nil;s.digits=nil
+ s.closed=true;s.stopPromptLocked(); a,b:=s.caller,s.agent;s.caller=nil;s.agent=nil;s.digits=nil
  s.mu.Unlock()
  if a!=nil {a.Close()};if b!=nil {b.Close()}
 }
 func (s *Session) detachAgent() {
- s.mu.Lock();p:=s.agent;s.agent=nil;s.agentAnswer="";s.callerSeq.reset=true;s.agentSeq=rewriter{};s.mu.Unlock()
+ s.mu.Lock();p:=s.agent;s.agent=nil;s.agentAnswer="";s.last=time.Now();s.callerSeq.reset=true;s.agentSeq=rewriter{};s.mu.Unlock()
  if p!=nil {p.Close()}
 }
 func (s *Session) setHold(held bool) {
@@ -131,10 +134,11 @@ type Status struct {
  Caller string `json:"caller"`
  Agent string `json:"agent"`
  Held bool `json:"held"`
+ Playback string `json:"playback"`
 }
 func (s *Session) status() Status {
  s.mu.Lock();defer s.mu.Unlock()
- r:=Status{Caller:"absent",Agent:"absent",Held:s.held}
+ r:=Status{Caller:"absent",Agent:"absent",Held:s.held,Playback:s.playState}
  if s.caller!=nil {r.Caller=s.caller.Connection.ConnectionState().String()}
  if s.agent!=nil {r.Agent=s.agent.Connection.ConnectionState().String()}
  return r

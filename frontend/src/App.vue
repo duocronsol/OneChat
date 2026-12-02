@@ -8,6 +8,7 @@
       </component>
 
       <AppDialogs />
+      <IncomingCallNotice v-if="!embedded && session.user.name !== 'Guest' && session.user.voice_enabled" />
       <template v-if="!embedded && session.user.is_admin">
         <OnboardingChecklist />
         <TourSpotlight />
@@ -31,6 +32,7 @@ import { assistantStatus } from '@/data/assistant'
 import { translate as __ } from '@/translation'
 import AnnouncementPopup from '@/components/Common/AnnouncementPopup.vue'
 import AssistantLauncher from '@/components/Common/AssistantLauncher.vue'
+import IncomingCallNotice from '@/components/Common/IncomingCallNotice.vue'
 import AppDialogs from '@/components/Layouts/AppDialogs.vue'
 import OnboardingChecklist from '@/components/Onboarding/OnboardingChecklist.vue'
 import TourSpotlight from '@/components/Onboarding/TourSpotlight.vue'

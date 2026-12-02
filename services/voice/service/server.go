@@ -19,12 +19,14 @@ type Request struct {
  Call string `json:"call"`
  Op string `json:"op"`
  SDP string `json:"sdp,omitempty"`
+ Prompt string `json:"prompt,omitempty"`
 }
 type sessionKey struct{site,account,call string}
 type Server struct {
  Site string
  Auth Authenticator
  Config media.Config
+ Prompts PromptSource
  MaxSessions int
  mu sync.Mutex
  sessions map[sessionKey]*Session
@@ -36,7 +38,7 @@ func (s *Server) Sweep(now time.Time) {
  s.mu.Lock()
  for k,v:=range s.ended {if !v.After(now){delete(s.ended,k)}}
  for k,v:=range s.sessions {
-  v.mu.Lock();expired:=now.Sub(v.created)>2*time.Hour || (v.agent==nil && now.Sub(v.created)>3*time.Minute) || (v.caller==nil && now.Sub(v.last)>time.Minute);v.mu.Unlock()
+  v.mu.Lock();expired:=now.Sub(v.created)>2*time.Hour || (v.agent==nil && now.Sub(v.last)>3*time.Minute) || (v.caller==nil && now.Sub(v.last)>time.Minute);v.mu.Unlock()
   if expired {delete(s.sessions,k);s.ended[k]=now.Add(10*time.Minute);closing=append(closing,v)}
  }
  s.mu.Unlock()
@@ -86,7 +88,9 @@ func (s *Server) ServeHTTP(w http.ResponseWriter,r *http.Request) {
  switch req.Op {
  case "caller_offer","agent_offer":
   if !strings.HasPrefix(req.SDP,"v=0"){write(w,400,map[string]string{"error":"invalid offer"});return}
- case "status","hold","resume","detach_agent","digits":
+ case "play":
+  if req.Prompt=="" || len(req.Prompt)>maxPromptBytes{write(w,400,map[string]string{"error":"invalid prompt"});return}
+ case "status","hold","resume","detach_agent","digits","stop_prompt":
  default:write(w,400,map[string]string{"error":"unsupported operation"});return
  }
  v,err:=s.get(req,req.Op=="caller_offer")
@@ -100,6 +104,9 @@ func (s *Server) ServeHTTP(w http.ResponseWriter,r *http.Request) {
   write(w,200,map[string]string{"sdp":answer});return
  case "status":write(w,200,v.status());return
  case "digits":write(w,200,map[string]string{"digits":v.drainDigits()});return
+ case "play":
+  if err:=v.startPrompt(s.Prompts,req.Prompt);err!=nil{write(w,409,map[string]string{"error":"playback unavailable"});return}
+ case "stop_prompt":v.stopPrompt()
  case "hold":v.setHold(true)
  case "resume":v.setHold(false)
  case "detach_agent":v.detachAgent()

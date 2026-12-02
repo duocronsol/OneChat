@@ -13,9 +13,16 @@ def guard():
 	require_app_user()
 
 
-def visible(doc):
-	return bool(doc.contact and accounts.can_use(doc.account)
-		and visibility.can_see(doc.contact) and can_read("OneChat Contact", doc.contact))
+def visible(doc, user=None):
+	team = getattr(doc, "queue_team", None)
+	if user is None:
+		# Keep the normal session path, including existing Frappe permission hooks.
+		return bool(doc.contact and accounts.can_use(doc.account)
+			and (not team or team in visibility.teams_of(frappe.session.user))
+			and visibility.can_see(doc.contact) and can_read("OneChat Contact", doc.contact))
+	return bool(doc.contact and accounts.can_use(doc.account, user)
+		and (not team or team in visibility.teams_of(user))
+		and visibility.can_see(doc.contact, user) and can_read("OneChat Contact", doc.contact, user))
 
 
 def require_visible(doc):
@@ -24,7 +31,7 @@ def require_visible(doc):
 
 
 def public(doc):
-	return {k: doc.get(k) for k in ("name", "contact", "account", "status", "agent", "started_at", "ended_at", "prepared")}
+	return {k: doc.get(k) for k in ("name", "contact", "account", "status", "agent", "started_at", "ended_at", "prepared", "queue_team")}
 
 
 @frappe.whitelist()
@@ -33,8 +40,8 @@ def calls(contact=None):
 	if contact:
 		visibility.check(contact)
 	rows = frappe.get_all(CALL, filters={"contact": contact} if contact else {
-		"status": ["in", ["Ringing", "Connected", "Held"]], "creation": [">", add_to_date(now_datetime(), hours=-2)]},
-		fields=["name", "contact", "account", "status", "agent", "started_at", "ended_at", "prepared"],
+		"status": ["in", ["Ringing", "Queued", "Connected", "Held"]], "creation": [">", add_to_date(now_datetime(), hours=-2)]},
+		fields=["name", "contact", "account", "status", "agent", "started_at", "ended_at", "prepared", "queue_team"],
 		order_by="creation desc", limit_page_length=100)
 	return {"enabled": enabled(), "rows": [public(row) for row in rows if visible(row)]}
 
@@ -62,27 +69,33 @@ def answer(name: str, sdp: str):
 	require_visible(doc)
 	if not account_enabled(doc.account):
 		frappe.throw(_("Calling is not enabled for this account."))
-	if doc.status != "Ringing" or not doc.prepared or doc.agent:
+	if doc.status not in ("Ringing", "Queued") or not doc.prepared or doc.agent:
 		frappe.throw(_("Call is no longer available."))
 	meta_answer = frappe.cache().get_value("onechat:voice:answer:" + name)
-	if not meta_answer:
+	if not doc.provider_accepted and not meta_answer:
 		frappe.throw(_("Call offer expired."))
 	try:
 		agent_answer = control(doc, "agent_offer", sdp).get("sdp")
 		if not agent_answer:
 			raise SignalError("No media answer.")
-		send(account_for(doc), doc.call_id, "accept", meta_answer)
+		if not doc.provider_accepted:
+			send(account_for(doc), doc.call_id, "accept", meta_answer)
+			doc.provider_accepted = 1
+		control(doc, "resume")
 	except Exception:
 		# Cleanup peer on a failed accept; never leak upstream request/response bodies.
-		close_media(name)
+		from onechat.calling.ledger import terminate_media
+		terminate_media(name)
 		doc.status = "Failed"
 		doc.ended_at = now_datetime()
 		doc.save(ignore_permissions=True)
 		return {"error": _("Unable to connect call."), "call": public(doc)}
 	doc.agent = frappe.session.user
 	doc.status = "Connected"
-	doc.accepted_at = now_datetime()
-	doc.agent_seen_at = doc.accepted_at
+	doc.queue_since = None
+	doc.accepted_at = doc.accepted_at or now_datetime()
+	doc.agent_seen_at = now_datetime()
+	doc.first_agent_at = doc.first_agent_at or doc.agent_seen_at
 	doc.save(ignore_permissions=True)
 	frappe.cache().delete_value("onechat:voice:answer:" + name)
 	return {"sdp": agent_answer, "call": public(doc)}
@@ -137,4 +150,50 @@ def heartbeat(name: str):
 	if doc.status in ("Connected", "Held"):
 		doc.agent_seen_at = now_datetime()
 		doc.save(ignore_permissions=True)
+	return public(doc)
+
+
+def transfer_choices(doc):
+	from onechat.calling.ivr import team_allowed
+	return [row.name for row in frappe.get_all("OneChat Team", fields=["name"], order_by="name", limit_page_length=200)
+		if team_allowed(doc.account, row.name)]
+
+
+@frappe.whitelist()
+def teams(name: str):
+	guard()
+	doc = frappe.get_doc(CALL, name)
+	require_visible(doc)
+	if doc.agent != frappe.session.user or doc.status not in ("Connected", "Held") or not account_enabled(doc.account):
+		return []
+	return transfer_choices(doc)
+
+
+@frappe.whitelist(methods=["POST"])
+def transfer(name: str, team: str):
+	from onechat.calling.ivr import team_allowed
+	from onechat.calling.notify import incoming
+
+	guard()
+	doc = lock(name)
+	require_visible(doc)
+	if doc.agent != frappe.session.user or doc.status not in ("Connected", "Held") or not account_enabled(doc.account):
+		frappe.throw(_("You do not own this active call."), frappe.PermissionError)
+	if not team_allowed(doc.account, team):
+		frappe.throw(_("Team is unavailable."))
+	# Do not weaken conversation permissions. A target team needs at least one
+	# agent with access to this contact and account before a blind transfer.
+	from onechat.workspace.session import can_use_app
+	members = frappe.get_all("OneChat Team Member", filters={"parenttype": "OneChat Team", "parent": team}, pluck="user")
+	if not any(user != frappe.session.user and can_use_app(user) and accounts.can_use(doc.account, user)
+		and visibility.can_see(doc.contact, user) and can_read("OneChat Contact", doc.contact, user) for user in members):
+		frappe.throw(_("No other authorized agent in this team can access the conversation."))
+	control(doc, "detach_agent")
+	doc.agent = None
+	doc.agent_seen_at = None
+	doc.queue_team = team
+	doc.queue_since = now_datetime()
+	doc.status = "Queued"
+	doc.save(ignore_permissions=True)
+	incoming(doc)
 	return public(doc)
