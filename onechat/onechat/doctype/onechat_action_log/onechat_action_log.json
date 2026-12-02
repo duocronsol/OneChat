@@ -1,0 +1,68 @@
+{
+  "doctype": "DocType",
+  "name": "OneChat Action Log",
+  "module": "OneChat",
+  "engine": "InnoDB",
+  "autoname": "hash",
+  "naming_rule": "Random",
+  "field_order": [
+    "action_key",
+    "contact",
+    "actor",
+    "request_key",
+    "result_reference"
+  ],
+  "fields": [
+    {
+      "fieldname": "action_key",
+      "label": "Action",
+      "fieldtype": "Data",
+      "reqd": 1,
+      "in_list_view": 1,
+      "read_only": 1
+    },
+    {
+      "fieldname": "contact",
+      "label": "Conversation",
+      "fieldtype": "Link",
+      "options": "OneChat Contact",
+      "reqd": 1,
+      "read_only": 1
+    },
+    {
+      "fieldname": "actor",
+      "label": "Agent",
+      "fieldtype": "Link",
+      "options": "User",
+      "reqd": 1,
+      "read_only": 1
+    },
+    {
+      "fieldname": "request_key",
+      "label": "Request key",
+      "fieldtype": "Data",
+      "reqd": 1,
+      "unique": 1,
+      "read_only": 1
+    },
+    {
+      "fieldname": "result_reference",
+      "label": "Result reference",
+      "fieldtype": "Data",
+      "read_only": 1
+    }
+  ],
+  "permissions": [
+    {
+      "role": "System Manager",
+      "read": 1
+    },
+    {
+      "role": "OneChat Admin",
+      "read": 1
+    }
+  ],
+  "track_changes": 1,
+  "sort_field": "modified",
+  "sort_order": "DESC"
+}
