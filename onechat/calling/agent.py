@@ -1,12 +1,13 @@
 """Direct inbound staging calls: permission-scoped list, claim and controls."""
 import frappe
 from frappe import _
-from frappe.utils import now_datetime, add_to_date
+from frappe.utils import now_datetime, add_to_date, get_datetime, cint
 from onechat.calling.ledger import CALL, FINAL, enabled, account_enabled, lock, control, close_media
 from onechat.calling.meta import send
 from onechat.calling.signaling import SignalError, MAX_BODY
 from onechat.inbox import accounts, visibility
 from onechat.workspace.session import require_app_user, can_read
+from onechat.calling import reservations
 
 
 def guard():
@@ -31,7 +32,7 @@ def require_visible(doc):
 
 
 def public(doc):
-	return {k: doc.get(k) for k in ("name", "contact", "account", "status", "agent", "started_at", "ended_at", "prepared", "queue_team")}
+	return {k: doc.get(k) for k in ("name", "contact", "account", "status", "agent", "started_at", "ended_at", "prepared", "queue_team", "queue_since", "answer_deadline", "queue_source", "handoff_count", "transfer_count", "last_handoff_at")}
 
 
 @frappe.whitelist()
@@ -41,15 +42,23 @@ def calls(contact=None):
 		visibility.check(contact)
 	rows = frappe.get_all(CALL, filters={"contact": contact} if contact else {
 		"status": ["in", ["Ringing", "Queued", "Connected", "Held"]], "creation": [">", add_to_date(now_datetime(), hours=-2)]},
-		fields=["name", "contact", "account", "status", "agent", "started_at", "ended_at", "prepared", "queue_team", "queue_since"],
+		fields=["name", "contact", "account", "status", "agent", "started_at", "ended_at", "prepared", "queue_team", "queue_since", "answer_deadline", "queue_source", "reservation_owner", "reservation_until", "last_transfer_agent", "handoff_count", "transfer_count", "last_handoff_at"],
 		order_by="creation desc", limit_page_length=100)
 	from onechat.calling.offers import may_answer
 	out = []
+	now = now_datetime()
+	capacity = None
 	for row in rows:
 		if not visible(row):
 			continue
 		item = public(row)
-		item["can_answer"] = bool(account_enabled(row.account) and row.prepared and row.status in ("Ringing", "Queued") and may_answer(row, frappe.session.user))
+		item["reservation_state"] = reservations.public_state(row, frappe.session.user, now)
+		item["can_answer"] = False
+		if account_enabled(row.account) and item["reservation_state"] == "waiting":
+			if capacity is None:
+				capacity = not reservations.capacity_conflict(frappe.session.user, "", now)
+			item["can_answer"] = bool(capacity and may_answer(row, frappe.session.user, now))
+		item["wait_seconds"] = max(0, int((now - get_datetime(row.queue_since or row.started_at)).total_seconds())) if row.status in reservations.WAITING and (row.queue_since or row.started_at) else None
 		out.append(item)
 	return {"enabled": enabled(), "rows": out}
 
@@ -62,26 +71,29 @@ def account_for(doc):
 
 
 @frappe.whitelist(methods=["POST"])
-def answer(name: str, sdp: str):
+def answer(name: str, sdp: str, reservation_token: str | None = None):
 	guard()
 	if not enabled() or not isinstance(sdp, str) or len(sdp.encode()) > MAX_BODY or not sdp.startswith("v=0"):
 		frappe.throw(_("Calling is unavailable."))
-	# Lock the agent before a call row, and use a current (locking) read rather
-	# than an earlier transaction snapshot when enforcing one active call.
-	frappe.db.sql("select name from `tabUser` where name=%s for update", (frappe.session.user,))
-	active = frappe.db.sql("select name from `tabOneChat Voice Call` where agent=%s and status in ('Connected','Held') for update",
-		(frappe.session.user,))
-	if active:
-		frappe.throw(_("Finish your current call first."))
+	# User lock before call lock; a live lease remains exclusive across tabs
+	# and even if an administrator disables the reservation feature mid-attempt.
+	user = frappe.session.user
+	reservations.ensure_capacity(user, name)
 	doc = lock(name)
 	require_visible(doc)
+	now = now_datetime()
 	if not account_enabled(doc.account):
 		frappe.throw(_("Calling is not enabled for this account."))
-	if doc.status not in ("Ringing", "Queued") or not doc.prepared or doc.agent:
+	if not reservations.is_waiting(doc, now) or not reservations.eligible_for_transfer(doc, user):
 		frappe.throw(_("Call is no longer available."))
-	from onechat.calling.offers import may_answer
-	if not may_answer(doc, frappe.session.user):
-		frappe.throw(_("This call is currently offered to another agent."))
+	owner = reservations.active_owner(doc, now)
+	if owner or reservations.required(doc.account):
+		if not reservations.matches(doc, user, reservation_token, now) or not reservations.available_agent(user):
+			frappe.throw(_("Your call reservation expired or is not available."))
+	else:
+		from onechat.calling.offers import may_answer
+		if not may_answer(doc, user, now):
+			frappe.throw(_("This call is currently offered to another agent."))
 	meta_answer = frappe.cache().get_value("onechat:voice:answer:" + name)
 	if not doc.provider_accepted and not meta_answer:
 		frappe.throw(_("Call offer expired."))
@@ -89,6 +101,13 @@ def answer(name: str, sdp: str):
 		agent_answer = control(doc, "agent_offer", sdp).get("sdp")
 		if not agent_answer:
 			raise SignalError("No media answer.")
+		# The queue deadline is hard at the start of provider acceptance. A
+		# slow local media negotiation must not steal the IVR no-answer branch.
+		if reservations.deadline(doc) and get_datetime(reservations.deadline(doc)) <= now_datetime():
+			control(doc, "detach_agent")
+			reservations.clear(doc)
+			doc.save(ignore_permissions=True)
+			return {"error": _("Call answer deadline expired."), "call": public(doc)}
 		if not doc.provider_accepted:
 			send(account_for(doc), doc.call_id, "accept", meta_answer)
 			doc.provider_accepted = 1
@@ -99,6 +118,7 @@ def answer(name: str, sdp: str):
 		terminate_media(name)
 		doc.status = "Failed"
 		doc.ended_at = now_datetime()
+		reservations.clear_waiting(doc)
 		doc.save(ignore_permissions=True)
 		return {"error": _("Unable to connect call."), "call": public(doc)}
 	doc.agent = frappe.session.user
@@ -107,6 +127,9 @@ def answer(name: str, sdp: str):
 	doc.accepted_at = doc.accepted_at or now_datetime()
 	doc.agent_seen_at = now_datetime()
 	doc.first_agent_at = doc.first_agent_at or doc.agent_seen_at
+	doc.last_handoff_at = doc.agent_seen_at
+	doc.handoff_count = cint(doc.handoff_count) + 1
+	reservations.clear_waiting(doc)
 	doc.save(ignore_permissions=True)
 	user_row = frappe.db.get_value("OneChat User", {"user": frappe.session.user}, "name")
 	if user_row:
@@ -134,6 +157,7 @@ def command(name: str, op: str):
 		close_media(name)
 		doc.status = "Completed"
 		doc.ended_at = now_datetime()
+		reservations.clear_waiting(doc)
 	elif account_enabled(doc.account):
 		expected = "Connected" if op == "hold" else "Held"
 		if doc.status == expected:
@@ -167,10 +191,18 @@ def heartbeat(name: str):
 	return public(doc)
 
 
+def has_transfer_target(doc, team):
+	from onechat.workspace.session import can_use_app
+	members = frappe.get_all("OneChat Team Member", filters={"parenttype": "OneChat Team", "parent": team}, pluck="user")
+	return any(user != frappe.session.user and can_use_app(user) and accounts.can_use(doc.account, user)
+		and visibility.can_see(doc.contact, user) and can_read("OneChat Contact", doc.contact, user)
+		for user in members)
+
+
 def transfer_choices(doc):
 	from onechat.calling.ivr import team_allowed
 	return [row.name for row in frappe.get_all("OneChat Team", fields=["name"], order_by="name", limit_page_length=200)
-		if team_allowed(doc.account, row.name)]
+		if team_allowed(doc.account, row.name) and has_transfer_target(doc, row.name)]
 
 
 @frappe.whitelist()
@@ -197,17 +229,17 @@ def transfer(name: str, team: str):
 		frappe.throw(_("Team is unavailable."))
 	# Do not weaken conversation permissions. A target team needs at least one
 	# agent with access to this contact and account before a blind transfer.
-	from onechat.workspace.session import can_use_app
-	members = frappe.get_all("OneChat Team Member", filters={"parenttype": "OneChat Team", "parent": team}, pluck="user")
-	if not any(user != frappe.session.user and can_use_app(user) and accounts.can_use(doc.account, user)
-		and visibility.can_see(doc.contact, user) and can_read("OneChat Contact", doc.contact, user) for user in members):
+	if not has_transfer_target(doc, team):
 		frappe.throw(_("No other authorized agent in this team can access the conversation."))
 	control(doc, "detach_agent")
+	doc.last_transfer_agent = doc.agent
 	doc.agent = None
 	doc.agent_seen_at = None
 	doc.queue_team = team
 	doc.queue_since = now_datetime()
 	doc.status = "Queued"
+	doc.transfer_count = cint(doc.transfer_count) + 1
+	reservations.set_deadline(doc, 120, now=doc.queue_since, source="Transfer")
 	doc.save(ignore_permissions=True)
 	incoming(doc)
 	return public(doc)

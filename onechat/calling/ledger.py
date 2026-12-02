@@ -7,10 +7,11 @@ import hashlib
 import re
 
 import frappe
-from frappe.utils import now_datetime, cint, add_to_date
+from frappe.utils import now_datetime, cint, add_to_date, get_datetime
 from onechat.calling.meta import verify_account_signature
 from onechat.calling.signaling import normalize, SignalError
 from onechat.calling.client import request_voice
+from onechat.calling.reservations import clear_waiting, set_deadline
 
 CALL = "OneChat Voice Call"
 ACCOUNT = "OneChat Account"
@@ -60,7 +61,7 @@ def accept_change(value, waba_id, raw, header):
 
 def lock(name):
 	rows = frappe.db.sql("select name from `tabOneChat Voice Call` where name=%s for update", (name,))
-	return frappe.get_doc(CALL, name) if rows else None
+	return frappe.get_doc(CALL, name, for_update=True) if rows else None
 
 
 def record(account, event):
@@ -81,7 +82,9 @@ def record(account, event):
 		doc.status = ("Completed" if doc.accepted_at else "Missed") if event.event == "terminate" else {
 			"reject": "Rejected", "failed": "Failed", "missed": "Missed"}[event.event]
 		doc.ended_at = now_datetime()
+		clear_waiting(doc)
 		doc.save(ignore_permissions=True)
+		frappe.cache().delete_value("onechat:voice:answer:" + name)
 		frappe.cache().delete_value("onechat:voice:offer:" + name)
 		frappe.enqueue("onechat.calling.ledger.close_media", name=name, enqueue_after_commit=True, queue="short")
 		return
@@ -120,6 +123,7 @@ def prepare(name):
 	if not offer:
 		doc.status = "Failed"
 		doc.ended_at = now_datetime()
+		clear_waiting(doc)
 		doc.save(ignore_permissions=True)
 		return
 	try:
@@ -143,10 +147,12 @@ def prepare(name):
 			frappe.enqueue("onechat.calling.ivr.run", name=name, enqueue_after_commit=True, queue="long", timeout=210)
 		else:
 			frappe.cache().set_value("onechat:voice:answer:" + name, answer, expires_in_sec=90)
+			set_deadline(doc, 90)
 		doc.prepared = 1
 	except Exception:
 		doc.status = "Failed"
 		doc.ended_at = now_datetime()
+		clear_waiting(doc)
 		terminate_media(name)
 	finally:
 		frappe.cache().delete_value("onechat:voice:offer:" + name)
@@ -160,21 +166,30 @@ def expire_calls():
 	"""Bound stale staging entries and release media; disabled on normal sites."""
 	if not enabled():
 		return
-	cutoff = add_to_date(now_datetime(), minutes=-3)
+	now = now_datetime()
+	cutoff = add_to_date(now, minutes=-3)
 	rows = frappe.get_all(CALL, filters={"status": ["in", ["Ringing", "IVR"]], "creation": ["<", cutoff]},
 		pluck="name", limit_page_length=100)
 	rows += frappe.get_all(CALL, filters={"status": "Queued", "queue_since": ["<", cutoff]},
 		pluck="name", limit_page_length=100)
-	for name in rows:
+	rows += frappe.get_all(CALL, filters={"status": "Ringing", "answer_deadline": ["<=", now]},
+		pluck="name", limit_page_length=100)
+	rows += frappe.get_all(CALL, filters={"status": "Queued", "queue_source": "Transfer", "answer_deadline": ["<=", now]},
+		pluck="name", limit_page_length=100)
+	for name in dict.fromkeys(rows):
 		doc = lock(name)
-		if doc and ((doc.status in ("Ringing", "IVR") and doc.creation < cutoff) or
-			(doc.status == "Queued" and doc.queue_since and doc.queue_since < cutoff)):
+		expired = bool(doc and doc.answer_deadline and get_datetime(doc.answer_deadline) <= now
+			and (doc.status == "Ringing" or (doc.status == "Queued" and doc.queue_source == "Transfer")))
+		if doc and (expired or (doc.status in ("Ringing", "IVR") and get_datetime(doc.creation) < cutoff) or
+			(doc.status == "Queued" and doc.queue_since and get_datetime(doc.queue_since) < cutoff)):
 			doc.status = "Missed"
 			doc.ended_at = now_datetime()
+			clear_waiting(doc)
 			doc.save(ignore_permissions=True)
 			frappe.cache().delete_value("onechat:voice:offer:" + name)
 			frappe.cache().delete_value("onechat:voice:answer:" + name)
 			frappe.enqueue("onechat.calling.ledger.terminate_media", name=name, enqueue_after_commit=True, queue="short")
+		frappe.db.commit()
 
 
 def terminate_media(name):
@@ -197,8 +212,10 @@ def expire_abandoned():
 		"agent_seen_at": ["<", cutoff]}, pluck="name", limit_page_length=100)
 	for name in rows:
 		doc = lock(name)
-		if doc and doc.status in ("Connected", "Held") and doc.agent_seen_at and doc.agent_seen_at < cutoff:
+		if doc and doc.status in ("Connected", "Held") and doc.agent_seen_at and get_datetime(doc.agent_seen_at) < cutoff:
 			doc.status = "Failed"
 			doc.ended_at = now_datetime()
+			clear_waiting(doc)
 			doc.save(ignore_permissions=True)
 			frappe.enqueue("onechat.calling.ledger.terminate_media", name=name, enqueue_after_commit=True, queue="short")
+		frappe.db.commit()

@@ -14,16 +14,16 @@ Both AGPL-3.0. The B02 media primitives adapt Whatomate WebRTC/DTMF code with so
 | V04 | Inbound browser calling | Real bidirectional WhatsApp audio; incoming ring; answer and hangup | Application-root persistent browser softphone, global incoming notices, mute/hold/transfer and heartbeat cleanup implemented; real browser and Meta tests pending |
 | V05 | Native IVR designer | Shared visual conventions; 8 core voice nodes; draft/publish/version validation | Separate Vue Flow canvas, inspector, immutable publication archive, restore-to-draft and offline simulation implemented; browser/Frappe UAT pending |
 | V06 | IVR runtime | Greetings, audio/TTS, DTMF menu and gather, callbacks, timing, goto, hangup | Published IVR runner integrated with bounded Opus prompts, optional local TTS, DTMF menus/gather, retries, timing, flow jumps and team/no-answer handoff; local RTP and mocked runner tests passed; offline graph simulation and routing trace added in B06; live Meta speech/DTMF and verified callbacks pending |
-| V07 | Team queues/transfers | Available agent, sticky route, rotation, hold/resume and no-answer fallback | Scoped team queues, blind transfers, optional 15s preferred/available-agent offers, final answer gate, expiry and notification implemented; B06 optional pre-rendered hold audio and cancellation tested through local Pion; reservation, attended transfer and live multi-agent UAT pending |
+| V07 | Team queues/transfers | Available agent, sticky route, rotation, hold/resume and no-answer fallback | Scoped team queues, blind transfers, optional 15s preferred/available-agent offers, final answer gate, expiry and notification implemented; B06 optional hold audio tested through local Pion; B07 opt-in durable answer reservations, queue deadlines, transfer loopback protection and queue workspace implemented; attended transfer and live multi-agent UAT pending |
 | V08 | Chat-to-call | Native voice_call CTA; reuse verified project/team context; no duplicate inbox | Native voice_call invitation through existing message ledger, account allowlist/service window/confirmation gates and chat rendering implemented; no live CTA delivery or sticky project-context routing verified |
-| V09 | Logs/recordings | Unified history, IVR path, missed call, private recording consent and retention | Call ledger, IVR node-type trace, first agent handoff, filtered/paged call history and visible-page duration/wait metrics implemented; B06 root published-revision provenance and permission-filtered node-type journey added; consent, recording, retention and full organizational analytics pending |
+| V09 | Logs/recordings | Unified history, IVR path, missed call, private recording consent and retention | Call ledger, IVR node-type trace, first agent handoff, filtered/paged call history and visible-page duration/wait metrics implemented; B06 root publication provenance and authorized IVR journey added; B07 recorded handoff and transfer counts on visible-page history; consent, recording, retention and full organizational analytics pending |
 | V10 | Outbound calling | Permission and geography eligibility checks; no unsupported calls | Planned |
 | A01 | Safe custom action backend | Registry, role and contact/document authorization, typed inputs, audit | Allowlisted handlers, per-action roles, contact scope, validation and request audit implemented; real Frappe permissions/transaction tests pending |
 | A02 | Action administration + inbox UI | Configure enabled actions; native menu, forms, validation and feedback | Native conversation action dialog and admin configuration implemented; browser UAT pending |
 | A03 | ERPNext actions | Permissioned ticket/task/meeting and existing record actions; duplicate protection | Thirteen actions including project status, task read/create/update and Helpdesk actions implemented; normal permissions and mocked tests passed; meeting and other actions pending |
 | H01 | Helpdesk local integration and customer ticket panel | Registry, explicit ERPNext/HD Customer mapping, permission-filtered pagination, UI and disconnect tests | Initial implementation and mocked unit tests passed; full runtime tests pending |
 | H02 | Helpdesk conversation actions | Permission-checked creation, linking, status and reply actions | Customer-scoped ticket create/status/priority/internal note/link/reply implemented; reply requires explicit confirmation and queued native Helpdesk agent method; real schema and email test pending |
-| R01 | Staging and release | Unit/integration/browser tests, real Meta inbound UAT, network and security checks, rollback | B04 Go and frontend builds passed; B06 Python regression (102), Go (12), sidecar binary and frontend production build passed; real Frappe database, browser, Meta and network UAT remain release gates |
+| R01 | Staging and release | Unit/integration/browser tests, real Meta inbound UAT, network and security checks, rollback | B04 Go and frontend builds passed; B07 Python regression (133) and frontend production build passed; unchanged B06 Go source previously passed 12 tests and binary build; real Frappe database, browser, Meta and network UAT remain release gates |
 
 Release gates: no modification of live Portal in this branch until authorized; test with isolated account/site first. Verify number-specific calling eligibility, WebRTC NAT/UDP/TURN, consent and storage, and source license obligations. No claim of live calling until real two-way audio is verified.
 
@@ -144,4 +144,41 @@ Evidence at source commit 2061998f366dba0a0fa9113232a6efeb80d272e6:
 - Migration adds OneChat IVR Revision and OneChat Voice Call.ivr_revision; previous publications overwritten before B06 cannot be reconstructed. The immediately preceding available snapshot is archived on the next publish, with subsequent revisions archived transactionally. No automatic bulk backfill. Offline simulation uses the captured root draft/time and currently readable linked published flows on each rehearsal request; linked flows can change between requests. It models successful input, retry exhaustion, handoff or no answer, not audio quality, actual queue latency or every media failure. Live traces store node types only, no prompts, SDP, keypad values or caller data in the trace.
 - Hold audio is optional (ONECHAT_VOICE_HOLD_ASSET), only from a trusted administrator-selected local Opus asset. If absent, hold stays silent; no music is supplied by the repository. Loopback used a synthetic Opus test packet, not actual music or Meta media. No attended transfer, durable agent reservation, recording/consent/retention, outbound call permission/calling, verified customer-facing lookup, unknown-caller routing or real integration UAT completed here.
 - No production deployment, migration, installed dependency changes, customer messages, live calls, or Meta configuration changes. Preserve the existing chatbot and other OneChat features. Manual UAT deferred per user direction; release gates remain.
+
+
+
+## B07 development increment — 2026-12-02
+
+Branch feature/voice-reservations-queues-b07, based on B06 merge 61a6e96cb7923eae1daed5bca59a06764bb4ba7e. PR #7. Twenty implementation increments (not twenty independent end-to-end milestone releases):
+
+| Increment | Deliverable | Status |
+|---|---|---|
+| B07.01 | Durable answer reservation fields on call ledger | Implemented |
+| B07.02 | Explicit per-account reservation opt-in | Implemented |
+| B07.03 | Serialized per-agent active-call and lease capacity check | Implemented |
+| B07.04 | Random per-attempt token, persisted digest, agent-bound validation | Implemented |
+| B07.05 | Short lease capped by hard answer deadline | Implemented |
+| B07.06 | Exclusive lease across competing agents and browser tabs | Implemented |
+| B07.07 | Permission and eligibility recheck at reservation and final answer | Implemented |
+| B07.08 | Token-bound cancellation and queue renotification | Implemented |
+| B07.09 | Bounded expiry sweep and lease cleanup on terminal events | Implemented |
+| B07.10 | Offer rotation excludes agents reserved on other calls | Implemented |
+| B07.11 | Cross-tab advisory capacity and redacted reservation state in call list | Implemented |
+| B07.12 | Direct-call deadline aligned with ephemeral answer TTL | Implemented |
+| B07.13 | IVR queue deadline bounded by runner budget and fallback | Implemented |
+| B07.14 | Slow media negotiation cannot claim an expired queue | Implemented |
+| B07.15 | Blind-transfer deadline and independent expiry handling | Implemented |
+| B07.16 | Authorized transfer-team choices and immediate loopback prevention | Implemented |
+| B07.17 | Browser reservation before microphone negotiation, bounded/cancellable pending connection | Implemented |
+| B07.18 | Pending connection countdown and global softphone state | Implemented |
+| B07.19 | Visible queue wait metrics, sorting, state and team filters | Implemented |
+| B07.20 | Handoff/transfer counters and visible-page call history metrics | Implemented |
+
+Evidence at source commit 75b462218a5a58260b9d3c95e1a26d185b1e6d11:
+- 133/133 isolated Python tests passed (31 new tests). Local final check job job_01M8VTX1ZR00E13BTS00PCPFEP exit 0; fresh Git archive of exact commit, compileall, and all 16 changed file blob hash comparisons succeeded in job job_01M8VTYAXN00NZ62ZF55NABQJV, exit 0. Tests use mocked Frappe and do not establish MariaDB lock behavior, real concurrent browser sessions, or Meta connectivity.
+- Frontend Vite production build: 2655 modules transformed, PWA generated, FRONTEND_CHECKS_PASS, job job_01M8VTTQS200EYYXWNHA3GRM1Y, exit 0. Existing workbox peer warnings remain. Frontend source was unchanged after the build copy and matches the committed blobs.
+- GitHub compare against B06 confirms no changed files under services/voice; B06's 12 Go tests and binary build apply to unchanged code. No new Go test run claimed.
+- New call ledger fields require isolated Frappe migration. Reservations are opt-in through onechat_voice_reservation_accounts, require registered Available agents, and are acquired on explicit answer click, not automatically assigned by the scheduler. Timed offers remain advisory before reservation; no promise of globally fair queue dispatch. The 45-second lease does not extend IVR or direct-call deadlines. The server rechecks hard deadline after local media negotiation; provider network latency after the final check can still exceed it. Real transaction isolation, deadlock/retry behavior, browser permission delays and concurrent-agent behavior need staging UAT.
+- Blind transfers have a 120-second answer deadline; no immediate return to the transferring agent while in that queue. Actual expired-call cleanup is scheduler-driven and not instantaneous. No attended or consultative transfer or automated fallback to the original agent. Prior historical handoff counts are not backfilled. Metrics cover visible loaded records, not total organizational analytics.
+- No production deployment, migration, provider calls, messages or Meta configuration changes. Existing chatbot/messaging preserved. Outbound permission/calling, recording/consent/retention, verified dynamic IVR lookup, unknown-caller routing and real integration acceptance remain outstanding.
 

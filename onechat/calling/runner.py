@@ -93,8 +93,10 @@ def run_graph(graph, transport, resolve_flow=None, *, clock=time.monotonic, slee
 		if kind == "transfer":
 			# Claim is the handoff boundary: the agent owns the call from here.
 			# If nobody claims, follow the published no-answer edge.
-			transport.queue(cfg["team"])
-			result = wait(cfg.get("timeout", 30), transport.claimed)
+			started = clock()
+			seconds = min(cfg.get("timeout", 30), max(0, deadline - started))
+			transport.queue(cfg["team"], seconds)
+			result = wait(max(0, started + seconds - clock()), transport.claimed)
 			if result or not transport.unqueue():
 				return "handed_off"
 			engine.advance("no_answer")

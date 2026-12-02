@@ -36,6 +36,6 @@ for name, attrs in {
     for attr in attrs: setattr(mod,attr,MagicMock())
     sys.modules[name]=mod
     parent, child=name.rsplit(".",1); setattr(sys.modules[parent],child,mod)
-suite=unittest.defaultTestLoader.loadTestsFromNames(["onechat.tests.test_ivr_graph","onechat.tests.test_ivr_runtime","onechat.tests.test_call_signaling","onechat.tests.test_action_contract","onechat.tests.test_conversation_actions","onechat.tests.test_helpdesk_integration","onechat.tests.test_voice_contracts","onechat.tests.test_voice_ledger","onechat.tests.test_helpdesk_action_updates","onechat.tests.test_ivr_runner","onechat.tests.test_ivr_staging","onechat.tests.test_voice_workspace","onechat.tests.test_b06"])
+suite=unittest.defaultTestLoader.loadTestsFromNames(["onechat.tests.test_ivr_graph","onechat.tests.test_ivr_runtime","onechat.tests.test_call_signaling","onechat.tests.test_action_contract","onechat.tests.test_conversation_actions","onechat.tests.test_helpdesk_integration","onechat.tests.test_voice_contracts","onechat.tests.test_voice_ledger","onechat.tests.test_helpdesk_action_updates","onechat.tests.test_ivr_runner","onechat.tests.test_ivr_staging","onechat.tests.test_voice_workspace","onechat.tests.test_b06","onechat.tests.test_b07"])
 result=unittest.TextTestRunner(verbosity=2).run(suite)
 sys.exit(not result.wasSuccessful())

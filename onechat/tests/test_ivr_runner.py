@@ -20,7 +20,7 @@ class Fake:
 		self.count += 1
 		return self.input if self.count == 2 else ""
 	def trace(self, kind): self.events.append(("trace", kind))
-	def queue(self, team): self.events.append(("queue", team))
+	def queue(self, team, seconds): self.events.append(("queue", team))
 	def claimed(self): return True if self.claim else None
 	def unqueue(self): self.events.append(("unqueue",)); return True
 

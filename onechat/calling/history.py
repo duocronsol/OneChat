@@ -8,7 +8,7 @@ from onechat.calling.ledger import CALL, FINAL
 from onechat.inbox import visibility
 
 FIELDS = ["name", "contact", "account", "status", "agent", "queue_team",
-	"started_at", "accepted_at", "first_agent_at", "ended_at"]
+	"started_at", "accepted_at", "first_agent_at", "ended_at", "handoff_count", "transfer_count", "last_handoff_at"]
 PAGE = 50
 
 
@@ -20,7 +20,10 @@ def seconds(start, end):
 
 def summarize(rows):
 	talk, waits, completed, missed, connected = [], [], 0, 0, 0
+	transferred, handoffs = 0, 0
 	for row in rows:
+		transferred += int(cint(row.get("transfer_count")) > 0)
+		handoffs += cint(row.get("handoff_count"))
 		if row.get("status") == "Completed":
 			completed += 1
 		if row.get("status") == "Missed":
@@ -33,7 +36,7 @@ def summarize(rows):
 		values = [v for v in values if v is not None]
 		return round(sum(values) / len(values)) if values else None
 	return {"total": len(rows), "completed": completed, "missed": missed,
-		"agent_connected": connected, "average_wait_seconds": average(waits),
+		"agent_connected": connected, "transferred_calls": transferred, "handoffs": handoffs, "average_wait_seconds": average(waits),
 		"average_after_handoff_seconds": average(talk)}
 
 

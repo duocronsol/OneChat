@@ -2,6 +2,7 @@ import { ref, shallowRef } from 'vue'
 import { call } from 'frappe-ui'
 
 const API = 'onechat.calling.agent'
+const LEASE_API = 'onechat.calling.reservations'
 
 function gather(pc, signal) {
   if (pc.iceGatheringState === 'complete') return Promise.resolve()
@@ -29,11 +30,24 @@ function createVoiceCall() {
   const state = ref('idle')
   const muted = ref(false)
   const remote = shallowRef(null)
-  let pc, stream, controller
+  const pending = ref(null)
+  const pendingDeadline = ref(0)
+  let pc, stream, controller, lease, pendingTimer
   let attempt = 0
+
+  function cancelLease(item) {
+    if (item?.token) return call(LEASE_API + '.cancel', { name: item.name, token: item.token }).catch(() => {})
+    return Promise.resolve()
+  }
 
   function release() {
     ++attempt
+    clearTimeout(pendingTimer)
+    const oldLease = lease
+    lease = null
+    if (oldLease) void cancelLease(oldLease)
+    pending.value = null
+    pendingDeadline.value = 0
     controller?.abort()
     controller = null
     if (pc) {
@@ -57,13 +71,40 @@ function createVoiceCall() {
     const id = ++attempt
     let claimed = ''
     busy.value = true
-    state.value = 'connecting'
+    state.value = 'reserving'
+    pending.value = row
     controller = new AbortController()
     const signal = controller.signal
     try {
-      const audio = await navigator.mediaDevices.getUserMedia({ audio: true, video: false })
+      const reserved = await call(LEASE_API + '.reserve', { name: row.name })
+      if (id !== attempt) {
+        await cancelLease({ name: row.name, token: reserved.token })
+        return
+      }
+      if (reserved.required && (!reserved.token || reserved.seconds <= 0)) {
+        await cancelLease({ name: row.name, token: reserved.token })
+        throw new Error('Call reservation expired.')
+      }
+      lease = reserved.required ? { name: row.name, token: reserved.token } : null
+      const seconds = reserved.required ? Math.min(45, reserved.seconds) : 45
+      pendingDeadline.value = Date.now() + seconds * 1000
+      pendingTimer = setTimeout(() => { if (id === attempt && !active.value) release() }, seconds * 1000)
+      state.value = 'microphone'
+      // The browser permission dialog itself cannot be cancelled. Stop any
+      // media stream that arrives after the reservation or attempt ends.
+      const audio = await new Promise((resolve, reject) => {
+        const abort = () => reject(new Error('Call connection cancelled or expired.'))
+        signal.addEventListener('abort', abort, { once: true })
+        navigator.mediaDevices.getUserMedia({ audio: true, video: false }).then(media => {
+          signal.removeEventListener('abort', abort)
+          if (signal.aborted || id !== attempt) { media.getTracks().forEach(track => track.stop()); reject(new Error('Call connection cancelled.')) }
+          else resolve(media)
+        }, error => { signal.removeEventListener('abort', abort); reject(error) })
+        if (signal.aborted) abort()
+      })
       if (id !== attempt) { audio.getTracks().forEach(track => track.stop()); return }
       stream = audio
+      state.value = 'negotiating'
       const iceServers = await call(API + '.ice_config')
       if (id !== attempt) return
       const peer = new RTCPeerConnection({ iceServers })
@@ -80,7 +121,11 @@ function createVoiceCall() {
       await peer.setLocalDescription(await peer.createOffer())
       await gather(peer, signal)
       if (id !== attempt) return
-      const result = await call(API + '.answer', { name: row.name, sdp: peer.localDescription.sdp })
+      // The server now owns the claim under its row lock. Do not cancel the
+      // lease timer during the final RPC and accidentally abandon a live claim.
+      clearTimeout(pendingTimer)
+      state.value = 'connecting'
+      const result = await call(API + '.answer', { name: row.name, sdp: peer.localDescription.sdp, reservation_token: lease?.token })
       if (result.error) throw new Error(result.error)
       if (!result.sdp) throw new Error('No remote media answer')
       if (id !== attempt) {
@@ -88,12 +133,15 @@ function createVoiceCall() {
         return
       }
       claimed = row.name
+      lease = null
+      pending.value = null
+      pendingDeadline.value = 0
       active.value = result.call
       await peer.setRemoteDescription({ type: 'answer', sdp: result.sdp })
     } catch (err) {
       if (claimed && id === attempt) await call(API + '.command', { name: claimed, op: 'hangup' }).catch(() => {})
-      if (id === attempt) release()
-      throw err
+      if (id === attempt) { release(); throw err }
+      // An explicitly cancelled or expired attempt cannot update a new call.
     } finally {
       if (id === attempt) busy.value = false
     }
@@ -132,7 +180,7 @@ function createVoiceCall() {
     if (!['Connected', 'Held'].includes(result.status)) release()
     else active.value = result
   }
-  return { active, busy, state, muted, remote, answer, toggleMute, control, transfer, heartbeat, release }
+  return { active, busy, state, muted, remote, pending, pendingDeadline, answer, toggleMute, control, transfer, heartbeat, release }
 }
 
 // One media session for the lifetime of the OneChat SPA, not per route.

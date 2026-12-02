@@ -9,6 +9,7 @@ from onechat.calling.publish import parse_graph, validate_publish
 from onechat.calling.runner import run_graph
 from onechat.calling.signaling import SignalError
 from onechat.inbox import accounts
+from onechat.calling import reservations
 
 FLOW = "OneChat IVR Flow"
 
@@ -86,7 +87,7 @@ class Transport:
 	def trace(self, kind):
 		self.steps.append(kind)
 
-	def queue(self, team):
+	def queue(self, team, seconds):
 		doc = lock(self.name)
 		if not doc or doc.status != "IVR" or not team_allowed(doc.account, team):
 			frappe.db.rollback()
@@ -94,6 +95,7 @@ class Transport:
 		doc.status = "Queued"
 		doc.queue_team = team
 		doc.queue_since = now_datetime()
+		reservations.set_deadline(doc, seconds, now=doc.queue_since, source="IVR")
 		doc.save(ignore_permissions=True)
 		from onechat.calling.notify import incoming
 		incoming(doc)
@@ -111,6 +113,7 @@ class Transport:
 		doc.status = "IVR"
 		doc.queue_team = None
 		doc.queue_since = None
+		reservations.clear_waiting(doc)
 		doc.save(ignore_permissions=True)
 		frappe.db.commit()
 		return True
@@ -136,6 +139,7 @@ def run(name):
 	if doc.status in ("IVR", "Queued") and not doc.first_agent_at:
 		doc.status = "Completed" if result == "ended" else "Failed"
 		doc.ended_at = now_datetime()
+		reservations.clear_waiting(doc)
 		doc.save(ignore_permissions=True)
 		frappe.db.commit()
 		terminate_media(name)
