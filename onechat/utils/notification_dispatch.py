@@ -23,7 +23,7 @@ def enqueue_plain(rule, doc, event):
     if not isinstance(seen, set):
         seen = set()
         doc.flags.onechat_plain_notification_events = seen
-    key = (rule.name, event)
+    key = (rule.name, event, str(doc.get("modified") or ""))
     if key in seen:
         return
     frappe.enqueue("onechat.utils.notification_dispatch.deliver_plain",
