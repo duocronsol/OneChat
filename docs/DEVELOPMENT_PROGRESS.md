@@ -527,3 +527,35 @@ return semantics, richer call trigger conditions, unknown callers and
 actual audio/DTMF/browser tour UAT remain outstanding. Existing onboarding
 checklist persists completed steps; individual tour screen persistence
 across reload is not newly implemented.
+
+
+## B16 — authenticated unmatched caller entry and call failure diagnostics
+
+Portal live read-only inventory (job job_01M8WWRH8E00V4F3F82W8HVZ1J
+exit 0): B15 deployed, duocron calling enabled, one Missed call. The
+configured TTS, FFmpeg and prompt paths exist; actual playback not tested.
+Receipt check job job_01M8WWS0J100GQYX8RCYPPCDKT exit 0 showed
+offer_received=true, contact=false, prepared=false, provider_accepted=false.
+The stored remote identifier was not a valid 7–15 digit phone number;
+no exact contact match. No raw caller identity or SDP extracted.
+
+Implemented eleven related increments: separate opaque provider ID and
+explicit phone field; reject conflicting numeric identities; exact
+account-scoped match using explicit phone; late match on connect without
+overwriting an existing contact; enqueue unmatched signed inbound offers;
+allow static public IVR preparation; validate route before negotiating
+media; reject invalid local answers; preserve private actions and agent
+queue contact requirements with no-answer fallback; fixed failure_stage
+field and cache cleanup; readiness reports signed receipt separately
+from acceptance and redacted failure details.
+
+Final tests at 6020f0d28fccc6e3b6e92cfbd6de55c868552908:
+269 isolated voice/action regressions (11 new), 11 deployment tests,
+compileall and diff check passed (job job_01M8WX0Z5J00KHRZDCK2D1GFAZ
+exit 0). Frontend and Go unchanged. Additive DocType field requires sync.
+Public IVR does not register contacts, enable unknown caller agent
+handoff, or infer an opaque user's number; chat follow-up and private
+data access remain denied. Existing call rows are not rewritten; real
+provider answer, audio, DTMF and unknown-caller transfer remain unverified.
+One consolidated development batch, not forty independent completed
+releases. Fresh-host lifecycle and full mixed-channel subflows remain open.
