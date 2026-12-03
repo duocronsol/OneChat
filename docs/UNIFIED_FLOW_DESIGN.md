@@ -207,3 +207,44 @@ trigger conditions and deterministic conflict preview. A voice jump is
 currently terminal transfer, not a returning cross-channel subroutine.
 Do not silently execute an unsupported mixed graph. Full fresh-host
 provisioning and real inbound audio remain separate acceptance gates.
+
+
+## Planned multilingual IVR and live interpretation
+
+The native WhatsApp Call trigger continues to own entry; language selection
+is a normal IVR menu/action, not a separate account-level root. Example:
+press 1 English, 2 Espanol, 3 Hindi. Each branch updates a typed call
+language variable, plays localized published prompts and passes context
+to linked flows and agent routing. Validate each locale's prompt assets
+before activating the publication; cache identity must include site,
+locale, model/version, voice, speed and normalized exact prompt content.
+Static prompts are pre-generated; never rely on in-call model loading.
+
+Agent profile: preferred listening/speaking language, supported languages
+and interpretation preference. Account policy: allowed languages, default
+locale, voice profiles, native language routing priority, translation
+mode (off/captions/voice), approved providers, limits and fallback.
+Agent call controls: caller/agent language, interpretation status, switch
+or pause, original/translated captions, repeat/clarification and manual
+handoff. Preserve DTMF and native call state/permission checks.
+
+Media architecture: caller RTP -> speech recognition/translation/synthesis
+(or streaming speech-to-speech) -> agent audio; agent RTP -> independent
+reverse direction -> caller audio. Do not feed generated speech back into
+recognition. Use bounded streaming queues, endpointing, interruption
+handling, cancellation, pacing, echo/overlap protection, language change
+and transfer cleanup. Keep direct audio path available with clear
+disclosure; don't mix competing audio streams without deliberate design.
+
+Release stages: multilingual prompt generation and previews; typed
+language context and language-aware routing; separate-device audio UAT;
+caption-only translation; streaming synthesized interpretation; production
+hardening and capacity tests. Local processing preferred subject to
+quality and capacity. Optional external provider only with explicit
+configuration, privacy/consent controls, cost limits and permitted data
+handling. Retention off by default; no audio/transcript logs. Evaluation
+must measure latency distribution, recognition/translation fidelity for
+business details, overlap handling, failed-provider fallback, multi-site
+permissions and resource isolation. Initial target language pairs:
+English <-> Spanish, English <-> Hindi and Spanish <-> Hindi; support
+actual tested pairs rather than promising every model language.
