@@ -64,3 +64,12 @@ class TestVoiceLedger(TestCase):
 			with self.assertRaises(PermissionError):
 				agent.command("call", "hold")
 			control.assert_not_called()
+
+	def test_unknown_signed_offer_is_queued_for_public_ivr(self):
+		doc=MagicMock()
+		doc.status,doc.peer,doc.contact,doc.offer_received="Ringing","opaque.abc",None,0
+		event=CallEvent("123","call","connect","USER_INITIATED",doc.peer,"1","v=0","offer")
+		with patch.object(ledger,"lock",return_value=doc),patch.object(ledger.frappe,"cache"),patch.object(ledger.frappe,"enqueue") as enqueue:
+			ledger.record("a",event)
+			enqueue.assert_called_once_with("onechat.calling.ledger.prepare",name=ledger.call_key("a","call"),enqueue_after_commit=True,queue="short")
+			self.assertEqual(doc.offer_received,1)
