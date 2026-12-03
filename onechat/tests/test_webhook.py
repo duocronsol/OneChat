@@ -143,3 +143,40 @@ class TestMessageStatus(IntegrationTestCase):
 
 	def test_unknown_message_is_ignored(self):
 		webhook.update_message_status({"id": "wamid.unknown", "status": "read"})
+
+
+class TestIncomingMedia(UnitTestCase):
+	def test_voice_note_saved_as_private_attachment(self):
+		doc = MagicMock(name="message")
+		doc.name = "message"
+		file = MagicMock()
+		file.save.return_value.file_url = "/private/files/voice.ogg"
+		with (
+			patch.object(webhook, "insert", return_value=doc),
+			patch.object(webhook, "download_media", return_value=(b"audio", "audio/ogg")),
+			patch.object(webhook.frappe, "get_doc", return_value=file) as create,
+			patch.object(webhook.frappe.db, "savepoint"),
+		):
+			webhook.receive_media({"type":"audio","audio":{"id":"media","filename":"voice.ogg"}}, {}, MagicMock())
+			self.assertEqual(create.call_args.args[0]["is_private"], 1)
+			self.assertEqual(create.call_args.args[0]["attached_to_name"], "message")
+			self.assertEqual(doc.attach, "/private/files/voice.ogg")
+
+	def test_attachment_failure_keeps_incoming_message(self):
+		doc = MagicMock()
+		doc.name = "message"
+		with (
+			patch.object(webhook, "insert", return_value=doc) as insert,
+			patch.object(webhook, "download_media", side_effect=PermissionError),
+			patch.object(webhook.frappe.db, "savepoint"),
+			patch.object(webhook.frappe.db, "rollback") as rollback,
+			patch.object(webhook.frappe.db, "set_value") as write,
+			patch.object(webhook.frappe.db, "get_value", return_value="contact"),
+			patch.object(webhook.frappe, "log_error"),
+			patch("onechat.inbox.conversations.publish") as publish,
+		):
+			webhook.receive_media({"type":"audio","audio":{"id":"media"}}, {}, MagicMock())
+			insert.assert_called_once()
+			rollback.assert_called_once_with(save_point="onechat_inbound_media")
+			self.assertEqual(write.call_args.args[2], "error_message")
+			publish.assert_called_once_with("contact", "message")
