@@ -30,7 +30,7 @@ def own_row(device_id, lock=False):
         for_update=lock)
 
 
-@frappe.whitelist(methods=["GET"])
+@frappe.whitelist(methods=["GET", "POST"])
 def configuration():
     guard()
     key = push_identity.published()
@@ -66,7 +66,7 @@ def enroll(subscription):
     return {"id": device_id, "expires_at": str(expires)}
 
 
-@frappe.whitelist(methods=["GET"])
+@frappe.whitelist(methods=["GET", "POST"])
 def devices():
     guard()
     return [{"id": row.name, "expires_at": str(row.expires_at)}
