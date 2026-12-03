@@ -559,3 +559,44 @@ data access remain denied. Existing call rows are not rewritten; real
 provider answer, audio, DTMF and unknown-caller transfer remain unverified.
 One consolidated development batch, not forty independent completed
 releases. Fresh-host lifecycle and full mixed-channel subflows remain open.
+
+
+## B17 — repair deployed media negotiation and add local preflight
+
+After B16 deployment (job job_01M8WX2ZP900FGE91THSZZ93TC exit 0:
+database/config backup, additive DocType reload, four services active,
+HTTP recovered 502 to 200), real Portal read-only verification
+job job_01M8WX600F001CXGMY5NA1B0ZR exit 0 identified a second signed
+incoming offer that reached routing and failed media negotiation.
+
+Reproduced local failure: signed synthetic offer returned HTTP 409
+negotiation failed (job job_01M8WX912000A094069WSH78W3 exit 0);
+a valid Pion-generated offer also failed in the live service
+(job job_01M8WXCZG3005VW31MG9KK21ZD exit 0). Isolated Go public-address
+rewrite test passed without the service restriction. Exact sandbox
+reproduction job job_01M8WXFGR9001SH2B40H59DJD9 exit 0:
+without AF_NETLINK, Pion failed creating network with netlinkrib
+address family not supported; with AF_NETLINK, the same test passed.
+The missing address family was the confirmed local negotiation blocker.
+
+Host remediation job job_01M8WXGHKV00SY412SPXKDCPFX exit 0: zero active
+calls before restart, narrowly scoped systemd drop-in allowing AF_NETLINK,
+empty capability bounding set, NoNewPrivileges, ProtectHome and
+ProtectSystem=strict retained. Voice service active; Portal HTTP 200.
+Generated offer returned answer and candidate in 0.1 seconds and closed
+successfully (job job_01M8WXHCFR00JBN4CZPN1FW2WN exit 0); fixed synthetic
+offer also succeeded in 0.02 seconds with cleanup
+(job job_01M8WXJDN0005F2AV877N95BNF exit 0).
+
+Implemented versioned host drop-in, public-IP Go regression, synthetic
+negotiation and cleanup readiness gate, install/migrate diagnostic,
+fixed service rejection error preservation, and test coverage. Exact
+source d39ac1cdfba9d3d83564b72432c33bf89e4f2f1a passed 273 voice/action
+regressions, 11 deployment tests, compileall, diff check, and Go
+media/service suites (job job_01M8WXNFJV00V0NHMY2AEAPHKA exit 0).
+No Go production source, frontend or schema change. Existing binary
+remains installed; tested systemd change is not a new binary build.
+No Meta credentials/subscriptions changed, no provider calls placed.
+Fresh-host automated provisioning, live remote acceptance/audio/DTMF,
+anonymous agent handoff and full mixed-channel subflows remain open.
+B16 and B17 are two consolidated batches, not forty complete releases.
