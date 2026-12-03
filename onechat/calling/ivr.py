@@ -91,7 +91,7 @@ class Transport:
 
 	def chat_available(self):
 		from onechat.calling.chat_handoff import enabled_for
-		return enabled_for(self.doc.account)
+		return bool(self.doc.contact and enabled_for(self.doc.account))
 
 	def request_chat(self, message):
 		self.chat_request = message
@@ -135,9 +135,9 @@ class Transport:
 
 	def queue(self, team, seconds):
 		doc = lock(self.name)
-		if not doc or doc.status != "IVR" or not team_allowed(doc.account, team):
+		if not doc or doc.status != "IVR" or not doc.contact or not team_allowed(doc.account, team):
 			frappe.db.rollback()
-			raise SignalError("Team is unavailable.")
+			return False
 		doc.status = "Queued"
 		doc.queue_team = team
 		doc.queue_user = None
@@ -147,6 +147,7 @@ class Transport:
 		from onechat.calling.notify import incoming
 		incoming(doc)
 		frappe.db.commit()
+		return True
 
 	def queue_user(self, user, seconds):
 		from onechat.calling.direct_agent import eligible
@@ -207,6 +208,8 @@ def run(name):
 		from onechat.calling.chat_handoff import stage
 		pending = result == "chat_requested" and stage(doc, transport.chat_request)
 		doc.status = "Completed" if result in ("ended", "chat_requested") else "Failed"
+		if doc.status == "Failed":
+			doc.failure_stage = "ivr_runtime"
 		doc.ended_at = now_datetime()
 		reservations.clear_waiting(doc)
 		doc.save(ignore_permissions=True)
