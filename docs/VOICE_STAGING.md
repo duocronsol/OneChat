@@ -356,3 +356,27 @@ session even on failure. No Meta provider call, customer contact or
 message is involved. It can fail temporarily at service capacity or if
 ICE gathering fails. It is not a two-peer live connection or proof of
 remote audio, DTMF, firewall/NAT reachability, TURN or browser quality.
+
+
+## B18: local neural speech pilot
+
+The existing voice service uses an exact UTF-8 text SHA-256 .ogg asset
+cache before its eSpeak fallback. For a trusted deployment operator,
+tools/render_neural_prompts.py renders a JSON list of static text prompts
+from stdin in a private staging directory, using isolated kokoro-onnx
+0.6.1 and the pinned Kokoro v1.0 INT8 model and voices bundle from
+https://github.com/thewh1teagle/kokoro-onnx/releases/tag/model-files-v1.1.
+Both model digests are checked in the renderer. Kokoro model: Apache-2.0
+(https://huggingface.co/hexgrad/Kokoro-82M). Retain upstream package and
+model notices, and review dependencies/licenses for production packaging.
+The renderer supports English US/GB profiles and bounded speed, limits CPU
+affinity, clips finite mono audio to PCM WAV, encodes using existing FFmpeg
+to 48kHz 20ms Opus and writes create-only cache files. Use an isolated
+environment; do not install model dependencies into the Frappe bench venv.
+Validate each staged asset with TestStagedNeuralPromptAssets and FFmpeg
+decode before installing into the site's trusted prompt directory, never
+overwrite an unrelated asset, never commit actual customer prompts or
+audio. Existing service cache is read on each prompt; no restart required.
+Rollback removes only newly installed pilot assets with matching digests.
+This is NOT the completed native publish-time workflow, configurable voice
+profile, audio preview or fresh-server neural provisioning mechanism.
