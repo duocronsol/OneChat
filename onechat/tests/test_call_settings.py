@@ -152,3 +152,22 @@ class TestCallSettings(TestCase):
             self.assertNotIn("short",str(result))
             self.assertNotIn("127.0.0.1",str(result))
             probe.assert_not_called()
+
+    def test_receipt_status_distinguishes_offer_from_accept(self):
+        self.assertEqual(s.receipt_status(None)[0],"warning")
+        row=SimpleNamespace(status="Missed",creation="test",contact=None,offer_received=1,prepared=0,provider_accepted=0)
+        state,detail=s.receipt_status(row)
+        self.assertEqual(state,"warning")
+        self.assertIn("Signed incoming offer received",detail)
+        self.assertIn("public IVR",detail)
+        row.prepared=row.provider_accepted=1
+        self.assertEqual(s.receipt_status(row)[0],"ok")
+
+    def test_receipt_status_uses_fixed_failure_messages(self):
+        row=SimpleNamespace(status="Failed",creation="test",contact="private-contact",offer_received=1,prepared=0,provider_accepted=0,failure_stage="provider_accept")
+        state,detail=s.receipt_status(row)
+        self.assertEqual(state,"warning")
+        self.assertIn("Provider accept did not complete",detail)
+        self.assertNotIn("private-contact",detail)
+        row.failure_stage="sensitive provider error"
+        self.assertNotIn(row.failure_stage,s.receipt_status(row)[1])
