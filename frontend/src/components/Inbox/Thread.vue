@@ -277,7 +277,7 @@
                 <span class="min-w-0 truncate">{{ activityText(item.event) }}</span>
                 <span class="shrink-0 tabular-nums text-ink-gray-4">{{ dayjs(item.event.creation).format('h:mm a') }}</span>
               </p>
-              <CallActivity v-else-if="item.kind === 'call'" :row="item.message" />
+              <CallActivity v-else-if="item.kind === 'call'" :row="item.message" @reviewed="loadCallActivity" />
               <NoteBubble
                 v-else-if="item.kind === 'note'"
                 :note="item.message"
