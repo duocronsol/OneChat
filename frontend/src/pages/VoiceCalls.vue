@@ -39,6 +39,7 @@
         <Button variant="ghost" :label="__('Conversation')" :disabled="busy" @click="router.push({ name: 'Inbox', params: { contact: row.contact } })" />
       </div>
     </div>
+    <InternalDirectory v-if="!embedded" />
     <VoiceHistoryPanel />
   </div>
 </template>
@@ -48,6 +49,8 @@ import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { Badge, Button, ErrorMessage, FormControl, call } from 'frappe-ui'
 import VoiceHistoryPanel from '@/components/Inbox/VoiceHistoryPanel.vue'
+import InternalDirectory from '@/components/Inbox/InternalDirectory.vue'
+import { useSocket } from '@/data/socket'
 import { embedded } from '@/data/embed'
 import AppHeader from '@/components/Layouts/AppHeader.vue'
 import { useVoiceCall } from '@/composables/useVoiceCall'
@@ -89,6 +92,7 @@ const error = ref('')
 const loadError = ref('')
 const { active, busy, answer } = useVoiceCall()
 let timer
+let socket
 let alive = true
 async function load() {
   if (loading.value || !alive) return
@@ -110,7 +114,11 @@ async function accept(row) {
 }
 onMounted(() => {
   load()
+  if (!embedded) {
+    socket=useSocket()
+    socket.on('onechat_call_activity',load)
+  }
   timer = setInterval(load, 4000)
 })
-onBeforeUnmount(() => { alive = false; clearInterval(timer) })
+onBeforeUnmount(() => { alive = false; clearInterval(timer); socket?.off('onechat_call_activity',load) })
 </script>
