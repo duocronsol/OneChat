@@ -12,11 +12,12 @@
   </div>
 </template>
 <script setup>
-import { onMounted, onBeforeUnmount, ref } from 'vue'
+import { computed, onMounted, onBeforeUnmount, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { Button, ErrorMessage, call } from 'frappe-ui'
 import { useVoiceCall } from '@/composables/useVoiceCall'
 import { useSocket } from '@/data/socket'
+import { notifications, ringIncoming } from '@/data/notifications'
 import { errorMessage } from '@/utils/format'
 import { translate as __ } from '@/translation'
 const route = useRoute()
@@ -27,6 +28,26 @@ let alive = true
 let loading = false
 let timer
 let socket
+let ringTimer
+let desktopNotice
+const ringKey = computed(() => !active.value && !busy.value && incoming.value?.can_answer ? incoming.value.name : null)
+function stopRinging() {
+  clearInterval(ringTimer)
+  ringTimer = undefined
+  desktopNotice?.close()
+  desktopNotice = undefined
+}
+function startRinging(key) {
+  stopRinging()
+  if (!key || !notifications.loaded || !notifications.settings.events.incoming_calls) return
+  const open = () => { if (incoming.value?.contact) router.push({ name: 'Inbox', params: { contact: incoming.value.contact } }) }
+  desktopNotice = ringIncoming(key, open, true)
+  ringTimer = setInterval(() => {
+    if (ringKey.value !== key) { stopRinging(); return }
+    ringIncoming(key, open)
+  }, 3000)
+}
+watch([ringKey, () => notifications.loaded, () => notifications.settings.events.incoming_calls], ([key]) => startRinging(key))
 async function refresh() {
   if (!alive || loading) return
   loading = true
@@ -51,12 +72,17 @@ onMounted(() => {
   socket = useSocket()
   socket.on('onechat_voice_incoming', refresh)
   socket.on('connect', refresh)
+  window.addEventListener('focus', refresh)
+  window.addEventListener('online', refresh)
   refresh()
-  timer = setInterval(refresh, 6000)
+  timer = setInterval(refresh, 4000)
 })
 onBeforeUnmount(() => {
   alive = false
   clearInterval(timer)
+  stopRinging()
+  window.removeEventListener('focus', refresh)
+  window.removeEventListener('online', refresh)
   socket?.off('onechat_voice_incoming', refresh)
   socket?.off('connect', refresh)
 })
