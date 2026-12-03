@@ -11,6 +11,18 @@ from onechat.workspace import push_policy, push_delivery
 
 def execute():
     assert frappe.session.user == "Administrator"
+    # Explicit user preference and quiet-time checks, with no real edits.
+    from onechat.workspace import notifications
+    from datetime import datetime
+    with patch.object(push_policy,"can_use_app",return_value=True), patch.object(frappe.db,"get_value",return_value=1), patch.object(frappe.db,"exists",return_value=True), patch.object(notifications,"stored",return_value={"desktop":0}):
+        assert push_policy.permitted("test-user","call") is False
+    with patch.object(push_policy,"can_use_app",return_value=True), patch.object(frappe.db,"get_value",return_value=1), patch.object(frappe.db,"exists",return_value=True), patch.object(notifications,"stored",return_value={"quiet":1,"quiet_from":"21:00","quiet_to":"08:00"}), patch.object(push_policy,"now_datetime",return_value=datetime(2026,12,3,23,0)):
+        assert push_policy.permitted("test-user","call") is False
+    with patch.object(push_policy.accounts,"can_use",return_value=False):
+        assert push_policy.shown("test-user","account","team") is False
+    with patch.object(push_policy.accounts,"can_use",return_value=True), patch.object(frappe.db,"get_value",return_value="Active"), patch.object(frappe.defaults,"get_user_default",return_value='["account"]'):
+        assert push_policy.shown("test-user","account","team") is False
+    print("desktop_quiet_and_account_policy",True)
     base = frappe.db.count(o.DELIVERY)
     source = "synthetic-" + secrets.token_hex(12)
     endpoint = "https://fcm.googleapis.com/fcm/send/" + secrets.token_hex(16)
