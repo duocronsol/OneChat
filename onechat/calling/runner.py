@@ -48,6 +48,9 @@ def run_graph(graph, transport, resolve_flow=None, *, clock=time.monotonic, slee
 				raise CallStopped()
 		finally:
 			transport.stop()
+		finished = getattr(transport, "prompt_finished", None)
+		if finished:
+			finished()
 
 	while True:
 		alive()
