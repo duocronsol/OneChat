@@ -22,16 +22,14 @@
   {
    "fieldname": "user",
    "label": "User",
-   "fieldtype": "Link",
-   "options": "User",
+   "fieldtype": "Data",
    "reqd": 1,
    "search_index": 1
   },
   {
    "fieldname": "call",
    "label": "Call",
-   "fieldtype": "Link",
-   "options": "OneChat Voice Call",
+   "fieldtype": "Data",
    "reqd": 1,
    "search_index": 1
   },
