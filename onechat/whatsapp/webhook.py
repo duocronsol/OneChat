@@ -4,7 +4,6 @@ import json
 import mimetypes
 
 import frappe
-import requests
 from frappe.utils import add_days, now_datetime
 from frappe.utils.password import get_decrypted_password
 from werkzeug.wrappers import Response
@@ -324,14 +323,10 @@ def receive_media(message, base, account):
 
 
 def download_media(account, media_id):
-	headers = {"Authorization": f"Bearer {account.get_password('token')}"}
-	info = requests.get(f"{account.url}/{account.version}/{media_id}/", headers=headers, timeout=20)
-	info.raise_for_status()
-	data = info.json()
+	from frappe.utils.file_manager import get_max_file_size
+	from onechat.whatsapp.inbound_media import fetch
 
-	response = requests.get(data["url"], headers=headers, timeout=60)
-	response.raise_for_status()
-	return response.content, data.get("mime_type")
+	return fetch(account, media_id, get_max_file_size())
 
 
 def failure_reason(status):
