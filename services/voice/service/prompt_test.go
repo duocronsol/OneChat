@@ -7,6 +7,7 @@ import (
  "encoding/hex"
  "os"
  "path/filepath"
+ "sort"
  "testing"
  "time"
 
@@ -110,9 +111,10 @@ func TestStagedNeuralPromptPlayback(t *testing.T) {
    defer s.Close()
    caller,err:=media.NewPeer(media.Config{},"neural-caller");if err!=nil{t.Fatal(err)};defer caller.Close()
    ctx,cancel:=context.WithTimeout(context.Background(),40*time.Second);defer cancel()
-   ready:=make(chan struct{},1);got:=make(chan []byte,len(expected)+10)
+   type receivedFrame struct { payload []byte; sequence uint16; stamp uint32; received time.Time }
+   ready:=make(chan struct{},1);got:=make(chan receivedFrame,len(expected)+10)
    caller.Connection.OnConnectionStateChange(func(st webrtc.PeerConnectionState){if st==webrtc.PeerConnectionStateConnected{select{case ready<-struct{}{}:default:}}})
-   caller.Connection.OnTrack(func(track *webrtc.TrackRemote,_ *webrtc.RTPReceiver){for{p,_,e:=track.ReadRTP();if e!=nil{return};select{case got<-append([]byte(nil),p.Payload...):default:}}})
+   caller.Connection.OnTrack(func(track *webrtc.TrackRemote,_ *webrtc.RTPReceiver){for{p,_,e:=track.ReadRTP();if e!=nil{return};select{case got<-receivedFrame{append([]byte(nil),p.Payload...),p.SequenceNumber,p.Timestamp,time.Now()}:default:}}})
    offer,err:=caller.Offer(ctx);if err!=nil{t.Fatal(err)}
    r:=Request{Site:s.Site,Account:"123",Call:"neural",Op:"caller_offer",SDP:offer}
    code,res:=signed(t,s,r,"offer");if code!=200{t.Fatal("offer failed")}
@@ -121,9 +123,21 @@ func TestStagedNeuralPromptPlayback(t *testing.T) {
    r.SDP="";r.Op="play";r.Prompt=prompt
    if code,_=signed(t,s,r,"play");code!=200{t.Fatal("play rejected")}
    // Require the real RTP payload sequence and completed playback.
-   for _,frame:=range expected {
-    select{case packet:=<-got:if !bytes.Equal(packet,frame){t.Fatal("audio payload differs")}
+   var previous receivedFrame
+   var gaps []time.Duration
+   for i,frame:=range expected {
+    select{case packet:=<-got:
+     if !bytes.Equal(packet.payload,frame){t.Fatal("audio payload differs")}
+     if i>0 {
+      if packet.sequence-previous.sequence!=1||packet.stamp-previous.stamp!=960{t.Fatal("non-continuous RTP clock")}
+      gaps=append(gaps,packet.received.Sub(previous.received))
+     }
+     previous=packet
     case <-ctx.Done():t.Fatal("audio packet timeout")}
+   }
+   if len(gaps)>0 {
+    sort.Slice(gaps,func(i,j int)bool{return gaps[i]<gaps[j]})
+    t.Logf("frames=%d median_gap=%v p95_gap=%v max_gap=%v",len(expected),gaps[len(gaps)/2],gaps[(len(gaps)-1)*95/100],gaps[len(gaps)-1])
    }
    r.Prompt="";r.Op="status"
    code,res=signed(t,s,r,"status");if code!=200||res["playback"]!="done"{
