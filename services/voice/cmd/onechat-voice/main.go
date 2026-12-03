@@ -23,7 +23,7 @@ func main(){
  host,_,err:=net.SplitHostPort(addr);if err!=nil{log.Fatal("invalid listen address")}
  // Only bind to loopback. For a separate host, use an authenticated TLS reverse proxy.
  if ip:=net.ParseIP(host);ip==nil||!ip.IsLoopback(){log.Fatal("control listener must be loopback")}
- cfg:=media.Config{PublicIP:os.Getenv("ONECHAT_VOICE_PUBLIC_IP")}
+ cfg:=media.Config{PublicIP:os.Getenv("ONECHAT_VOICE_PUBLIC_IP"),BindIP:os.Getenv("ONECHAT_VOICE_BIND_IP")}
  if raw:=os.Getenv("ONECHAT_VOICE_ICE_JSON");raw!=""{
   if err=json.Unmarshal([]byte(raw),&cfg.ICEServers);err!=nil{log.Fatal("invalid ICE configuration")}
  }

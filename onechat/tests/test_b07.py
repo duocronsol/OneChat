@@ -229,7 +229,7 @@ class TestReservations(TestCase):
 			send.assert_not_called()
 
 	def test_terminal_webhook_releases_lease(self):
-		doc = leased(peer="123456789",call_id="call")
+		doc = leased(peer="123456789",call_id="call",ivr_first_prompt_at=NOW)
 		event = CallEvent("123","call","terminate","USER_INITIATED",doc.peer,"1")
 		with patch.object(ledger,"lock",return_value=doc), patch.object(ledger.frappe,"enqueue") as enqueue:
 			ledger.record("account",event)

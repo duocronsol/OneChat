@@ -90,6 +90,19 @@ class Transport:
 		self.steps = []
 		self.chat_request = None
 		self.failure_stage = "ivr_runtime"
+		self.caller_ice_state = None
+		self.caller_peer_state = None
+		self.first_prompt_recorded = False
+
+	def media_status(self):
+		state = control(self.doc, "status")
+		ice = state.get("caller_ice")
+		peer = state.get("caller")
+		if ice in ("new", "checking", "connected", "completed", "disconnected", "failed", "closed", "absent"):
+			self.caller_ice_state = ice
+		if peer in ("new", "connecting", "connected", "disconnected", "failed", "closed", "absent"):
+			self.caller_peer_state = peer
+		return state
 
 	def chat_available(self):
 		from onechat.calling.chat_handoff import enabled_for
@@ -116,7 +129,7 @@ class Transport:
 		while time.monotonic() < deadline:
 			if not self.alive():
 				raise SignalError("Call ended.")
-			state = control(self.doc, "status").get("caller")
+			state = self.media_status().get("caller")
 			if state == "connected":
 				self.failure_stage = "ivr_play_request"
 				control(self.doc, "play", prompt=prompt)
@@ -128,7 +141,7 @@ class Transport:
 		raise SignalError("Caller media did not connect.")
 
 	def playback(self):
-		state = control(self.doc, "status")
+		state = self.media_status()
 		if state.get("caller") in ("failed", "closed", "absent"):
 			self.failure_stage = "ivr_media_connection"
 			return "failed"
@@ -145,6 +158,15 @@ class Transport:
 
 	def prompt_finished(self):
 		self.failure_stage = "ivr_runtime"
+		if not self.first_prompt_recorded:
+			doc = lock(self.name)
+			if doc and doc.status in ("IVR", "Queued"):
+				doc.ivr_first_prompt_at = now_datetime()
+				doc.save(ignore_permissions=True)
+				frappe.db.commit()
+			else:
+				frappe.db.rollback()
+			self.first_prompt_recorded = True
 
 	def digits(self):
 		return control(self.doc, "digits").get("digits", "")
@@ -232,6 +254,10 @@ def run(name):
 		frappe.db.rollback()
 		return
 	doc.ivr_trace = json.dumps(transport.steps)[:4000]
+	if transport.caller_ice_state:
+		doc.caller_ice_state = transport.caller_ice_state
+	if transport.caller_peer_state:
+		doc.caller_peer_state = transport.caller_peer_state
 	if doc.status in ("IVR", "Queued") and not doc.first_agent_at:
 		from onechat.calling.chat_handoff import stage
 		pending = result == "chat_requested" and stage(doc, transport.chat_request)
