@@ -9,7 +9,7 @@ from onechat.calling.publish import parse_graph, validate_publish
 from onechat.calling.runner import run_graph
 from onechat.calling.signaling import SignalError
 from onechat.inbox import accounts
-from onechat.calling import reservations
+from onechat.calling import reservations, frozen
 
 FLOW = "OneChat IVR Flow"
 IVR_FAILURES = {"ivr_snapshot", "ivr_media_connection", "ivr_play_request", "ivr_playback", "ivr_media_control", "ivr_runtime"}
@@ -205,13 +205,21 @@ class Transport:
 
 
 def run(name):
+	# Claim under the same durable row lock as hangup and agent transitions.
+	# Duplicate workers must not delete or run another worker's snapshot.
+	doc = lock(name)
+	value = frozen.claim(doc)
+	if value is None:
+		frappe.db.rollback()
+		return
+	frappe.db.commit()
 	transport = Transport(name)
 	from onechat.calling.unified import native_ref
-	native = getattr(transport.doc, "unified_flow", None)
-	root = native_ref(native) if native else None
 	try:
 		transport.failure_stage = "ivr_snapshot"
-		flows = json.loads(frappe.cache().get_value("onechat:voice:flows:" + name) or "{}")
+		native = getattr(transport.doc, "unified_flow", None)
+		root = native_ref(native) if native else None
+		flows = frozen.unpack(value, root, transport.doc.ivr_revision)
 		frappe.db.rollback()
 		graph = flows[root]
 		transport.failure_stage = "ivr_runtime"
@@ -219,8 +227,6 @@ def run(name):
 	except Exception:
 		# Avoid Frappe Error Log capture of prompt/input or provider response.
 		result = "failed"
-	finally:
-		frappe.cache().delete_value("onechat:voice:flows:" + name)
 	doc = lock(name)
 	if not doc:
 		frappe.db.rollback()
