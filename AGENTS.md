@@ -212,3 +212,7 @@ Follow docs/UNIFIED_FLOW_DESIGN.md for the revised development sequence.
 ## IVR regression gate — B19
 
 - Do not treat provider acceptance or a valid synthetic SDP answer as proof of audible IVR. Record fixed redacted failure stages for frozen graph load, remote media connection, play request, playback and cleanup. Preserve the primary failure when cleanup fails. Test actual generated Opus assets over connected local WebRTC peers, not only the parser. Live calls on separate devices remain a release gate. Do not remove neural audio solely because a generic runtime failure coincides with its installation.
+
+## Dedicated real-time call workers — B20
+
+- Incoming preparation and IVR are latency-sensitive, not ordinary ERP jobs. Use versioned dedicated queues onechat_voice_prepare and onechat_voice_ivr, registered via the non-root configuration helper and consumed by dedicated deployment-managed workers. Keep call offers ephemeral and enqueue only after commit. Dedicated workers use FIFO; compatibility shared queue fallback is prioritized and must be visibly warned. Enable site flag only after real workers are verified. Do not let non-voice ERP backlog block calls. Preserve unrelated common/site configuration and shared assets. Roll back site flag before removing workers; drain queued jobs before removal. A caller terminating before preparation is not evidence of a failed media engine.

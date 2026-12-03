@@ -1,0 +1,20 @@
+# Render via the authorized host deployment manager. Never execute from a web hook.
+[Unit]
+Description=OneChat dedicated @QUEUE@ worker
+After=network.target @REDIS_UNIT@
+Requires=@REDIS_UNIT@
+
+[Service]
+Type=simple
+User=@BENCH_USER@
+Group=@BENCH_GROUP@
+WorkingDirectory=@BENCH_PATH@
+ExecStart=@BENCH_EXEC@ worker --queue @QUEUE@
+Restart=always
+RestartSec=3
+NoNewPrivileges=true
+UMask=0077
+TimeoutStopSec=250
+
+[Install]
+WantedBy=multi-user.target

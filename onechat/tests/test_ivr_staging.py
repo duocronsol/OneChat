@@ -59,7 +59,7 @@ class TestIVRStaging(TestCase):
 			self.assertEqual(doc.status, "IVR")
 			self.assertEqual(doc.provider_accepted, 1)
 			self.assertEqual([args.args[2] for args in send.call_args_list], ["pre_accept", "accept"])
-			enqueue.assert_called_once_with("onechat.calling.ivr.run", name="call-name", enqueue_after_commit=True, queue="long", timeout=210)
+			enqueue.assert_called_once_with("onechat.calling.ivr.run", name="call-name", enqueue_after_commit=True, queue="long", timeout=210, at_front=True)
 			ledger.prepare("call-name")
 			self.assertEqual(send.call_count, 2)
 
