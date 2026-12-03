@@ -91,3 +91,25 @@ class TestVoiceLedger(TestCase):
 			ledger.record("a",event)
 			self.assertEqual(doc.status,"Missed")
 			self.assertEqual(doc.failure_stage,"ended_before_preparation")
+
+	def test_dedicated_queues_do_not_share_erp_workers(self):
+		from onechat.calling import queues
+		with patch.object(ledger.frappe,"conf",{"onechat_voice_dedicated_queues":1}),patch.object(ledger.frappe,"enqueue") as enqueue:
+			queues.enqueue_prepare("call")
+			queues.enqueue_ivr("call")
+			first,second=enqueue.call_args_list
+			self.assertEqual(first.kwargs["queue"],"onechat_voice_prepare")
+			self.assertEqual(second.kwargs["queue"],"onechat_voice_ivr")
+			self.assertFalse(first.kwargs["at_front"])
+			self.assertFalse(second.kwargs["at_front"])
+
+	def test_unprovisioned_site_prioritizes_shared_queue(self):
+		from onechat.calling import queues
+		with patch.object(ledger.frappe,"conf",{}),patch.object(ledger.frappe,"enqueue") as enqueue:
+			queues.enqueue_prepare("call")
+			queues.enqueue_ivr("call")
+			first,second=enqueue.call_args_list
+			self.assertEqual(first.kwargs["queue"],"short")
+			self.assertEqual(second.kwargs["queue"],"long")
+			self.assertTrue(first.kwargs["at_front"])
+			self.assertTrue(second.kwargs["at_front"])
