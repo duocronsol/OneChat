@@ -71,7 +71,7 @@ class TestVoiceLedger(TestCase):
 		event=CallEvent("123","call","connect","USER_INITIATED",doc.peer,"1","v=0","offer")
 		with patch.object(ledger,"lock",return_value=doc),patch.object(ledger.frappe,"cache"),patch.object(ledger.frappe,"enqueue") as enqueue:
 			ledger.record("a",event)
-			enqueue.assert_called_once_with("onechat.calling.ledger.prepare",name=ledger.call_key("a","call"),enqueue_after_commit=True,queue="short")
+			enqueue.assert_called_once_with("onechat.calling.ledger.prepare",name=ledger.call_key("a","call"),enqueue_after_commit=True,queue="short",timeout=45,at_front=True)
 			self.assertEqual(doc.offer_received,1)
 
 	def test_connect_can_match_explicit_number_after_opaque_ringing(self):
@@ -82,3 +82,12 @@ class TestVoiceLedger(TestCase):
 			ledger.record("a",event)
 			match.assert_called_once_with("a","15550001234")
 			self.assertEqual(doc.contact,"C1")
+
+	def test_terminal_offer_before_preparation_gets_fixed_stage(self):
+		doc=MagicMock()
+		doc.status,doc.peer,doc.offer_received,doc.prepared,doc.failure_stage,doc.accepted_at="Ringing","opaque.abc",1,0,None,None
+		event=CallEvent("123","call","terminate","USER_INITIATED",doc.peer,"1")
+		with patch.object(ledger,"lock",return_value=doc),patch.object(ledger.frappe,"cache"),patch.object(ledger.frappe,"enqueue"):
+			ledger.record("a",event)
+			self.assertEqual(doc.status,"Missed")
+			self.assertEqual(doc.failure_stage,"ended_before_preparation")
