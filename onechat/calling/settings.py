@@ -99,6 +99,48 @@ def probe_media():
         return False
 
 
+def probe_media_negotiation():
+    """A synthetic, candidate-free offer; no provider, browser or customer call."""
+    from onechat.calling.client import request_voice
+    from uuid import uuid4
+    if media_configuration() != "configured":
+        return False
+    call = "config-media-" + uuid4().hex
+    # Fixed test-only SDP, no real remote candidate, no usable remote certificate.
+    offer = "\r\n".join([
+        "v=0", "o=- 123456 2 IN IP4 127.0.0.1", "s=-", "t=0 0",
+        "a=group:BUNDLE 0", "a=msid-semantic: WMS *",
+        "m=audio 9 UDP/TLS/RTP/SAVPF 111 101", "c=IN IP4 0.0.0.0",
+        "a=mid:0", "a=ice-ufrag:synt", "a=ice-pwd:syntheticpassword1234567890",
+        "a=fingerprint:sha-256 " + ":".join(["AA"] * 32),
+        "a=setup:actpass", "a=sendrecv", "a=rtcp-mux",
+        "a=rtpmap:111 opus/48000/2", "a=rtpmap:101 telephone-event/8000", "",
+    ])
+    ok = closed = False
+    try:
+        answer = request_voice(frappe.local.site, "configuration-test", call, "caller_offer", offer).get("sdp")
+        ok = isinstance(answer, str) and answer.startswith("v=0") and any(
+            line.startswith("a=candidate:") for line in answer.splitlines())
+    except Exception:
+        pass
+    finally:
+        try:
+            closed = request_voice(frappe.local.site, "configuration-test", call, "close").get("ok") is True
+        except Exception:
+            pass
+    return bool(ok and closed)
+
+
+def negotiation_readiness(live, media_state):
+    if media_state == "blocked":
+        return "blocked", "Resolve the media control configuration first."
+    if not live or media_state != "ok":
+        return "unchecked", "Run readiness checks to test local WebRTC offer and answer."
+    if probe_media_negotiation():
+        return "ok", "Local offer, answer, candidate gathering and cleanup passed. Remote audio is not verified."
+    return "blocked", "Local WebRTC negotiation or cleanup failed. Check service network permissions, ICE configuration and capacity."
+
+
 def media_readiness(live=False):
     config = media_configuration()
     if config == "missing_endpoint":
@@ -151,6 +193,8 @@ def readiness(doc, flow, live=False):
     add("signature","Webhook signature","ok" if secret_ok else "blocked","Meta app secret is configured." if secret_ok else "Set the Meta app secret in Setup.")
     media_state, media_detail = media_readiness(live)
     add("media","Media service",media_state,media_detail)
+    negotiation_state, negotiation_detail = negotiation_readiness(live, media_state)
+    add("media_negotiation","Local WebRTC negotiation",negotiation_state,negotiation_detail)
     from onechat.calling.ivr import configured_flow
     valid = False
     graphs = {}
