@@ -33,7 +33,7 @@ module("frappe.model.document",Document=object)
 module("onechat.inbox.consent",is_opted_out=MagicMock(return_value=False))
 module("onechat.workspace.session",require_admin=MagicMock())
 sys.modules["onechat.utils"].get_whatsapp_account=MagicMock()
-from onechat.utils.notification_text import plain_text,recipients
+from onechat.utils.notification_text import plain_text,recipients,has_parameters,render_parameters
 from onechat.utils.notification_dispatch import enqueue_plain,deliver_plain
 from onechat.onechat.doctype.whatsapp_notification import whatsapp_notification as notification
 
@@ -86,4 +86,47 @@ class TestNotification(unittest.TestCase):
             self.assertTrue(message.flags.skip_send)
             message.save.assert_called_once_with(ignore_permissions=True)
             self.assertEqual(get.call_args_list[0].args[0]["message_id"],"accepted")
+    def test_scheduler_ignores_doc_event_even_with_stale_frequency(self):
+        rule=notification.WhatsAppNotification()
+        rule.disabled=False;rule.notification_type="DocType Event"
+        rule.send_plain_message=True;rule.condition=""
+        rule.send_plain_message_to_numbers=MagicMock()
+        rule.send_scheduled_message()
+        rule.send_plain_message_to_numbers.assert_not_called()
+        rule.notification_type="Scheduler Event"
+        rule.send_scheduled_message()
+        rule.send_plain_message_to_numbers.assert_called_once_with()
+        rule.disabled=True
+        rule.send_scheduled_message()
+        self.assertEqual(rule.send_plain_message_to_numbers.call_count,1)
+    def test_scheduler_query_requires_explicit_scheduler_type(self):
+        import runpy
+        module("frappe.core.doctype.server_script.server_script_utils",EVENT_MAP={})
+        namespace=runpy.run_path(str(ROOT/"onechat/utils/__init__.py"))
+        with patch.object(frappe,"get_list",return_value=[],create=True) as query:
+            namespace["trigger_whatsapp_notifications"]("All")
+            query.assert_called_once_with("WhatsApp Notification",filters={"event_frequency":"All","notification_type":"Scheduler Event","disabled":0})
+    def test_single_pass_parameter_rendering(self):
+        self.assertEqual(render_parameters("{{ 1 }} {{3}} {{2}}",["SECO","Details",85]),"SECO 85 Details")
+        self.assertEqual(render_parameters("{{1}} {{2}}",["{{2}}","actual"]),"{{2}} actual")
+        self.assertTrue(has_parameters(render_parameters("{{1}} {{4}}",[None])))
+        self.assertFalse(has_parameters(render_parameters("{{1}}",[0])))
+    def test_unresolved_notification_never_reaches_provider(self):
+        rule=notification.WhatsAppNotification()
+        rule.disabled=False
+        rule.log_unresolved_parameters=MagicMock()
+        with patch.object(notification,"get_whatsapp_account") as account,patch.object(notification,"make_post_request") as send:
+            rule.notify_text("15551234567","Invoice {{ 1 }}")
+            account.assert_not_called()
+            send.assert_not_called()
+            rule.log_unresolved_parameters.assert_called_once()
+    def test_missing_document_context_blocks_raw_template(self):
+        rule=notification.WhatsAppNotification()
+        rule.mobile_numbers="15551234567";rule.field_name=None
+        rule.message_body="Hi {{1}}";rule.fields=[]
+        rule.log_unresolved_parameters=MagicMock()
+        self.assertEqual(rule.render_plain_message(),([], ""))
+        rule.log_unresolved_parameters.assert_called_once()
+        rule.message_body="Static update"
+        self.assertEqual(rule.render_plain_message(),(["15551234567"],"Static update"))
 if __name__=="__main__":unittest.main()
