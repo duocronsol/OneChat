@@ -1,0 +1,136 @@
+"""Site-local dial plan foundation. No PSTN or media signaling."""
+import hashlib
+import re
+
+import frappe
+from frappe import _
+
+DOCTYPE = "OneChat Extension"
+MINIMUM = 2000
+MAXIMUM = 8999
+SIZE = MAXIMUM - MINIMUM + 1
+PATTERN = re.compile(r"[2-8][0-9]{3}\Z")
+
+
+def validate_number(value):
+    if not isinstance(value, str) or not PATTERN.fullmatch(value):
+        frappe.throw(_("Extensions must be four digits, from 2000 to 8999."))
+    return value
+
+
+def candidates(user):
+    offset = int(hashlib.sha256(user.encode()).hexdigest()[:16], 16) % SIZE
+    for i in range(SIZE):
+        yield str(MINIMUM + (offset+i) % SIZE)
+
+
+def lock_agent(user):
+    from onechat.calling.direct_agent import registered
+    if not registered(user):
+        frappe.throw(_("Agent is unavailable."), frappe.PermissionError)
+    # Serialize allocations and changes for the same agent; the unique
+    # database constraint handles competition between different agents.
+    if not frappe.db.get_value("OneChat User", {"user":user}, "name", for_update=True):
+        frappe.throw(_("Agent is unavailable."), frappe.PermissionError)
+    if not registered(user):
+        frappe.throw(_("Agent is unavailable."), frappe.PermissionError)
+
+
+def assign(user, number=None):
+    if not frappe.db.table_exists(DOCTYPE):
+        return None
+    lock_agent(user)
+    old = frappe.db.get_value(DOCTYPE, user, "extension", for_update=True)
+    if old and number is None:
+        return old
+    if number is not None:
+        number = validate_number(number)
+        if old == number:
+            return old
+    for candidate in ([number] if number else candidates(user)):
+        if frappe.db.exists(DOCTYPE, {"extension": candidate}):
+            continue
+        frappe.db.savepoint("onechat_extension")
+        try:
+            if old:
+                doc = frappe.get_doc(DOCTYPE, user)
+                doc.extension = candidate
+                doc.save(ignore_permissions=True)
+            else:
+                frappe.get_doc({"doctype":DOCTYPE,"user":user,
+                    "extension":candidate}).insert(ignore_permissions=True)
+            return candidate
+        except (frappe.DuplicateEntryError, frappe.UniqueValidationError):
+            frappe.db.rollback(save_point="onechat_extension")
+            if number:
+                break
+    frappe.throw(_("Extension is already assigned or no numbers remain."))
+
+
+def ensure_all():
+    """Fresh-install/migration backfill; existing mappings never rotate."""
+    if not frappe.db.table_exists(DOCTYPE):
+        return 0
+    from onechat.calling.direct_agent import registered
+    count = 0
+    for user in frappe.get_all("OneChat User",filters={"enabled":1},
+                               pluck="user",order_by="name asc",limit_page_length=0):
+        if registered(user):
+            assign(user)
+            count += 1
+    return count
+
+
+def ensure_agent(doc, method=None):
+    if not doc.enabled or not frappe.db.table_exists(DOCTYPE) or frappe.flags.in_import:
+        return
+    from onechat.calling.direct_agent import registered
+    if registered(doc.user):
+        frappe.db.savepoint("onechat_extension_provision")
+        try:
+            assign(doc.user)
+        except Exception:
+            frappe.db.rollback(save_point="onechat_extension_provision")
+            frappe.log_error(title="OneChat extension provisioning", message="Automatic extension allocation failed; check migration diagnostics.")
+
+
+def remove_agent(doc, method=None):
+    # Explicit removal of an agent releases its registry row. Disabling an
+    # agent retains the extension; it is hidden from the directory.
+    if frappe.db.table_exists(DOCTYPE) and frappe.db.exists(DOCTYPE, doc.user):
+        frappe.delete_doc(DOCTYPE, doc.user, ignore_permissions=True)
+
+
+def guard():
+    from onechat.workspace.session import require_app_user
+    require_app_user()
+    from onechat.calling.direct_agent import registered
+    if frappe.session.user != "Administrator" and not registered(frappe.session.user):
+        frappe.throw(_("Agent is unavailable."), frappe.PermissionError)
+
+
+@frappe.whitelist(methods=["GET", "POST"])
+def directory():
+    guard()
+    from onechat.calling.direct_agent import registered
+    from onechat.workspace.session import is_admin
+    if not frappe.db.table_exists(DOCTYPE):
+        return {"rows":[], "admin":False, "calling_ready":False}
+    rows = []
+    for row in frappe.get_all("OneChat User",filters={"enabled":1},
+            fields=["user","full_name","availability"],order_by="full_name asc",
+            limit_page_length=0):
+        if not registered(row.user):
+            continue
+        number = frappe.db.get_value(DOCTYPE,row.user,"extension")
+        rows.append({"user":row.user,"name":row.full_name or row.user,
+                     "extension":number,"availability":row.availability,
+                     "self":row.user==frappe.session.user})
+    return {"rows":rows,"admin":is_admin(),"calling_ready":False}
+
+
+@frappe.whitelist(methods=["POST"])
+def set_extension(user: str, extension: str):
+    from onechat.workspace.session import require_admin
+    require_admin()
+    return {"extension":assign(user, validate_number(extension))}

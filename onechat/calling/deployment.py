@@ -21,6 +21,12 @@ def check():
 
 def after_sync():
     try:
+        from onechat.calling.extensions import ensure_all
+        ensure_all()
+    except Exception:
+        print('OneChat extensions: allocation incomplete; check deployment diagnostics.')
+
+    try:
         from onechat.workspace.push_identity import ensure
         if not ensure():
             print('OneChat Web Push: identity schema not ready.')

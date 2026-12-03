@@ -426,6 +426,7 @@
 import ChannelIcon from '@/components/Common/ChannelIcon.vue'
 import TruncatedText from '@/components/Common/TruncatedText.vue'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { useSocket } from '@/data/socket'
 import {
   Avatar,
   Badge,
@@ -806,6 +807,12 @@ const callsError = ref(false)
 let callActivityPending = false
 let callActivityDisposed = false
 let callActivityClock = null
+let callActivitySocket
+let callActivityDebounce
+function refreshCallActivity() {
+  clearTimeout(callActivityDebounce)
+  callActivityDebounce = setTimeout(loadCallActivity, 350)
+}
 
 async function loadCallActivity() {
   if (callActivityPending || callActivityDisposed || embedded) return
@@ -1108,6 +1115,11 @@ onMounted(() => {
   if (content.value) resizer.observe(content.value)
 
   clock = setInterval(() => (now.value = Date.now()), 60000)
+  if (!embedded) {
+    callActivitySocket = useSocket()
+    callActivitySocket.on('onechat_call_activity', refreshCallActivity)
+    callActivitySocket.on('connect', refreshCallActivity)
+  }
   if (!embedded) callActivityClock = setInterval(() => {
     if (document.visibilityState === 'visible') void loadCallActivity()
   }, 15000)
@@ -1117,6 +1129,9 @@ onMounted(() => {
 onBeforeUnmount(() => {
   callActivityDisposed = true
   clearInterval(callActivityClock)
+  clearTimeout(callActivityDebounce)
+  callActivitySocket?.off('onechat_call_activity', refreshCallActivity)
+  callActivitySocket?.off('connect', refreshCallActivity)
   stopWatchingTypers?.()
   scroller.value?.removeEventListener('scroll', onScroll)
   resizer?.disconnect()
