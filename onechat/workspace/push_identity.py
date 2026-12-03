@@ -44,7 +44,7 @@ def signing_key():
         ["public_key", "encrypted_private_key"], as_dict=True)
     if not row:
         raise ValueError("Push identity not provisioned")
-    key = Vapid02.from_raw(decrypt(row.encrypted_private_key))
+    key = Vapid02.from_raw(decrypt(row.encrypted_private_key).encode('ascii'))
     if public_key(key.private_key) != row.public_key:
         raise ValueError("Push identity mismatch")
     return key
