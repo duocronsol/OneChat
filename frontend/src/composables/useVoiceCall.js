@@ -1,28 +1,9 @@
 import { ref, shallowRef } from 'vue'
 import { call } from 'frappe-ui'
+import { gatherVoiceIce } from './voiceIce.js'
 
 const API = 'onechat.calling.agent'
 const LEASE_API = 'onechat.calling.reservations'
-
-function gather(pc, signal) {
-  if (pc.iceGatheringState === 'complete') return Promise.resolve()
-  return new Promise((resolve, reject) => {
-    const finish = (err) => {
-      clearTimeout(timer)
-      pc.removeEventListener('icegatheringstatechange', onChange)
-      signal.removeEventListener('abort', onAbort)
-      if (err) reject(err)
-      else resolve()
-    }
-    const onChange = () => { if (pc.iceGatheringState === 'complete') finish() }
-    const onAbort = () => finish(new Error('Call cancelled'))
-    const timer = setTimeout(() => finish(new Error('ICE gathering timed out')), 10000)
-    pc.addEventListener('icegatheringstatechange', onChange)
-    signal.addEventListener('abort', onAbort, { once: true })
-    if (signal.aborted) onAbort()
-    else onChange()
-  })
-}
 
 function createVoiceCall() {
   const active = ref(null)
@@ -119,7 +100,8 @@ function createVoiceCall() {
         state.value = peer.connectionState
       }
       await peer.setLocalDescription(await peer.createOffer())
-      await gather(peer, signal)
+      const relayConfigured = iceServers.some(server => [server.urls].flat().some(url => typeof url === 'string' && /^turns?:/.test(url)))
+      await gatherVoiceIce(peer, signal, { relayConfigured })
       if (id !== attempt) return
       // The server now owns the claim under its row lock. Do not cancel the
       // lease timer during the final RPC and accidentally abandon a live claim.
