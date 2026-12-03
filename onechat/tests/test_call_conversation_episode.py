@@ -20,13 +20,15 @@ def contact(**kw):
 
 class TestCallConversationEpisode(TestCase):
     def test_schedule_only_verified_matched_unlinked_calls(self):
-        with patch.object(e.frappe, "enqueue") as enqueue:
+        with patch.object(e.frappe, "enqueue") as enqueue,patch.object(e.frappe.db,"after_commit") as commit:
             for doc in (call(contact=None), call(contact=""), call(conversation="old")):
                 e.schedule(doc, "call")
             enqueue.assert_not_called()
             e.schedule(call(), "call")
+            enqueue.assert_not_called()
+            callback=commit.add.call_args.args[0]
+            callback()
             self.assertEqual(enqueue.call_args.kwargs["name"], "call")
-            self.assertTrue(enqueue.call_args.kwargs["enqueue_after_commit"])
             self.assertTrue(enqueue.call_args.kwargs["deduplicate"])
 
     def test_reuse_existing_episode_without_touching_messages(self):
@@ -74,3 +76,8 @@ class TestCallConversationEpisode(TestCase):
             self.assertEqual(e.attach("call"),"episode")
             self.assertEqual(write.call_args_list[0].args[2],{"conversation_status":"Open","resolved_at":None,"resolved_by":None})
             self.assertEqual(write.call_args_list[1].args[2:4],("conversation","episode"))
+
+    def test_projection_queue_failure_cannot_abort_call_receipt(self):
+        with patch.object(e.frappe,"enqueue",side_effect=RuntimeError("private")),patch.object(e.frappe.db,"after_commit") as commit:
+            e.schedule(call(),"call")
+            commit.add.call_args.args[0]()
