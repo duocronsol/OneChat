@@ -1275,6 +1275,12 @@ def surface(doc, contact, unread=True):
 				frappe.log_error(title="OneChat follow-ups")
 
 	publish(contact, doc.name, new_chat=bool(doc.flags.onechat_new_chat))
+	if doc.type == "Incoming" and unread:
+		try:
+			from onechat.workspace.push_outbox import enqueue
+			enqueue("message", doc.name)
+		except Exception:
+			pass
 	if doc.flags.onechat_new_chat:
 		from onechat.workspace.webhooks import fire
 

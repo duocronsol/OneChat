@@ -206,6 +206,7 @@ scheduler_events = {
 			"onechat.calling.reservations.expire",
 			"onechat.calling.invitation_tracking.expire",
 			"onechat.calling.chat_handoff.sweep",
+			"onechat.workspace.push_outbox.sweep",
 		],
 		"*/15 * * * *": [
 			"onechat.whatsapp.pay.retry_pending",

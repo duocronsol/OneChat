@@ -1,0 +1,78 @@
+{
+ "doctype": "DocType",
+ "name": "OneChat Push Delivery",
+ "module": "OneChat",
+ "engine": "InnoDB",
+ "autoname": "field:delivery_id",
+ "naming_rule": "By fieldname",
+ "field_order": [
+  "delivery_id",
+  "user",
+  "device",
+  "event_kind",
+  "source_name",
+  "state",
+  "expires_at",
+  "finished_at"
+ ],
+ "fields": [
+  {
+   "fieldname": "delivery_id",
+   "fieldtype": "Data",
+   "label": "delivery id",
+   "reqd": 1,
+   "unique": 1
+  },
+  {
+   "fieldname": "user",
+   "fieldtype": "Link",
+   "label": "user",
+   "options": "User",
+   "search_index": 1
+  },
+  {
+   "fieldname": "device",
+   "fieldtype": "Data",
+   "label": "device"
+  },
+  {
+   "fieldname": "event_kind",
+   "fieldtype": "Select",
+   "label": "event kind",
+   "options": "call\nmessage"
+  },
+  {
+   "fieldname": "source_name",
+   "fieldtype": "Data",
+   "label": "source name"
+  },
+  {
+   "fieldname": "state",
+   "fieldtype": "Select",
+   "label": "state",
+   "options": "Pending\nSending\nAccepted\nExpired\nSkipped\nFailed\nUnknown",
+   "search_index": 1
+  },
+  {
+   "fieldname": "expires_at",
+   "fieldtype": "Datetime",
+   "label": "expires at",
+   "search_index": 1
+  },
+  {
+   "fieldname": "finished_at",
+   "fieldtype": "Datetime",
+   "label": "finished at"
+  }
+ ],
+ "permissions": [],
+ "track_changes": 0,
+ "allow_rename": 0,
+ "creation": "2026-12-03 00:00:00.000000",
+ "modified": "2026-12-03 00:00:00.000000",
+ "modified_by": "Administrator",
+ "owner": "Administrator",
+ "sort_field": "modified",
+ "sort_order": "DESC",
+ "index_web_pages_for_search": 0
+}

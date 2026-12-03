@@ -35,11 +35,11 @@ def configuration():
     guard()
     key = push_identity.published()
     return {"public_key": key, "ready": bool(key), "lease_days": LEASE_DAYS,
-            "automatic_alerts": False}
+            "automatic_alerts": frappe.db.table_exists("OneChat Push Delivery")}
 
 
 @frappe.whitelist(methods=["POST"])
-def enroll(subscription):
+def enroll(subscription, automatic_alerts=0):
     guard()
     if not push_identity.published():
         frappe.throw("Web Push identity is not ready.")
@@ -55,7 +55,7 @@ def enroll(subscription):
     if previous and previous != user:
         frappe.throw("This browser subscription belongs to another account. Revoke it before enrolling.")
     expires = add_days(now_datetime(), LEASE_DAYS)
-    values = {"encrypted_subscription": encrypt(json.dumps(info)), "expires_at": expires}
+    values = {"encrypted_subscription": encrypt(json.dumps(info)), "expires_at": expires, "automatic_alerts": int(str(automatic_alerts) in ("1", "True", "true"))}
     if previous:
         frappe.db.set_value(DOCTYPE, device_id, values)
     else:
@@ -69,9 +69,9 @@ def enroll(subscription):
 @frappe.whitelist(methods=["GET", "POST"])
 def devices():
     guard()
-    return [{"id": row.name, "expires_at": str(row.expires_at)}
+    return [{"id": row.name, "expires_at": str(row.expires_at), "automatic_alerts": bool(row.automatic_alerts)}
             for row in frappe.get_all(DOCTYPE, filters={"user": frappe.session.user},
-               fields=["name", "expires_at"], order_by="creation asc", limit_page_length=MAX_DEVICES)]
+               fields=["name", "expires_at", "automatic_alerts"], order_by="creation asc", limit_page_length=MAX_DEVICES)]
 
 
 @frappe.whitelist(methods=["POST"])

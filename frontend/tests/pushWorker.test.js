@@ -21,7 +21,7 @@ test('push displays only fixed generic test payload',async()=>{
 })
 test('malformed and unsupported payloads ignored',()=>{
  const {handlers,calls}=worker()
- for(const payload of [null,{version:2,kind:'test'},{version:1,kind:'call'}])handlers.push({data:{json:()=>payload},waitUntil:()=>assert.fail()})
+ for(const payload of [null,{version:2,kind:'test'},{version:1,kind:'unknown'}])handlers.push({data:{json:()=>payload},waitUntil:()=>assert.fail()})
  handlers.push({data:{json:()=>{throw Error()}},waitUntil:()=>assert.fail()})
  assert.equal(calls.length,0)
 })
@@ -40,4 +40,18 @@ test('existing OneChat window is focused',async()=>{
  await pending
  assert.equal(focused,1)
  assert.equal(calls.length,0)
+})
+
+test('call and message payloads are generic, separate and repeatable',async()=>{
+ const {handlers,calls}=worker()
+ for(const kind of ['call','message']){
+  let pending
+  handlers.push({data:{json:()=>({version:1,kind,caller:'private',message:'private'})},waitUntil:p=>pending=p})
+  await pending
+ }
+ assert.equal(calls[0][1].tag,'onechat-push-call')
+ assert.equal(calls[0][1].requireInteraction,true)
+ assert.equal(calls[1][1].tag,'onechat-push-message')
+ assert.equal(calls[1][1].renotify,true)
+ assert.ok(!JSON.stringify(calls).includes('private'))
 })

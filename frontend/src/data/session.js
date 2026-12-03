@@ -1,5 +1,6 @@
 import { call, createResource } from 'frappe-ui'
 import { reactive } from 'vue'
+import { revokeCurrentPushDevice } from './pushLogout'
 
 const GUEST = {
   name: 'Guest',
@@ -12,7 +13,8 @@ const GUEST = {
 
 export const session = reactive({
   user: { availability: 'Available', ...(window.onechat_user || GUEST) },
-  logout: () => {
+  logout: async () => {
+    try { await Promise.race([revokeCurrentPushDevice(), new Promise(resolve=>setTimeout(resolve,3000))]) } catch { /* never block logout */ }
     logoutResource.submit()
   },
   setAvailability: async (status) => {

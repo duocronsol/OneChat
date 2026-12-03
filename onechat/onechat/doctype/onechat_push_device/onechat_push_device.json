@@ -9,7 +9,8 @@
   "subscription_id",
   "user",
   "encrypted_subscription",
-  "expires_at"
+  "expires_at",
+  "automatic_alerts"
  ],
  "fields": [
   {
@@ -40,6 +41,12 @@
    "label": "Expires at",
    "reqd": 1,
    "search_index": 1
+  },
+  {
+   "fieldname": "automatic_alerts",
+   "fieldtype": "Check",
+   "label": "Automatic alerts",
+   "default": "0"
   }
  ],
  "permissions": [],
