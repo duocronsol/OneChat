@@ -334,3 +334,25 @@ The original onboarding mechanism retains checklist progress; per-screen
 resume across browser reloads is not newly implemented. Actual authenticated
 browser tour UAT is still needed. The Meta links use dashboard destinations
 and navigation instructions, as specific Meta UI screens may vary.
+
+
+## B17: Linux network policy and WebRTC preflight
+
+The voice systemd service requires AF_NETLINK in addition to AF_INET,
+AF_INET6 and AF_UNIX for route/interface enumeration. Deploy the reviewed
+drop-in at services/voice/deploy/10-network-families.conf under the exact
+OneChat service unit's .service.d directory. Do not overwrite unrelated
+drop-ins; inspect the effective unit, preserve the empty capability
+bounding set and other restrictions, reload systemd and restart only
+during a safe no-active-call maintenance window. Rollback is removal
+of this specific drop-in and a daemon reload/restart. This is an
+administrator deployment operation, not a Frappe web request.
+
+The account readiness and install/migrate CLI now distinguish
+media_authenticated from media_negotiated. The latter uses a fixed
+synthetic offer with no remote ICE candidate or real remote certificate,
+validates that a local candidate is returned, and closes the synthetic
+session even on failure. No Meta provider call, customer contact or
+message is involved. It can fail temporarily at service capacity or if
+ICE gathering fails. It is not a two-peer live connection or proof of
+remote audio, DTMF, firewall/NAT reachability, TURN or browser quality.

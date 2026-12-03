@@ -3,16 +3,18 @@ import frappe
 
 
 def check():
-    from onechat.calling.settings import media_configuration, probe_media
+    from onechat.calling.settings import media_configuration, probe_media, probe_media_negotiation
     from frappe.utils import cint
     configuration = media_configuration()
     configured = configuration == "configured"
+    authenticated = probe_media() if configured else False
     return {
         "schema": bool(frappe.db.has_column("OneChat Account","voice_enabled")
             and frappe.db.has_column("OneChat Account","voice_flow")),
         "media_configured":configured,
         "media_configuration":configuration,
-        "media_authenticated":probe_media() if configured else False,
+        "media_authenticated":authenticated,
+        "media_negotiated":probe_media_negotiation() if authenticated else False,
         "emergency_stop":bool(cint(frappe.conf.get("onechat_voice_emergency_stop"))),
     }
 
@@ -25,5 +27,7 @@ def after_sync():
         result = check()
         if not result["media_authenticated"]:
             print("OneChat calling: media service authentication not ready; account activation remains gated.")
+        elif not result["media_negotiated"]:
+            print("OneChat calling: local WebRTC negotiation not ready; check deployment network permissions and ICE.")
     except Exception:
         print("OneChat calling: deployment preflight unavailable; check account calling readiness.")
