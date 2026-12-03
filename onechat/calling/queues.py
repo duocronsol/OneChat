@@ -5,7 +5,6 @@ common worker registry and dedicated consumers must exist before enabling it.
 Do not silently divert a provisioned voice site to a congested generic queue.
 """
 import frappe
-from frappe.utils import cint
 
 PREPARE = "onechat_voice_prepare"
 IVR = "onechat_voice_ivr"
@@ -13,7 +12,7 @@ TIMEOUTS = {PREPARE: 60, IVR: 240}
 
 
 def dedicated():
-    return bool(cint(frappe.conf.get("onechat_voice_dedicated_queues")))
+    return frappe.conf.get("onechat_voice_dedicated_queues") in (1, "1", True)
 
 
 def prepare_queue():
@@ -27,12 +26,12 @@ def ivr_queue():
 def enqueue_prepare(name):
     # Only a durable call key crosses the queue, never media SDP.
     return frappe.enqueue("onechat.calling.ledger.prepare", name=name,
-        enqueue_after_commit=True, queue=prepare_queue(), timeout=45, at_front=True)
+        enqueue_after_commit=True, queue=prepare_queue(), timeout=45, at_front=not dedicated())
 
 
 def enqueue_ivr(name):
     return frappe.enqueue("onechat.calling.ivr.run", name=name,
-        enqueue_after_commit=True, queue=ivr_queue(), timeout=210, at_front=True)
+        enqueue_after_commit=True, queue=ivr_queue(), timeout=210, at_front=not dedicated())
 
 
 def worker_health():
