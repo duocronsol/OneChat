@@ -4,6 +4,7 @@
     <p class="mt-1 text-sm text-ink-gray-5">{{ __('Saved to your account, so they follow you to every device.') }}</p>
 
     <CommunicationHealth class="mt-4" />
+    <PushDevices />
 
     <div class="mt-2 divide-y divide-outline-gray-1">
       <SettingsRow
@@ -113,6 +114,7 @@
 import { computed, onMounted, ref } from 'vue'
 import { Badge, Button, Checkbox, FormLabel, Select, SettingsRow, Slider, Switch, TabButtons, TimePicker, toast } from 'frappe-ui'
 import CommunicationHealth from './CommunicationHealth.vue'
+import PushDevices from './PushDevices.vue'
 import { useNotificationFeed } from '@/stores/notificationFeed'
 import {
   EVENTS,
