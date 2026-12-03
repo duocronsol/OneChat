@@ -12,7 +12,7 @@ function address() {
 
   if (!port) return `${protocol}//${hostname}/${site}`
 
-  return `http://${hostname}:${window.socketio_port || 9000}/${site}`
+  return protocol === 'https:' ? `${window.location.origin}/${site}` : `http://${hostname}:${window.socketio_port || 9000}/${site}`
 }
 
 export function useSocket() {
@@ -20,6 +20,10 @@ export function useSocket() {
 
   socket = io(address(), {
     withCredentials: true,
+    // Browser WebSockets carry Origin on the initial handshake. Same-origin
+    // polling GETs may omit it, which Frappe's namespace middleware rejects.
+    transports: ['websocket', 'polling'],
+    tryAllTransports: true,
     reconnection: true,
     reconnectionDelayMax: 10000,
   })
