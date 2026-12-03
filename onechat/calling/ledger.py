@@ -80,9 +80,6 @@ def record(account, event):
 			raise SignalError("Call ledger unavailable.")
 	if doc.status in FINAL or doc.peer != event.peer:
 		return
-	if event.event in ("ringing", "connect") and not getattr(doc, "conversation", None):
-		from onechat.calling.conversation_episode import schedule
-		schedule(doc)
 	if event.event in ("terminate", "reject", "failed", "missed"):
 		doc.status = ("Completed" if doc.accepted_at else "Missed") if event.event == "terminate" else {
 			"reject": "Rejected", "failed": "Failed", "missed": "Missed"}[event.event]
@@ -113,9 +110,6 @@ def record(account, event):
 		# already attached to the call or guess from an opaque identifier.
 		if not doc.contact and event.caller_number:
 			doc.contact = exact_contact(account, event.caller_number)
-			if doc.contact:
-				from onechat.calling.conversation_episode import schedule
-				schedule(doc)
 		if getattr(event, "cta_payload", "") and doc.contact:
 			from onechat.calling.invitation_tracking import claim
 			# Attribution is additive. Existing configured IVR routing is unchanged.
@@ -124,6 +118,10 @@ def record(account, event):
 		# A signed inbound offer may enter public IVR even without a matched
 		# contact. Agent queues and customer-specific effects stay gated.
 		queues.enqueue_prepare(name)
+	# Queue Inbox bookkeeping after latency-sensitive preparation.
+	if event.event in ("ringing", "connect"):
+		from onechat.calling.conversation_episode import schedule
+		schedule(doc, name)
 
 
 def control(doc, op, sdp=None, prompt=None):
