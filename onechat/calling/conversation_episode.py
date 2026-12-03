@@ -16,9 +16,17 @@ CONVERSATION = "OneChat Conversation"
 def schedule(doc, name):
     if not isinstance(getattr(doc, "contact", None), str) or not doc.contact or getattr(doc, "conversation", None):
         return
-    frappe.enqueue("onechat.calling.conversation_episode.attach", name=name,
-        queue="short", timeout=30, enqueue_after_commit=True,
-        job_id="onechat-call-conversation-" + name, deduplicate=True)
+    def enqueue_projection():
+        # Frappe's deduplication/queue capacity checks themselves use Redis.
+        # Keep this optional projection outside the receipt transaction and
+        # do not let an unavailable Inbox queue mask a committed call.
+        try:
+            frappe.enqueue("onechat.calling.conversation_episode.attach", name=name,
+                queue="short", timeout=30,
+                job_id="onechat-call-conversation-" + name, deduplicate=True)
+        except Exception:
+            return
+    frappe.db.after_commit.add(enqueue_projection)
 
 
 def attach(name):
