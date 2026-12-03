@@ -185,3 +185,25 @@ deployment responsibility. The hook is a preflight, not a root installer.
 Portal currently has a running sidecar but its Frappe secret is absent.
 Gateway blocked the earlier credential linkage and its Parameter Store
 was unavailable; do not claim live calling is working or bypass the control.
+
+
+## Trigger-first inbound selection (B15)
+
+The account-level base voice_flow selection is retired for runtime. The
+native published WhatsApp Call trigger owns account scope and entry mode.
+An exact account match outranks a global match; multiple matches at the
+highest priority block readiness and fail closed at call preparation.
+Linked-only flows remain usable as explicit voice jump and invitation
+destinations. One live call has one interpreter and one frozen reachable
+publication graph; no concurrent IVR owners. Existing trigger definitions
+with no entry_mode default to incoming. Existing voice_flow values are
+retained for rollback, not consulted for selection.
+
+Next design stages: native general-purpose reusable subflows with explicit
+entry and return semantics, scoped shared variables and typed action
+compatibility; durable voice-to-chat and chat-to-voice continuations;
+verified ERP/Helpdesk reads and explicit authorization for writes; richer
+trigger conditions and deterministic conflict preview. A voice jump is
+currently terminal transfer, not a returning cross-channel subroutine.
+Do not silently execute an unsupported mixed graph. Full fresh-host
+provisioning and real inbound audio remain separate acceptance gates.
