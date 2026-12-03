@@ -8,8 +8,11 @@ def incoming(doc):
 	from onechat.inbox.visibility import app_users
 	from onechat.workspace.session import can_use_app
 
-	from onechat.workspace.push_outbox import enqueue
-	enqueue("call", doc.name)
+	try:
+		from onechat.workspace.push_outbox import enqueue
+		enqueue("call", doc.name)
+	except Exception:
+		pass
 
 	# Realtime is advisory; the call API repeats all permission checks.
 	# No caller name, number, SDP, or call identifier in the notification.
