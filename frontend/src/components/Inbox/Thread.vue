@@ -235,7 +235,7 @@
           <div v-if="state.older" class="flex justify-center py-3">
             <Spinner class="size-4 text-ink-gray-5" />
           </div>
-          <p v-else-if="state.loaded && !state.hasMore && state.messages.length" class="py-4 text-center text-xs text-ink-gray-4">
+          <p v-else-if="state.loaded && !state.hasMore && timeline.length" class="py-4 text-center text-xs text-ink-gray-4">
             {{ __('This is the beginning of the conversation') }}
           </p>
 
@@ -251,7 +251,7 @@
             </EmptyState>
           </div>
 
-          <div v-else-if="state.loaded && !state.messages.length" class="py-10">
+          <div v-else-if="state.loaded && !timeline.length" class="py-10">
             <EmptyState
               icon="lucide-messages-square"
               :title="__('No messages yet')"
@@ -261,6 +261,8 @@
             </EmptyState>
           </div>
 
+          <p v-if="callsLimited" class="py-2 text-center text-xs text-ink-gray-5">{{ __('Recent call activity is limited to 100 records. Older calls remain in call history.') }}</p>
+          <p v-if="callsError" class="py-2 text-center text-xs text-ink-gray-5">{{ __('Call activity could not be refreshed.') }} <button class="underline" @click="loadCallActivity">{{ __('Retry') }}</button></p>
           <section v-for="day in days" :key="day.key" class="relative">
             <DaySeparator :label="day.label" />
             <template v-for="item in day.items" :key="item.key">
@@ -275,6 +277,7 @@
                 <span class="min-w-0 truncate">{{ activityText(item.event) }}</span>
                 <span class="shrink-0 tabular-nums text-ink-gray-4">{{ dayjs(item.event.creation).format('h:mm a') }}</span>
               </p>
+              <CallActivity v-else-if="item.kind === 'call'" :row="item.message" />
               <NoteBubble
                 v-else-if="item.kind === 'note'"
                 :note="item.message"
@@ -445,6 +448,7 @@ import Composer from './Composer.vue'
 import DaySeparator from './DaySeparator.vue'
 import MessageBubble from './MessageBubble.vue'
 import NoteBubble from './NoteBubble.vue'
+import CallActivity from './CallActivity.vue'
 import TemplatePicker from './TemplatePicker.vue'
 import EmptyState from '@/components/Common/EmptyState.vue'
 import LabelBadges from '@/components/Labels/LabelBadges.vue'
@@ -796,10 +800,41 @@ watch(
   { immediate: true },
 )
 
+const callActivity = ref([])
+const callsLimited = ref(false)
+const callsError = ref(false)
+let callActivityPending = false
+let callActivityDisposed = false
+let callActivityClock = null
+
+async function loadCallActivity() {
+  if (callActivityPending || callActivityDisposed || embedded) return
+  callActivityPending = true
+  try {
+    const data = await call('onechat.calling.inbox_activity.timeline', { contact: props.contactName })
+    if (callActivityDisposed) return
+    callActivity.value = data.rows || []
+    callsLimited.value = Boolean(data.limited)
+    callsError.value = false
+  } catch {
+    if (!callActivityDisposed) {
+      // Clear on failure; previously permitted call data may no longer be visible.
+      callActivity.value = []
+      callsLimited.value = false
+      callsError.value = true
+    }
+  } finally {
+    callActivityPending = false
+  }
+}
+
 const timeline = computed(() => {
-  if (!activities.value.length) return state.messages
   const events = activities.value.map((event) => ({ kind: 'activity', creation: event.creation, event }))
-  return [...state.messages, ...events].sort((a, b) => dayjs(a.creation).valueOf() - dayjs(b.creation).valueOf())
+  const oldest = state.messages.find(row => !row.pending && row.kind !== 'note')
+  const calls = callActivity.value.filter(row =>
+    !state.hasMore || !oldest || row.creation >= oldest.creation ||
+    ['Ringing', 'IVR', 'Queued', 'Connected', 'Held'].includes(row.status))
+  return [...state.messages, ...events, ...calls].sort((a, b) => dayjs(a.creation).valueOf() - dayjs(b.creation).valueOf())
 })
 
 const days = computed(() => {
@@ -817,6 +852,12 @@ const days = computed(() => {
 
     if (message.kind === 'activity') {
       group.items.push({ kind: 'activity', key: `activity-${message.event.key}`, event: message.event })
+      continue
+    }
+
+    if (message.kind === 'call') {
+      group.items.push({ kind: 'call', key: 'call-' + message.name, message })
+      previous = null
       continue
     }
 
@@ -865,6 +906,7 @@ function onScroll() {
 }
 
 async function refresh() {
+  void loadCallActivity()
   loadError.value = ''
 
   try {
@@ -1066,10 +1108,15 @@ onMounted(() => {
   if (content.value) resizer.observe(content.value)
 
   clock = setInterval(() => (now.value = Date.now()), 60000)
+  if (!embedded) callActivityClock = setInterval(() => {
+    if (document.visibilityState === 'visible') void loadCallActivity()
+  }, 15000)
   document.addEventListener('keydown', onKeydown)
 })
 
 onBeforeUnmount(() => {
+  callActivityDisposed = true
+  clearInterval(callActivityClock)
   stopWatchingTypers?.()
   scroller.value?.removeEventListener('scroll', onScroll)
   resizer?.disconnect()
