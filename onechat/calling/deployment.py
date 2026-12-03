@@ -20,6 +20,14 @@ def check():
 
 
 def after_sync():
+    try:
+        from onechat.workspace.communication_health import infrastructure
+        state = infrastructure()
+        if state['redis'] != 'reachable' or state['realtime_subscriber'] != 'present':
+            print('OneChat realtime: Redis or Socket.IO subscriber not ready; verify the deployment.')
+    except Exception:
+        print('OneChat realtime: infrastructure preflight unavailable.')
+
     # Messaging-only installations must still install/migrate normally.
     # Service installation and privilege-bearing configuration are deployment
     # responsibilities, never executed by a Frappe request or migration.
