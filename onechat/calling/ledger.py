@@ -12,6 +12,7 @@ from onechat.calling.meta import verify_account_signature
 from onechat.calling.signaling import normalize, SignalError
 from onechat.calling.client import request_voice
 from onechat.calling.reservations import clear_waiting, set_deadline
+from onechat.calling import queues
 
 CALL = "OneChat Voice Call"
 ACCOUNT = "OneChat Account"
@@ -82,6 +83,8 @@ def record(account, event):
 	if event.event in ("terminate", "reject", "failed", "missed"):
 		doc.status = ("Completed" if doc.accepted_at else "Missed") if event.event == "terminate" else {
 			"reject": "Rejected", "failed": "Failed", "missed": "Missed"}[event.event]
+		if doc.offer_received and not doc.prepared and not doc.failure_stage:
+			doc.failure_stage = "ended_before_preparation"
 		doc.ended_at = now_datetime()
 		clear_waiting(doc)
 		doc.save(ignore_permissions=True)
@@ -105,7 +108,7 @@ def record(account, event):
 		doc.save(ignore_permissions=True)
 		# A signed inbound offer may enter public IVR even without a matched
 		# contact. Agent queues and customer-specific effects stay gated.
-		frappe.enqueue("onechat.calling.ledger.prepare", name=name, enqueue_after_commit=True, queue="short")
+		queues.enqueue_prepare(name)
 
 
 def control(doc, op, sdp=None, prompt=None):
@@ -171,7 +174,7 @@ def prepare(name):
 			doc.ivr_revision = flows[root].get("published_version")
 			doc.status = "IVR"
 			stage = "ivr_enqueue"
-			frappe.enqueue("onechat.calling.ivr.run", name=name, enqueue_after_commit=True, queue="long", timeout=210)
+			queues.enqueue_ivr(name)
 		doc.prepared = 1
 		doc.failure_stage = None
 	except Exception:
@@ -209,6 +212,8 @@ def expire_calls():
 			and (doc.status == "Ringing" or (doc.status == "Queued" and doc.queue_source == "Transfer")))
 		if doc and (expired or (doc.status in ("Ringing", "IVR") and get_datetime(doc.creation) < cutoff) or
 			(doc.status == "Queued" and doc.queue_since and get_datetime(doc.queue_since) < cutoff)):
+			if doc.status == "Ringing" and doc.offer_received and not doc.prepared and not doc.failure_stage:
+				doc.failure_stage = "preparation_timeout"
 			doc.status = "Missed"
 			doc.ended_at = now_datetime()
 			clear_waiting(doc)
