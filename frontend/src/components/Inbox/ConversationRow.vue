@@ -84,7 +84,10 @@
           </span>
         </Tooltip>
 
-        <Badge v-if="unread" variant="solid" theme="green" size="sm" class="shrink-0 tabular-nums">
+        <Tooltip v-if="Number(row.missed_call_count) > 0" :text="__('Missed calls awaiting review')">
+          <Badge theme="orange" size="sm" class="shrink-0"><span class="lucide-phone-missed mr-1 size-3" aria-hidden="true" />{{ countLabel(row.missed_call_count) }}</Badge>
+        </Tooltip>
+        <Badge v-if="row.unread_count > 0" variant="solid" theme="green" size="sm" class="shrink-0 tabular-nums">
           {{ countLabel(row.unread_count) }}
         </Badge>
       </div>
@@ -120,7 +123,7 @@ const title = computed(
     props.row.contact_name || props.row.mobile_no || (props.row.instagram_username && `@${props.row.instagram_username}`) || props.row.name,
 )
 const callLatest = computed(() => !!props.row.last_call_at && (!props.row.last_visible_chat_at || String(props.row.last_call_at) >= String(props.row.last_visible_chat_at)))
-const unread = computed(() => props.row.unread_count > 0)
+const unread = computed(() => props.row.unread_count > 0 || props.row.missed_call_count > 0)
 const resolved = computed(() => statusOf(props.row) === 'Resolved')
 
 const indicator = computed(() => {

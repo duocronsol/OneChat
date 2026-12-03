@@ -208,8 +208,6 @@ def conversations(
 		only = set(pending_contacts(frappe.session.user))
 		if not only:
 			return []
-	if view == "unread":
-		filters["unread_count"] = [">", 0]
 	if view == "mine":
 		filters["assigned_to"] = frappe.session.user
 	if view == "overdue":
@@ -250,7 +248,7 @@ def conversations(
 	hidden = numbers.hidden()
 	from onechat.inbox.activity import apply
 
-	query, stamp = apply(query, table, activity, hidden)
+	query, stamp = apply(query, table, activity, hidden, unread_only=view == "unread")
 	rows = (
 		query.orderby(stamp, order=Order.desc)
 		.orderby(table.modified, order=Order.desc)
@@ -297,7 +295,13 @@ def where(table, filters, snoozed=False):
 
 def count_where(filters, snoozed=False):
 	table = frappe.qb.DocType(CONTACT)
-	return cint(frappe.qb.from_(table).select(Count("*")).where(where(table, filters, snoozed)).run()[0][0])
+	unread = filters.get("unread_count") == [">", 0]
+	filters = {key: value for key, value in filters.items() if not (unread and key == "unread_count")}
+	query = frappe.qb.from_(table).select(Count("*")).where(where(table, filters, snoozed))
+	if unread:
+		from onechat.inbox.activity import join_unread
+		query = join_unread(query, table, numbers.hidden())
+	return cint(query.run()[0][0])
 
 
 @frappe.whitelist()

@@ -16,6 +16,10 @@
         <p v-else-if="row.first_prompt_at" class="mt-1 text-xs text-ink-gray-6">{{ __('IVR prompt completed') }}</p>
       </div>
     </div>
+    <div v-if="row.unreviewed && !reviewed" class="mt-2 flex flex-col gap-1 border-t border-outline-gray-1 pt-2">
+      <Button size="sm" variant="subtle" icon-left="lucide-check" :loading="reviewing" :label="__('Mark missed call reviewed')" @click="review" />
+      <ErrorMessage :message="reviewError" />
+    </div>
     <details v-if="row.steps?.length || row.accepted_at || row.ended_at" class="mt-2 border-t border-outline-gray-1 pt-2">
       <summary class="cursor-pointer text-xs font-medium text-ink-gray-6">{{ __('Call journey') }}</summary>
       <div class="mt-2 flex flex-col gap-1.5 text-xs text-ink-gray-6">
@@ -29,11 +33,23 @@
   </article>
 </template>
 <script setup>
-import { computed } from 'vue'
-import { Badge } from 'frappe-ui'
-import { formatDateTime } from '@/utils/format'
+import { computed, ref } from 'vue'
+import { Badge, Button, ErrorMessage, call } from 'frappe-ui'
+import { formatDateTime, errorMessage } from '@/utils/format'
 import { translate as __ } from '@/translation'
 const props = defineProps({ row: { type: Object, required: true } })
+const emit = defineEmits(['reviewed'])
+const reviewing = ref(false), reviewed = ref(false), reviewError = ref('')
+async function review() {
+  if (reviewing.value) return
+  reviewing.value=true;reviewError.value=''
+  try {
+    await call('onechat.calling.reviews.acknowledge',{name:props.row.name})
+    reviewed.value=true
+    emit('reviewed')
+  } catch(e) {reviewError.value=errorMessage(e)}
+  finally {reviewing.value=false}
+}
 const active = computed(() => ['Ringing', 'IVR', 'Queued', 'Connected', 'Held'].includes(props.row.status))
 const failed = computed(() => ['Failed', 'Missed', 'Rejected'].includes(props.row.status))
 const duration = computed(() => {

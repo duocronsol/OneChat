@@ -142,7 +142,7 @@ defineProps({
   compact: { type: Boolean, default: false },
 })
 
-const activityFilters = [{value:'all',label:'All'}, {value:'chats',label:'Chats'}, {value:'calls',label:'Calls'}, {value:'active',label:'Active calls'}]
+const activityFilters = [{value:'all',label:'All'}, {value:'chats',label:'Chats'}, {value:'calls',label:'Calls'}, {value:'active',label:'Active calls'}, {value:'missed',label:'Missed calls'}]
 const query = ref(inbox.search)
 const selecting = ref(false)
 const busy = ref(false)

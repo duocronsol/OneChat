@@ -1,0 +1,53 @@
+{
+ "doctype": "DocType",
+ "name": "OneChat Call Review",
+ "module": "OneChat",
+ "engine": "InnoDB",
+ "autoname": "field:review_key",
+ "naming_rule": "By fieldname",
+ "field_order": [
+  "review_key",
+  "user",
+  "call",
+  "reviewed_at"
+ ],
+ "fields": [
+  {
+   "fieldname": "review_key",
+   "label": "Review key",
+   "fieldtype": "Data",
+   "reqd": 1,
+   "unique": 1
+  },
+  {
+   "fieldname": "user",
+   "label": "User",
+   "fieldtype": "Data",
+   "reqd": 1,
+   "search_index": 1
+  },
+  {
+   "fieldname": "call",
+   "label": "Call",
+   "fieldtype": "Data",
+   "reqd": 1,
+   "search_index": 1
+  },
+  {
+   "fieldname": "reviewed_at",
+   "label": "Reviewed at",
+   "fieldtype": "Datetime",
+   "reqd": 1
+  }
+ ],
+ "permissions": [],
+ "track_changes": 0,
+ "allow_rename": 0,
+ "creation": "2026-12-03 00:00:00.000000",
+ "modified": "2026-12-03 00:00:00.000000",
+ "modified_by": "Administrator",
+ "owner": "Administrator",
+ "sort_field": "reviewed_at",
+ "sort_order": "DESC",
+ "index_web_pages_for_search": 0
+}

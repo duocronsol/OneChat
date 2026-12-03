@@ -277,7 +277,7 @@
                 <span class="min-w-0 truncate">{{ activityText(item.event) }}</span>
                 <span class="shrink-0 tabular-nums text-ink-gray-4">{{ dayjs(item.event.creation).format('h:mm a') }}</span>
               </p>
-              <CallActivity v-else-if="item.kind === 'call'" :row="item.message" />
+              <CallActivity v-else-if="item.kind === 'call'" :row="item.message" @reviewed="loadCallActivity" />
               <NoteBubble
                 v-else-if="item.kind === 'note'"
                 :note="item.message"
@@ -839,7 +839,7 @@ const timeline = computed(() => {
   const events = activities.value.map((event) => ({ kind: 'activity', creation: event.creation, event }))
   const oldest = state.messages.find(row => !row.pending && row.kind !== 'note')
   const calls = callActivity.value.filter(row =>
-    !state.hasMore || !oldest || row.creation >= oldest.creation ||
+    row.unreviewed || !state.hasMore || !oldest || row.creation >= oldest.creation ||
     ['Ringing', 'IVR', 'Queued', 'Connected', 'Held'].includes(row.status))
   return [...state.messages, ...events, ...calls].sort((a, b) => dayjs(a.creation).valueOf() - dayjs(b.creation).valueOf())
 })

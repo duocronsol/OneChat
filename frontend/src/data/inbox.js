@@ -190,12 +190,13 @@ export function overlayAccounts(row) {
 
 function visible(row) {
   if (inbox.activity === 'calls' && !row.last_call_at) return false
+  if (inbox.activity === 'missed' && !Number(row.missed_call_count)) return false
   if (inbox.activity === 'active' && !Number(row.active_call_count)) return false
   if (inbox.activity === 'chats' && !row.last_message_at) return false
   if (!snoozeFits(row)) return false
   if (!accountShown(row)) return false
   if (row.team && inbox.hiddenTeams.includes(row.team)) return false
-  if (inbox.view === 'unread' && !(row.unread_count > 0)) return false
+  if (inbox.view === 'unread' && !(row.unread_count > 0 || row.missed_call_count > 0)) return false
   if (inbox.view === 'overdue' && !isOverdue(row)) return false
   if (inbox.view === 'mine' && row.assigned_to !== session.user.name) return false
   if (inbox.link && !(row.linked || [row.reference_doctype]).includes(inbox.link)) return false
@@ -218,7 +219,7 @@ export function findRow(contact) {
 
 function listKey() {
   if (inbox.search) return null
-  return `onechat:inbox:${session.user.name}:${['activity-v1', inbox.view, inbox.link, inbox.status, inbox.label, inbox.channel, inbox.activity].join('|')}`
+  return `onechat:inbox:${session.user.name}:${['activity-v2', inbox.view, inbox.link, inbox.status, inbox.label, inbox.channel, inbox.activity].join('|')}`
 }
 
 function readList(key) {
@@ -319,7 +320,7 @@ export function setChannel(channel = null) {
 }
 
 export function setActivity(activity = 'all') {
-  if (!['all', 'calls', 'chats', 'active'].includes(activity) || inbox.activity === activity) return
+  if (!['all', 'calls', 'chats', 'active', 'missed'].includes(activity) || inbox.activity === activity) return
   inbox.activity = activity
   inbox.rows = []
   inbox.loaded = false
@@ -669,6 +670,7 @@ function forget(contact) {
 }
 
 const refreshActivity = debounce(() => {
+  refreshCounts()
   if (inbox.loaded && !inbox.loading) void loadConversations()
 }, 650)
 
