@@ -113,3 +113,22 @@ class TestVoiceLedger(TestCase):
 			self.assertEqual(second.kwargs["queue"],"long")
 			self.assertTrue(first.kwargs["at_front"])
 			self.assertTrue(second.kwargs["at_front"])
+
+	def test_accepted_silent_termination_is_not_completed(self):
+		doc=MagicMock()
+		doc.status,doc.peer,doc.accepted_at,doc.first_agent_at,doc.ivr_first_prompt_at,doc.failure_stage="IVR","123456789",True,None,None,None
+		doc.offer_received=doc.prepared=1
+		event=CallEvent("123","call","terminate","USER_INITIATED",doc.peer,"1")
+		with patch.object(ledger,"lock",return_value=doc),patch.object(ledger.frappe,"cache"),patch.object(ledger.frappe,"enqueue"):
+			ledger.record("a",event)
+			self.assertEqual(doc.status,"Failed")
+			self.assertEqual(doc.failure_stage,"ended_before_ivr_audio")
+
+	def test_provider_failure_not_masked_by_accepted_status(self):
+		doc=MagicMock()
+		doc.status,doc.peer,doc.accepted_at,doc.failure_stage="IVR","123456789",True,None
+		event=CallEvent("123","call","terminate","USER_INITIATED",doc.peer,"1",termination_status="FAILED")
+		with patch.object(ledger,"lock",return_value=doc),patch.object(ledger.frappe,"cache"),patch.object(ledger.frappe,"enqueue"):
+			ledger.record("a",event)
+			self.assertEqual(doc.status,"Failed")
+			self.assertEqual(doc.failure_stage,"provider_terminated_failed")
