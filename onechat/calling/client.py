@@ -43,5 +43,7 @@ def request_voice(site, phone_id, call_id, op, sdp=None, prompt=None):
 			if not isinstance(value, dict):
 				raise SignalError("Invalid voice service response.")
 			return value
+	except SignalError:
+		raise
 	except (requests.RequestException, ValueError, OSError):
 		raise SignalError("Voice service unavailable.") from None
