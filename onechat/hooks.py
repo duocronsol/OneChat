@@ -225,6 +225,7 @@ scheduler_events = {
 	],
 	"daily": [
 		"onechat.workspace.retention.run",
+		"onechat.calling.reviews.cleanup",
 		"onechat.assistant.api.cleanup_history",
 		"onechat.whatsapp.accounts.check_all",
 		"onechat.instagram.accounts.refresh_tokens",
