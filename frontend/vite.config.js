@@ -23,6 +23,7 @@ export default defineConfig(({ mode }) => ({
       registerType: 'autoUpdate',
       injectRegister: 'script-defer',
       workbox: {
+        importScripts: ['push-events.js'],
         maximumFileSizeToCacheInBytes: 4 * 1024 * 1024,
         globPatterns: ['**/*.{js,css,svg,png,woff2}'],
         navigateFallback: null,
