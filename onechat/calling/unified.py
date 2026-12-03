@@ -107,6 +107,8 @@ def compile_graph(graph, team_exists, flow_exists, account=None, user_exists=lam
     trigger = triggers[0]
     trigger_id = trigger["id"]
     trigger_account = config(trigger).get("account")
+    if config(trigger).get("entry_mode", "incoming") not in ("incoming", "linked"):
+        raise GraphError("Invalid voice trigger entry mode.")
     if trigger_account and not identifier(trigger_account):
         raise GraphError("Invalid WhatsApp account.")
     if account and trigger_account and account != trigger_account:

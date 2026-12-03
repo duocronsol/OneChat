@@ -73,11 +73,17 @@ class TestCallSettings(TestCase):
             with self.assertRaises(PermissionError):s.save("account","New",1)
             write.assert_not_called()
 
-    def test_cannot_enable_without_native_flow(self):
+    def test_cannot_enable_without_matching_native_trigger(self):
         doc=MagicMock()
-        with patch.object(s,"guard",return_value=doc),patch.object(s,"readiness") as ready:
+        with patch.object(s,"guard",return_value=doc),patch.object(s,"readiness",return_value={"ready":False}) as ready:
             with self.assertRaises(PermissionError):s.save("account",None,1)
-            ready.assert_not_called()
+            ready.assert_called_once_with(doc,None,live=True)
+
+    def test_enable_uses_resolved_trigger_not_legacy_field(self):
+        doc=MagicMock();doc.modified="same";doc.get.return_value=0
+        with patch.object(s,"guard",return_value=doc),patch.object(s,"readiness",return_value={"ready":True,"flow":"Resolved"}),patch.object(frappe,"get_doc",return_value=doc),patch.object(frappe.db,"set_value") as write:
+            self.assertEqual(s.save("account","Stale",1)["flow"],"Resolved")
+            self.assertNotIn("voice_flow",write.call_args.args[2])
 
     def test_no_implicit_provider_call_for_non_meta_url(self):
         self.assertEqual(s.provider_checks(SimpleNamespace(url="https://example.invalid")),{"provider":False,"subscription":False,"calls_field":None})

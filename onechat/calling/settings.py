@@ -151,17 +151,28 @@ def readiness(doc, flow, live=False):
     add("signature","Webhook signature","ok" if secret_ok else "blocked","Meta app secret is configured." if secret_ok else "Set the Meta app secret in Setup.")
     media_state, media_detail = media_readiness(live)
     add("media","Media service",media_state,media_detail)
+    from onechat.calling.ivr import configured_flow
     valid = False
     graphs = {}
-    if flow:
-        try:
-            graphs = snapshot(doc.name,native_ref(flow))
+    selected = ""
+    detail = "Publish an incoming WhatsApp call trigger matching this account."
+    try:
+        root = configured_flow(doc.name)
+        if root:
+            graphs = snapshot(doc.name,root)
             valid = all(can_read(FLOW,ref[7:]) for ref in graphs)
-            if not valid:
+            if valid:
+                selected = root[7:]
+                detail = "Automatic incoming call route: " + selected
+            else:
                 graphs = {}
-        except (ValueError, frappe.PermissionError):
-            pass
-    add("flow","Native IVR publication","ok" if valid else "blocked","Select an active published flow for this account.")
+                detail = "The matching published flow is not accessible."
+    except (ValueError, frappe.PermissionError) as exc:
+        graphs = {}
+        # Fixed details; never surface an arbitrary exception or restricted flow name.
+        detail = ("Multiple or invalid incoming call triggers. Review active published flows and their account scope."
+            if not isinstance(exc, frappe.PermissionError) else "The matching published flow is not accessible.")
+    add("flow","Native incoming call trigger","ok" if valid else "blocked",detail)
     users = frappe.get_all("OneChat User",filters={"enabled":1},pluck="user",limit_page_length=200)
     eligible = [u for u in users if registered(u,doc.name)]
     available = sum(bool(available_agent(u)) for u in eligible)
@@ -202,49 +213,40 @@ def readiness(doc, flow, live=False):
         elif not latest.prepared:
             receipt_detail += " Media preparation has not completed."
     add("receipt","Incoming call evidence","ok" if latest and latest.prepared else "warning",receipt_detail)
-    return {"checks":checks,"ready":all(c["state"] not in ("blocked","unchecked") for c in checks)}
+    return {"checks":checks,"ready":all(c["state"] not in ("blocked","unchecked") for c in checks),"flow":selected}
 
 
 @frappe.whitelist()
 def get_settings(account: str):
     doc = guard(account)
-    return {"enabled":bool(doc.voice_enabled),"flow":doc.voice_flow or "",
-        "features":{key:bool(doc.get(key)) for key in FEATURES},"options":flow_options(account),**readiness(doc,doc.voice_flow)}
+    return {"enabled":bool(doc.voice_enabled),
+        "features":{key:bool(doc.get(key)) for key in FEATURES},**readiness(doc,None)}
 
 
 @frappe.whitelist(methods=["POST"])
 def check(account: str, flow: str | None=None):
     doc = guard(account)
-    from onechat.workspace.session import require_read
-    if flow:
-        require_read(FLOW,flow)
-    return readiness(doc,flow,live=True)
+    return readiness(doc,None,live=True)
 
 
 @frappe.whitelist(methods=["POST"])
 def save(account: str, flow: str | None=None, enabled: int=0, features=None):
     doc = guard(account,write=True)
-    from onechat.workspace.session import require_read
-    from onechat.calling.ivr import snapshot
-    from onechat.calling.unified import native_ref
+    # Ignore the obsolete flow argument for older clients. Activation is
+    # gated exclusively by the current published trigger resolution.
     values = normalize_features(frappe.parse_json(features)) if features is not None else {key:int(bool(doc.get(key))) for key in FEATURES}
     active = bool(cint(enabled))
-    if active and not flow:
-        frappe.throw("Choose a published native flow.")
-    if flow and (active or flow != doc.voice_flow):
-        require_read(FLOW,flow)
-        graphs = snapshot(account,native_ref(flow))
-        for ref in graphs:
-            require_read(FLOW,ref[7:])
+    selected = ""
     if active:
-        result = readiness(doc,flow,live=True)
+        result = readiness(doc,None,live=True)
         if not result["ready"]:
             frappe.throw("Resolve blocked calling readiness checks before enabling.")
+        selected = result["flow"]
     # Lock and recheck after network probes; only approved calling fields change.
     locked = frappe.get_doc(ACCOUNT,account,for_update=True)
     from onechat.workspace.session import require
     require(ACCOUNT,"write",account)
     if locked.modified != doc.modified:
         frappe.throw("Account changed during validation. Refresh and try again.")
-    frappe.db.set_value(ACCOUNT,account,{"voice_enabled":int(active),"voice_flow":flow or None,**values})
-    return {"enabled":active,"flow":flow or ""}
+    frappe.db.set_value(ACCOUNT,account,{"voice_enabled":int(active),**values})
+    return {"enabled":active,"flow":selected}

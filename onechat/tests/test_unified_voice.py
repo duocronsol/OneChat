@@ -128,12 +128,36 @@ class TestUnifiedVoice(TestCase):
         self.assertEqual(copy["nodes"][0]["data"]["nodeType"],unified.TRIGGER)
 
     def test_unconfigured_native_flow_never_uses_legacy_mapping(self):
-        with patch.object(ivr.frappe,"conf",{"onechat_voice_ivr_flows":{"account":"old"}}),patch.object(ivr.frappe.db,"get_value",return_value=None):
+        with patch.object(ivr.frappe,"conf",{"onechat_voice_ivr_flows":{"account":"old"}}),patch.object(ivr.frappe,"get_all",return_value=[]):
             self.assertIsNone(ivr.configured_flow("account"))
 
-    def test_explicit_native_mapping_takes_precedence(self):
-        with patch.object(ivr.frappe,"conf",{"onechat_voice_ivr_flows":{"account":"old"},"onechat_voice_unified_flows":{"account":"Stale"}}),patch.object(ivr.frappe.db,"get_value",return_value="New"):
+    def test_native_trigger_routing_ignores_legacy_account_mapping(self):
+        row=SimpleNamespace(name="New",graph_json=json.dumps(canvas()))
+        with patch.object(ivr.frappe,"get_all",return_value=[row]),patch.object(ivr.frappe.db,"get_value",return_value="Stale") as old:
             self.assertEqual(ivr.configured_flow("account"),"native:New")
+            old.assert_not_called()
+
+    def test_specific_trigger_precedes_global_and_linked(self):
+        def row(name, cfg):
+            g=canvas()
+            trigger=next(n for n in g["nodes"] if unified.kind(n)==unified.TRIGGER)
+            trigger["data"]["config"]=cfg
+            return SimpleNamespace(name=name,graph_json=json.dumps(g))
+        rows=[row("Global",{}),row("Specific",{"account":"account"}),row("Other",{"account":"other"}),row("Linked",{"account":"account","entry_mode":"linked"})]
+        self.assertEqual(ivr.select_incoming("account",rows),"native:Specific")
+        self.assertEqual(ivr.select_incoming("different",rows),"native:Global")
+        self.assertIsNone(ivr.select_incoming("different",rows[1:]))
+
+    def test_equal_priority_trigger_conflict_fails_closed(self):
+        rows=[SimpleNamespace(name=n,graph_json=json.dumps(canvas())) for n in ("First","Second")]
+        with self.assertRaisesRegex(ValueError,"Multiple incoming call triggers"):
+            ivr.select_incoming("account",rows)
+
+    def test_invalid_entry_mode_rejected(self):
+        g=canvas()
+        next(n for n in g["nodes"] if unified.kind(n)==unified.TRIGGER)["data"]["config"]["entry_mode"]="invalid"
+        with self.assertRaisesRegex(GraphError,"entry mode"):
+            compile(g)
 
     def test_snapshot_freezes_native_version(self):
         graph=compile(canvas()); graph["published_version"]=4

@@ -14,10 +14,48 @@ from onechat.calling import reservations
 FLOW = "OneChat IVR Flow"
 
 
+def select_incoming(account, rows):
+	"""Resolve the same native trigger/account scope as chat, with exclusive call ownership.
+
+	Account-specific triggers outrank unscoped triggers. A linked-only flow
+	is never an automatic entry. Equal-priority matches are configuration
+	errors, not an arbitrary winner. The archived graph is validated by
+	snapshot before any provider acceptance.
+	"""
+	from onechat.calling.unified import TRIGGER, kind, config, native_ref
+	matches = {0: [], 1: []}
+	for row in rows:
+		try:
+			graph = json.loads(row.graph_json or "{}")
+			triggers = [n for n in graph["nodes"] if kind(n) == TRIGGER]
+			if len(triggers) != 1:
+				raise ValueError("Invalid trigger")
+			cfg = config(triggers[0])
+			scope = cfg.get("account")
+			mode = cfg.get("entry_mode", "incoming")
+			if mode not in ("incoming", "linked"):
+				raise ValueError("Invalid entry mode")
+		except (ValueError, TypeError, KeyError, AttributeError, RecursionError):
+			raise SignalError("Invalid active published call trigger.") from None
+		if mode == "linked" or (scope and scope != account):
+			continue
+		matches[int(bool(scope))].append(row.name)
+	for candidates in (matches[1], matches[0]):
+		if len(candidates) > 1:
+			raise SignalError("Multiple incoming call triggers match at the same priority. Scope the triggers or mark linked-only flows.")
+		if candidates:
+			return native_ref(candidates[0])
+	return None
+
+
 def configured_flow(account):
-	from onechat.calling.unified import native_ref
-	name = frappe.db.get_value(ACCOUNT, account, "voice_flow")
-	return native_ref(name) if name else None
+	# The old account.voice_flow field is historical; it cannot control routing.
+	from onechat.calling.unified import FLOW, TRIGGER_TYPE
+	rows = frappe.get_all(FLOW, filters={"is_active": 1, "trigger_type": TRIGGER_TYPE,
+		"published_version": [">", 0]}, fields=["name", "graph_json"], limit_page_length=201)
+	if len(rows) > 200:
+		raise SignalError("Too many active voice flows to resolve safely.")
+	return select_incoming(account, rows)
 
 
 def team_allowed(account, team):

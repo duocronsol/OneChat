@@ -81,3 +81,31 @@ Follow docs/UNIFIED_FLOW_DESIGN.md for the revised development sequence.
   before site writes, preserves unrelated settings and refuses conflicts.
   Verify the signed control probe after reconciliation. The helper is not
   a full fresh-host installer and must not be invoked from a web request.
+
+
+## Trigger-first calling and native onboarding — user decision 2026-12-03
+
+- Supersedes B12 manual base-flow selection. Account Calling settings owns
+  transport activation/readiness and optional features, not the automation
+  destination. Native active published WhatsApp Call triggers own inbound
+  routing. An account-specific match wins over a global match; equal-priority
+  ambiguity must be surfaced, never run multiple live IVRs concurrently.
+  A reusable voice flow may be marked linked-only and still invoked through
+  a published voice jump. Retain old voice_flow data for rollback/history,
+  never route from it.
+- Native OneChat Flow Builder is the sole automation canvas; extend it for
+  voice and chat. Goal is permission-safe flow-to-flow invocation across
+  supported channels, including reusable subflows, shared context and
+  resumable continuations. Do not imply arbitrary chat actions can run inside
+  a live call until their channel and runtime contracts are implemented.
+- Use the existing native onboarding checklist and spotlight tours, not a
+  separate wizard. Add optional calling setup and actual inbound receipt
+  milestones; derive progress from verified data and do not permit manual
+  completion of technical evidence. Keep native account setup credentials,
+  provide Meta dashboard links and clear instructions in Calling; do not
+  ask for duplicate credentials or expose saved secrets. Preserve ordinary
+  messaging webhooks while adding calls field; no automatic Meta changes.
+- Fresh-server provisioning without ad-hoc shell steps is a release goal,
+  not established by existing Pilot service adoption. Require an isolated
+  fresh-host lifecycle test before claiming install/update/uninstall is
+  automatic. No root privilege for Frappe web workers.

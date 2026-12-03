@@ -312,3 +312,25 @@ This checks synthetic signed local control, not provider audio. Refresh
 web/workers according to the deployment manager if necessary. Account
 activation remains a separate explicit Settings > Accounts > Calling
 operation. Do not change provider subscriptions during reconciliation.
+
+
+## B15: native trigger routing and onboarding
+
+Account Calling no longer selects a base flow. It reports the automatically
+resolved active published call trigger and blocks activation if no eligible
+publication or an ambiguous highest-priority match exists. Existing trigger
+account scope is honored; account-specific beats global. Mark reusable
+voice flows Only from another flow to exclude them from automatic inbound
+selection. Existing voice_flow field is historical, not cleared by this
+release. Check existing enabled accounts for conflicting triggers before
+deployment. No automatic provider activation.
+
+Calling settings provides Meta app/WhatsApp Manager dashboard links and
+navigation back to existing credential setup. The native onboarding
+checklist includes optional calling activation and prepared/accepted call
+receipt milestones, detected from real site records and not manually
+markable. A receipt is not proof of audible greeting, DTMF or two-way audio.
+The original onboarding mechanism retains checklist progress; per-screen
+resume across browser reloads is not newly implemented. Actual authenticated
+browser tour UAT is still needed. The Meta links use dashboard destinations
+and navigation instructions, as specific Meta UI screens may vary.
