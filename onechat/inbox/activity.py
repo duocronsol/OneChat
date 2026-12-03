@@ -42,7 +42,13 @@ def visible_calls():
 def apply(query, contact, activity="all", hidden=None):
     """Return query and sortable expression; unknown filters fall back to all."""
     activity = activity if activity in TYPES else "all"
-    chat = numbers.shown_at(contact, hidden) if hidden else contact.last_message_at
+    hidden = sorted(set(hidden or []) | set(accounts.blocked()))
+    chat = contact.last_message_at
+    if hidden:
+        row = frappe.qb.DocType("OneChat Contact Account")
+        latest = (frappe.qb.from_(row).select(Max(row.last_message_at))
+            .where((row.parent == contact.name) & (row.parenttype == CONTACT) & row.account.notin(hidden)))
+        chat = Coalesce(latest, Case().when(numbers.excluded(contact.whatsapp_account, hidden), contact.last_message_at).else_(None))
     if not frappe.db.table_exists(CALL):
         if activity in ("calls", "active"):
             query = query.where(contact.name == "")
@@ -53,7 +59,7 @@ def apply(query, contact, activity="all", hidden=None):
     query = query.left_join(calls).on(calls.contact == contact.name)
     stamp = Coalesce(Greatest(chat, calls.last_call_at), chat, calls.last_call_at)
     query = query.select(calls.last_call_at, IfNull(calls.active_call_count, 0).as_("active_call_count"),
-                         stamp.as_("last_activity_at"))
+                         stamp.as_("last_activity_at"), chat.as_("last_visible_chat_at"))
     if activity == "calls":
         query = query.where(calls.last_call_at.isnotnull())
     elif activity == "active":
