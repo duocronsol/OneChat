@@ -380,3 +380,7 @@ audio. Existing service cache is read on each prompt; no restart required.
 Rollback removes only newly installed pilot assets with matching digests.
 This is NOT the completed native publish-time workflow, configurable voice
 profile, audio preview or fresh-server neural provisioning mechanism.
+
+## B20 dedicated queues
+
+The host manager runs tools/configure_voice_queues.py as the bench owner, first --action register (dry-run, then --apply) against the correct bench. It adds only the two named worker definitions with private backups and refuses conflicts. Start dedicated workers using the versioned worker.service.template or the supported Bench service manager; the worker queue must be exactly one of onechat_voice_prepare and onechat_voice_ivr, with one and two consumers respectively initially. Verify queue registrations and running workers before --site <site> --action enable --apply. Restart affected Frappe processes during a safe maintenance window so cached queue definitions reload. No privileged operation from a Frappe request. To revert, disable the site flag, reload processes, drain its dedicated jobs and only remove OneChat-owned workers/definitions when no site needs them. Existing shared workers stay unchanged. Host registration, systemd manager integration, and clean-host lifecycle still require broader provisioning work. A worker registration is not a live audio test.
