@@ -185,6 +185,11 @@ class Transport:
 				# answer, transfer or provider termination.
 				frappe.db.set_value(CALL, self.name, "ivr_trace",
 					json.dumps(self.steps), update_modified=False)
+				try:
+					from onechat.calling.activity_events import invalidate
+					invalidate(doc)
+				except Exception:
+					pass
 				frappe.db.commit()
 			else:
 				frappe.db.rollback()
