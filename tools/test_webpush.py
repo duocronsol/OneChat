@@ -27,6 +27,14 @@ class TestValidation(unittest.TestCase):
         for key,value in (("auth","a"),("p256dh",v.encode(b"x"*65)),("auth",v.encode(b"a"*16)+"=")):
             data=subscription();data["keys"][key]=value
             with self.assertRaises(ValueError):v.validate(data)
+    def test_installed_vapid_key_loader(self):
+        from py_vapid import Vapid02
+        private=ec.generate_private_key(ec.SECP256R1())
+        raw=v.encode(private.private_numbers().private_value.to_bytes(32,"big"))
+        restored=Vapid02.from_raw(raw.encode("ascii"))
+        self.assertEqual(restored.private_key.private_numbers().private_value,
+                         private.private_numbers().private_value)
+
     def test_no_extra_data(self):
         data=subscription();data["customer"]="private";data["keys"]["extra"]="private"
         self.assertNotIn("customer",v.validate(data)[1])
