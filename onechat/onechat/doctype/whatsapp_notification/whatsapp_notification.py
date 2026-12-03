@@ -10,7 +10,7 @@ from frappe.utils.safe_exec import get_safe_globals
 
 from onechat.inbox.consent import is_opted_out
 from onechat.utils import get_whatsapp_account
-from onechat.utils.notification_text import plain_text, recipients as canonical_recipients
+from onechat.utils.notification_text import has_parameters, plain_text, render_parameters, recipients as canonical_recipients
 from onechat.workspace.session import require_admin
 
 
@@ -60,11 +60,13 @@ class WhatsAppNotification(Document):
 				)
 
 	def send_scheduled_message(self) -> dict:
+		# Hidden frequency values can survive a change of notification mode.
+		if self.disabled or self.notification_type != "Scheduler Event":
+			return
+		if self.condition and not frappe.safe_eval(self.condition, get_safe_globals(), dict(doc=self)):
+			return
 		if self.send_plain_message:
 			self.send_plain_message_to_numbers()
-			return
-
-		if self.condition and not frappe.safe_eval(self.condition, get_safe_globals(), dict(doc=self)):
 			return
 
 		template = frappe.db.get_value("WhatsApp Templates", self.template, fieldname="*")
@@ -428,21 +430,26 @@ class WhatsAppNotification(Document):
 			return [], ""
 
 		body = self.message_body
+		values = []
 		if self.fields and doc:
 			doc_data = doc.as_dict() if isinstance(doc, Document) else doc
-			for idx, field in enumerate(self.fields, start=1):
+			for field in self.fields:
 				try:
 					if isinstance(doc, Document):
 						value = doc.get_formatted(field.field_name)
 					else:
-						value = doc_data.get(field.field_name, "")
+						value = doc_data.get(field.field_name)
 						if isinstance(value, datetime.date | datetime.datetime):
 							value = str(value)
 				except Exception:
-					value = ""
-				body = body.replace("{{" + str(idx) + "}}", str(value) if value is not None else "")
+					value = None
+				values.append(value)
 
-		return recipients, plain_text(body)
+		body = plain_text(render_parameters(body, values))
+		if has_parameters(body):
+			self.log_unresolved_parameters()
+			return [], ""
+		return recipients, body
 
 	def send_plain_message_to_numbers(self, doc=None):
 		recipients, body = self.render_plain_message(doc)
@@ -450,8 +457,17 @@ class WhatsAppNotification(Document):
 			for number in recipients:
 				self.notify_text(number, body)
 
+	def log_unresolved_parameters(self):
+		frappe.log_error(title="OneChat notification not sent", message="Unresolved positional parameters. Check notification mode and Fields mapping.")
+
 	def notify_text(self, phone_no, body):
 		if self.disabled:
+			return
+		body = plain_text(body)
+		if not body:
+			return
+		if has_parameters(body):
+			self.log_unresolved_parameters()
 			return
 
 		account = self.sending_account(phone_no)
@@ -469,9 +485,6 @@ class WhatsAppNotification(Document):
 			"content-type": "application/json",
 		}
 
-		body = plain_text(body)
-		if not body:
-			return
 		formatted_number = self.format_number(phone_no)
 		data = {
 			"messaging_product": "whatsapp",
@@ -581,6 +594,7 @@ def trigger_notifications(method="daily"):
 			"WhatsApp Notification",
 			filters={
 				"doctype_event": ("in", ("Days Before", "Days After")),
+				"notification_type": "DocType Event",
 				"disabled": 0,
 			},
 		)
