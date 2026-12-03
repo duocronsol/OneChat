@@ -66,6 +66,7 @@ export const inbox = reactive({
   status: null,
   label: null,
   channel: savedChannel(),
+  activity: 'all',
   focus: null,
   search: '',
   rows: [],
@@ -140,7 +141,7 @@ let started = false
 const refreshCounts = debounce(() => counts.reload(), 400)
 
 function stamp(row) {
-  return row.last_message_at || ''
+  return row.last_activity_at || row.last_message_at || ''
 }
 
 function sortRows() {
@@ -188,6 +189,9 @@ export function overlayAccounts(row) {
 }
 
 function visible(row) {
+  if (inbox.activity === 'calls' && !row.last_call_at) return false
+  if (inbox.activity === 'active' && !Number(row.active_call_count)) return false
+  if (inbox.activity === 'chats' && !row.last_message_at) return false
   if (!snoozeFits(row)) return false
   if (!accountShown(row)) return false
   if (row.team && inbox.hiddenTeams.includes(row.team)) return false
@@ -214,7 +218,7 @@ export function findRow(contact) {
 
 function listKey() {
   if (inbox.search) return null
-  return `onechat:inbox:${session.user.name}:${[inbox.view, inbox.link, inbox.status, inbox.label, inbox.channel].join('|')}`
+  return `onechat:inbox:${session.user.name}:${['activity-v1', inbox.view, inbox.link, inbox.status, inbox.label, inbox.channel, inbox.activity].join('|')}`
 }
 
 function readList(key) {
@@ -253,6 +257,7 @@ export async function loadConversations(reset = true) {
       status: inbox.status,
       label: inbox.label,
       channel: inbox.channel,
+      activity: inbox.activity,
       search: inbox.search || null,
       start: reset ? 0 : inbox.rows.length,
       limit: PAGE,
@@ -313,6 +318,14 @@ export function setChannel(channel = null) {
   return loadConversations()
 }
 
+export function setActivity(activity = 'all') {
+  if (!['all', 'calls', 'chats', 'active'].includes(activity) || inbox.activity === activity) return
+  inbox.activity = activity
+  inbox.rows = []
+  inbox.loaded = false
+  return loadConversations()
+}
+
 export function isInstagram(contact) {
   return contact?.channel === 'Instagram'
 }
@@ -324,6 +337,7 @@ export function upsertContact(contact) {
   if (row) {
     Object.assign(row, contact)
     if (contact.accounts) overlayAccounts(row)
+    if (row.last_message_at && (!row.last_activity_at || row.last_message_at > row.last_activity_at)) row.last_activity_at = row.last_message_at
     if (!snoozeFits(row) && inbox.active !== row.name) inbox.rows = inbox.rows.filter((item) => item.name !== row.name)
   } else if (visible(contact)) inbox.rows.push(overlayAccounts({ ...contact }))
 
@@ -654,6 +668,10 @@ function forget(contact) {
   import('@/router').then(({ default: router }) => router.replace({ name: 'Inbox' }))
 }
 
+const refreshActivity = debounce(() => {
+  if (inbox.loaded && !inbox.loading) void loadConversations()
+}, 650)
+
 function onInbox(data) {
   if (data?.removed) return forget(data.removed)
   if (!data?.contact) return
@@ -662,6 +680,7 @@ function onInbox(data) {
   if (data.message) addMessage(data.contact.name, data.message)
   if (data.message?.type === 'Incoming') followups.version += 1
   refreshCounts()
+  if (inbox.activity !== 'all') refreshActivity()
   notify(data)
 }
 
@@ -923,6 +942,7 @@ export function startInbox() {
   const socket = useSocket()
   inbox.connected = socket.connected
   socket.on('onechat_inbox', onInbox)
+  socket.on('onechat_voice_incoming', refreshActivity)
   socket.on('onechat_message_status', onStatus)
   socket.on('onechat_note', onNote)
   socket.on('onechat_labels', onLabels)

@@ -189,6 +189,7 @@ def conversations(
 	start: int | str = 0,
 	limit: int | str = 30,
 	channel: str | None = None,
+	activity: str = "all",
 ):
 	guard()
 
@@ -247,9 +248,13 @@ def conversations(
 		)
 
 	hidden = numbers.hidden()
+	from onechat.inbox.activity import apply
+
+	query, stamp = apply(query, table, activity, hidden)
 	rows = (
-		query.orderby(numbers.shown_at(table, hidden) if hidden else table.last_message_at, order=Order.desc)
+		query.orderby(stamp, order=Order.desc)
 		.orderby(table.modified, order=Order.desc)
+		.orderby(table.name, order=Order.desc)
 		.offset(cint(start))
 		.limit(cint(limit) or 30)
 		.run(as_dict=True)

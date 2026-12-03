@@ -54,17 +54,22 @@
           </span>
         </Tooltip>
         <span v-else class="shrink-0 text-xs tabular-nums" :class="unread ? 'font-medium text-ink-green-7' : 'text-ink-gray-5'">
-          {{ shortTime(row.last_message_at) }}
+          {{ shortTime(row.last_activity_at || row.last_message_at) }}
         </span>
       </div>
 
       <div class="mt-1 flex items-center gap-2">
         <p class="min-w-0 flex-1 truncate text-sm" :class="unread ? 'text-ink-gray-8' : 'text-ink-gray-5'">
-          <span v-if="row.last_message_type === 'Outgoing' && row.last_message" class="text-ink-gray-5">
+          <span v-if="!callLatest && row.last_message_type === 'Outgoing' && row.last_message" class="text-ink-gray-5">
             {{ __('You:') }}
           </span>
-          {{ row.last_message || __('No messages yet') }}
+          <span v-if="callLatest" class="inline-flex items-center gap-1"><span class="lucide-phone size-3" aria-hidden="true" />{{ __('Call activity') }}</span>
+          <template v-else>{{ row.last_message || __('No messages yet') }}</template>
         </p>
+
+        <Tooltip v-if="Number(row.active_call_count) > 0" :text="__('Active call')">
+          <span class="flex shrink-0 items-center gap-1 text-ink-green-7"><span class="lucide-phone-call size-3.5" aria-hidden="true" /><span class="text-xs">{{ __('Live') }}</span></span>
+        </Tooltip>
 
         <Tooltip v-if="indicator" :text="indicator.label">
           <span class="flex shrink-0 text-ink-gray-5">
@@ -114,6 +119,7 @@ const title = computed(
   () =>
     props.row.contact_name || props.row.mobile_no || (props.row.instagram_username && `@${props.row.instagram_username}`) || props.row.name,
 )
+const callLatest = computed(() => !!props.row.last_call_at && (!props.row.last_visible_chat_at || String(props.row.last_call_at) >= String(props.row.last_visible_chat_at)))
 const unread = computed(() => props.row.unread_count > 0)
 const resolved = computed(() => statusOf(props.row) === 'Resolved')
 

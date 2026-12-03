@@ -23,6 +23,13 @@
       />
     </div>
 
+    <div class="flex shrink-0 flex-wrap gap-1 px-3 pb-2" role="group" :aria-label="__('Conversation activity')">
+      <Button v-for="filter in activityFilters" :key="filter.value" size="sm"
+        :variant="inbox.activity === filter.value ? 'subtle' : 'ghost'"
+        :aria-pressed="inbox.activity === filter.value" :label="__(filter.label)"
+        @click="setActivity(filter.value)" />
+    </div>
+
     <ScrollArea ref="scrollArea" class="min-h-0 flex-1" :viewport-class="compact ? 'px-1 pb-4' : 'px-1.5 pb-4'">
       <ListSkeleton v-if="!inbox.loaded && inbox.loading" :rows="8" class="px-1.5" />
 
@@ -123,6 +130,7 @@ import {
   loadMoreConversations,
   loadResolveRules,
   setFilters,
+  setActivity,
 } from '@/data/inbox'
 import { session } from '@/data/session'
 import { errorMessage } from '@/utils/format'
@@ -134,6 +142,7 @@ defineProps({
   compact: { type: Boolean, default: false },
 })
 
+const activityFilters = [{value:'all',label:'All'}, {value:'chats',label:'Chats'}, {value:'calls',label:'Calls'}, {value:'active',label:'Active calls'}]
 const query = ref(inbox.search)
 const selecting = ref(false)
 const busy = ref(false)
@@ -303,6 +312,7 @@ const empty = computed(() => {
     }
   }
 
+  if (inbox.activity !== 'all') return {icon:'lucide-filter',title:__('No matching conversations'),description:__('Try another activity filter or view.')}
   const base = EMPTY_STATUS[inbox.status] || EMPTY[inbox.view] || EMPTY.all
   if (inbox.label) {
     return {
