@@ -118,3 +118,25 @@ class TestIVRStaging(TestCase):
 			media.assert_not_called()
 			self.assertEqual(doc.failure_stage,"routing")
 			self.assertEqual(doc.status,"Failed")
+
+	def test_media_connection_failure_is_distinguished(self):
+		doc=SimpleNamespace()
+		with patch.object(ivr.frappe,"get_doc",return_value=doc),patch.object(ivr.Transport,"alive",return_value=True),patch.object(ivr,"control",return_value={"caller":"failed"}):
+			t=ivr.Transport("call")
+			with self.assertRaises(SignalError):
+				t.play("Welcome")
+			self.assertEqual(t.failure_stage,"ivr_media_connection")
+
+	def test_playback_rejection_is_distinguished(self):
+		doc=SimpleNamespace()
+		with patch.object(ivr.frappe,"get_doc",return_value=doc),patch.object(ivr.Transport,"alive",return_value=True),patch.object(ivr,"control",side_effect=[{"caller":"connected"},SignalError("private")]):
+			t=ivr.Transport("call")
+			with self.assertRaises(SignalError):
+				t.play("Welcome")
+			self.assertEqual(t.failure_stage,"ivr_play_request")
+
+	def test_remote_disconnect_during_playback_is_distinguished(self):
+		with patch.object(ivr.frappe,"get_doc"),patch.object(ivr,"control",return_value={"caller":"closed","playback":"playing"}):
+			t=ivr.Transport("call")
+			self.assertEqual(t.playback(),"failed")
+			self.assertEqual(t.failure_stage,"ivr_media_connection")
