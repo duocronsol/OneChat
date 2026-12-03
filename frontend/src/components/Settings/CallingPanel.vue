@@ -31,6 +31,18 @@
         </div>
         <p v-if="notice" role="status" class="text-sm text-ink-green-3">{{ notice }}</p>
       </div>
+      <div class="flex flex-col gap-3 rounded-6 border border-outline-gray-2 p-4" data-tour="calling-meta">
+        <h4 class="font-medium text-ink-gray-9">{{ __('Meta calling setup') }}</h4>
+        <div v-for="item in metaSteps" :key="item.label" class="flex flex-wrap items-start justify-between gap-2">
+          <div class="min-w-0 flex-1">
+            <p class="font-medium text-ink-gray-9">{{ __(item.label) }}</p>
+            <p class="text-sm text-ink-gray-6">{{ __(item.detail) }}</p>
+          </div>
+          <a :href="item.url" target="_blank" rel="noopener noreferrer" class="text-sm underline underline-offset-2 text-ink-gray-7">{{ __('Open Meta') }} <span class="lucide-external-link" aria-hidden="true" /></a>
+        </div>
+        <Button variant="subtle" :label="__('Open account Setup for IDs, token and app secret')" @click="emit('open-setup')" />
+        <p class="text-xs text-ink-gray-5">{{ __('Reuse the existing WhatsApp account credentials and callback. Keep the messages subscription; add calls. Never paste your access token or app secret into a flow.') }}</p>
+      </div>
       <div>
         <div class="mb-2 flex flex-wrap items-center justify-between gap-2">
           <h4 class="font-medium text-ink-gray-9">{{ __('Calling readiness') }}</h4>
@@ -66,7 +78,18 @@ import { session } from '@/data/session'
 import { useUI } from '@/stores/ui'
 import { errorMessage } from '@/utils/format'
 import { translate as __ } from '@/translation'
-const props = defineProps({ account: {type:String,required:true} })
+const props = defineProps({ account: {type:String,required:true}, appId: {type:[String,Number],default:''} })
+const emit=defineEmits(['open-setup'])
+const metaSteps=computed(()=>{
+  const id=String(props.appId||'')
+  const app=/^[0-9]+$/.test(id)?'https://developers.facebook.com/apps/'+id+'/':'https://developers.facebook.com/apps/'
+  return [
+    {label:'Phone number calling',detail:'In WhatsApp Manager → Account tools → Phone numbers, open the number settings and Calls tab. Enable calling if available.',url:'https://business.facebook.com/wa/manage/phone-numbers/'},
+    {label:'Calls webhook field',detail:'Open your Meta app → WhatsApp → Configuration → Webhook fields. Subscribe to calls in addition to messages; keep the existing callback.',url:app},
+    {label:'Meta app ID and secret',detail:'App settings → Basic. Copy the app ID and app secret into OneChat account Setup only if missing.',url:/^[0-9]+$/.test(id)?app+'settings/basic/':app},
+    {label:'Phone number ID, business account ID and access token',detail:'Open WhatsApp → API setup. Reuse the connected number and authorized business token. Save missing values in account Setup.',url:app},
+  ]
+})
 const router=useRouter(), ui=useUI()
 const enabled=ref(false), savedEnabled=ref(false), flow=ref(''), checks=ref([])
 const browserResult=ref(''), testingMic=ref(false)
