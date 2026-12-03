@@ -1,4 +1,4 @@
-"""Opt-in fixed test notification only. Automatic call/chat delivery is not enabled."""
+"""Fixed generic payloads, no customer content or arbitrary destination."""
 import hashlib
 import json
 import re
@@ -21,7 +21,9 @@ class DirectPushSession(requests.Session):
         return super().request(method, url, **kwargs)
 
 
-def send_test(subscription):
+def send(subscription, kind, ttl):
+    if kind not in ('test', 'call', 'message') or not 1 <= ttl <= 300:
+        return 'not_ready'
     from pywebpush import webpush, WebPushException
     from frappe.utils import get_url
     subject = get_url().rstrip("/")
@@ -30,17 +32,21 @@ def send_test(subscription):
     try:
         with DirectPushSession() as session:
             response = webpush(subscription_info=subscription,
-                data=json.dumps({"version": 1, "kind": "test"}),
+                data=json.dumps({"version": 1, "kind": kind}),
                 vapid_private_key=push_identity.signing_key(),
-                vapid_claims={"sub": subject}, ttl=60,
-                headers={"Urgency": "normal"}, requests_session=session,
+                vapid_claims={"sub": subject}, ttl=ttl,
+                headers={"Urgency": "high" if kind == "call" else "normal"}, requests_session=session,
                 timeout=6, verbose=False)
             return "accepted" if response.status_code in (200, 201, 202) else "failed"
     except WebPushException as exc:
         code = getattr(exc.response, "status_code", None)
         return "expired" if code in (404, 410) else "failed"
     except Exception:
-        return "failed"
+        return "unknown"
+
+
+def send_test(subscription):
+    return send(subscription, "test", 60)
 
 
 @frappe.whitelist(methods=["POST"])
