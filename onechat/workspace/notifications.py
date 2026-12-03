@@ -11,10 +11,11 @@ from onechat.workspace.session import is_admin, require_app_user
 KEY = "onechat_notifications"
 TONES = ("chime", "pop", "ding", "soft")
 TIME = re.compile(r"^([01]\d|2[0-3]):[0-5]\d$")
-EVENTS = ("new_chat", "my_messages", "mentions", "assigned", "reminders", "payments", "all_messages")
+EVENTS = ("incoming_calls", "new_chat", "my_messages", "mentions", "assigned", "reminders", "payments", "all_messages")
 DEFAULTS = {
 	"desktop": 1,
 	"events": {
+		"incoming_calls": 1,
 		"new_chat": 1,
 		"my_messages": 1,
 		"mentions": 1,
