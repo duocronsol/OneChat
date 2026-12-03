@@ -101,7 +101,10 @@ def deliver(name):
         key,subscription=validate(json.loads(decrypt(device.encrypted_subscription)))
         if key!=row.device:
             finish(name,"Skipped");return
-        ttl=int((row.expires_at-now_datetime()).total_seconds())
+        epoch,until=event_window(row.event_kind,row.source_name)
+        if not until or delivery_id(row.event_kind,row.source_name,epoch,row.device)!=name:
+            finish(name,"Skipped");return
+        ttl=int((min(row.expires_at,until)-now_datetime()).total_seconds())
         if ttl<1:
             finish(name,"Expired");return
         result=push_delivery.send(subscription,row.event_kind,min(ttl,300))
@@ -122,11 +125,11 @@ def sweep():
     for row in frappe.get_all(DELIVERY,filters={"state":"Pending"},fields=["name","expires_at"],
                              order_by="creation asc",limit_page_length=100):
         if row.expires_at<=now:
-            frappe.db.set_value(DELIVERY,row.name,{"state":"Expired","finished_at":now})
+            frappe.db.sql("update `tabOneChat Push Delivery` set state=%s, finished_at=%s where name=%s and state=%s",("Expired",now,row.name,"Pending"))
         else:
             frappe.enqueue("onechat.workspace.push_outbox.deliver",name=row.name,queue="short",timeout=30,enqueue_after_commit=True)
     for row in frappe.get_all(DELIVERY,filters={"state":"Sending","modified":["<",add_to_date(now,minutes=-2)]},pluck="name",limit_page_length=100):
-        frappe.db.set_value(DELIVERY,row,{"state":"Unknown","finished_at":now})
+        frappe.db.sql("update `tabOneChat Push Delivery` set state=%s, finished_at=%s where name=%s and state=%s",("Unknown",now,row,"Sending"))
     for name in frappe.get_all(DELIVERY,filters={"finished_at":["<",add_to_date(now,days=-7)]},pluck="name",limit_page_length=200):
         frappe.db.delete(DELIVERY,{"name":name})
     for name in frappe.get_all(DEVICE,filters={"expires_at":["<",now]},pluck="name",limit_page_length=100):
