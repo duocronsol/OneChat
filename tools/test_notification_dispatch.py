@@ -48,7 +48,7 @@ class TestNotification(unittest.TestCase):
     def test_numbers(self):
         self.assertEqual(recipients(["+1 555-123-4567","15551234567","invalid"]),["15551234567"])
     def test_after_commit_and_dedup(self):
-        r=MagicMock(disabled=False,condition="",name="rule")
+        r=MagicMock(disabled=False,condition="");r.name="rule"
         r.render_plain_message.return_value=(["15551234567"],"invoice")
         d=MagicMock();d.flags=Flags();d.get.return_value="revision"
         frappe.enqueue.reset_mock()
