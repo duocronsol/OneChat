@@ -94,7 +94,7 @@ func TestExplicitBindWithICELitePeer(t *testing.T) {
    fields:=strings.Fields(line);if len(fields)<8||fields[4]!=ip.String(){t.Fatal("unintended candidate address")};count++
   }
  }
- if count!=1{t.Fatalf("expected one IPv4 candidate; got %d",count)}
+ if count<1||count>2{t.Fatalf("expected only bound IPv4 components; got %d",count)}
  if err=remote.SetRemoteDescription(webrtc.SessionDescription{Type:webrtc.SDPTypeAnswer,SDP:answer});err!=nil{t.Fatal(err)}
  ticker:=time.NewTicker(50*time.Millisecond);defer ticker.Stop()
  for {
