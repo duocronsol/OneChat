@@ -943,6 +943,7 @@ export function startInbox() {
   inbox.connected = socket.connected
   socket.on('onechat_inbox', onInbox)
   socket.on('onechat_voice_incoming', refreshActivity)
+  socket.on('onechat_call_activity', refreshActivity)
   socket.on('onechat_message_status', onStatus)
   socket.on('onechat_note', onNote)
   socket.on('onechat_labels', onLabels)
