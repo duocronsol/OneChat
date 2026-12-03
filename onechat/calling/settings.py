@@ -204,15 +204,12 @@ def readiness(doc, flow, live=False):
     else:
         for key,label in (("scheduler","Scheduler"),("short_worker","Short queue worker"),("long_worker","Long queue worker"),("provider","Meta calling"),("subscription","Business app subscription"),("webhook","Calls webhook field")):
             add(key,label,"unchecked","Run readiness checks.")
-    latest = frappe.db.get_value("OneChat Voice Call",{"account":doc.name},["status","creation","contact","prepared"],order_by="creation desc",as_dict=True)
-    receipt_detail = "No incoming call recorded yet."
-    if latest:
-        receipt_detail = f"Last recorded call: {latest.status} ({latest.creation})."
-        if not latest.contact:
-            receipt_detail += " Caller did not match a known account contact."
-        elif not latest.prepared:
-            receipt_detail += " Media preparation has not completed."
-    add("receipt","Incoming call evidence","ok" if latest and latest.prepared else "warning",receipt_detail)
+    fields = ["status","creation","contact","prepared","offer_received","provider_accepted"]
+    if frappe.db.has_column("OneChat Voice Call","failure_stage"):
+        fields.append("failure_stage")
+    latest = frappe.db.get_value("OneChat Voice Call",{"account":doc.name},fields,order_by="creation desc",as_dict=True)
+    state, receipt_detail = receipt_status(latest)
+    add("receipt","Incoming call evidence",state,receipt_detail)
     return {"checks":checks,"ready":all(c["state"] not in ("blocked","unchecked") for c in checks),"flow":selected}
 
 
@@ -250,3 +247,27 @@ def save(account: str, flow: str | None=None, enabled: int=0, features=None):
         frappe.throw("Account changed during validation. Refresh and try again.")
     frappe.db.set_value(ACCOUNT,account,{"voice_enabled":int(active),**values})
     return {"enabled":active,"flow":selected}
+
+def receipt_status(latest):
+    if not latest:
+        return "warning", "No incoming call recorded yet."
+    detail = f"Last recorded call: {latest.status} ({latest.creation})."
+    if latest.offer_received:
+        detail += " Signed incoming offer received."
+    if not latest.contact:
+        detail += " No matched account contact; only public IVR is available."
+    stages = {
+        "offer_expired": "The cached offer expired before preparation.",
+        "routing": "Published incoming flow could not be resolved or validated.",
+        "media_negotiation": "Voice engine could not prepare a media answer.",
+        "provider_pre_accept": "Provider pre-accept did not complete.",
+        "provider_accept": "Provider accept did not complete.",
+        "ivr_enqueue": "IVR scheduling did not complete.",
+        "ivr_runtime": "The IVR runtime did not finish successfully.",
+    }
+    stage = getattr(latest, "failure_stage", None)
+    if stage in stages:
+        return "warning", detail + " " + stages[stage]
+    if latest.prepared and latest.provider_accepted:
+        return "ok", detail + " Provider accepted the call. Audible audio and DTMF are not certified."
+    return "warning", detail + " Media preparation or provider acceptance has not completed."
