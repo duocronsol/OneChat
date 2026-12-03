@@ -85,6 +85,7 @@ onBeforeUnmount(() => {
   window.removeEventListener('focus', refresh)
   window.removeEventListener('online', refresh)
   socket?.off('onechat_voice_incoming', refresh)
+  socket?.off('onechat_call_activity', refresh)
   socket?.off('connect', refresh)
 })
 </script>
