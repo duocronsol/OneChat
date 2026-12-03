@@ -459,3 +459,40 @@ job_01M8WTCKMF00N46AWPAY1M1NQV exit 0. Frontend/Go/schema unchanged.
 Privileged shared-secret provisioning, live calls-field verification,
 unknown-caller policy and real audio/DTMF/agent UAT remain open.
 GitHub Issues disabled; tracker remains canonical.
+
+
+## B14 — independent OneChat platform and managed service adoption (2026-12-03)
+
+User confirms OneChat as sole platform; Whatomate was an evaluation only.
+Pilot inventory jobs job_01M8WVCN5H0056PPDBZTWF8R0T and
+job_01M8WVDAW5006F436JJVJB5T3N exit 0: no named Whatomate systemd unit,
+process, Docker container/compose project or scoped app directory found.
+No removal required from identified runtime; other workloads untouched.
+OneChat voice service is a distinct executable at
+/opt/duocron/onechat-voice/bin/onechat-voice and repository Go module is
+github.com/duocronsol/OneChat/services/voice. Go not on ordinary execution
+PATH; existing executable runs without the compiler. Retain attribution.
+
+Implemented privileged deployment reconciliation for existing loopback
+service, dry-run by default, immutable working configuration, exact
+site identity, private environment file validation, privilege drop,
+private backup and atomic missing-only site configuration update.
+No provider actions or credential output. Tests at
+201762451d9c7d1ad5f5065dad17b4d808305c91: 11 deployment tests and
+254 isolated voice/action regressions passed, job
+job_01M8WVHQ9X00ASQBGJA0A42RXT exit 0.
+
+Portal infrastructure remediation: dry-run returned missing_configuration
+(job job_01M8WVJAMS00KA8NQJG5DP1HCE exit 0), apply returned configured
+(job job_01M8WVJRN4008D0B3JTWY117HW exit 0). Real Frappe CLI signed
+control verification job job_01M8WVK66300DGB710NTK29P8Q exit 0:
+schema=true, media_configured=true, media_configuration=configured,
+media_authenticated=true, emergency_stop=false; four services active;
+Portal HTTP 200. Existing service key was preserved; account activation,
+Meta settings and provider subscriptions were not changed. No call or
+message sent. B13 missing shared authentication blocker is resolved
+for existing Portal service. Full fresh-host install/build/version
+management, multi-site provisioning, automatic deployment integration,
+TTS/TURN/network validation, unknown-caller routing and live UAT remain
+open. This is one additional development batch, not completion of the
+60-batch request.
