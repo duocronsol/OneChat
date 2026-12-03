@@ -49,6 +49,11 @@
         <Switch :model-value="Boolean(settings.sound)" @update:model-value="(value) => update({ sound: value ? 1 : 0 })" />
       </SettingsRow>
 
+      <div v-if="settings.sound && !notifications.audioReady" class="flex items-center justify-between gap-2 py-2 text-sm text-ink-gray-6">
+        <span>{{ __('Sound needs a browser interaction on this device.') }}</span>
+        <Button variant="subtle" size="sm" :label="__('Enable sound')" @click="enableSound" />
+      </div>
+
       <div v-if="settings.sound" class="flex flex-wrap items-end gap-3 py-3.5">
         <Select
           class="w-36"
@@ -110,6 +115,7 @@ import {
   EVENTS,
   TONES,
   inQuietHours,
+  enableSound,
   loadNotificationSettings,
   notifications,
   playTone,
@@ -133,7 +139,7 @@ const desktopHint = computed(() => {
   if (permission === 'unsupported') return __('This browser does not support desktop notifications.')
   if (permission === 'denied') return __('Blocked in this browser. Allow notifications for this site in the browser settings, then reload.')
   if (permission === 'default') return __('Your browser needs permission before OneChat can show them.')
-  return __('Pop up a notification when OneChat is in the background')
+  return __('Show desktop alerts while OneChat is open, including background tabs. Closed-tab push is not enabled yet.')
 })
 
 const quietHint = computed(() =>
