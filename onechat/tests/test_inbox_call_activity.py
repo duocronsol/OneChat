@@ -36,7 +36,7 @@ class TestInboxCallActivity(unittest.TestCase):
 
     def test_active_rows_retained_before_history(self):
         prefs=SimpleNamespace(hidden=lambda:[],hidden_teams=lambda:[])
-        with patch.object(workspace,"numbers",prefs,create=True),patch.object(a,"guard"),patch.object(a.visibility,"check"),patch.object(a.frappe.db,"table_exists",return_value=True),patch.object(a.frappe,"get_all",side_effect=[[row(name="active")],[row(name=str(i),status="Completed",creation="2026-12-03 11:00:00") for i in range(101)]]),patch.object(a,"visible",return_value=True):
+        with patch.object(reviews,"pending_rows",return_value=[]),patch.object(workspace,"numbers",prefs,create=True),patch.object(a,"guard"),patch.object(a.visibility,"check"),patch.object(a.frappe.db,"table_exists",return_value=True),patch.object(a.frappe,"get_all",side_effect=[[row(name="active")],[row(name=str(i),status="Completed",creation="2026-12-03 11:00:00") for i in range(101)]]),patch.object(a,"visible",return_value=True):
             result=a.timeline("customer")
             self.assertEqual(len(result["rows"]),100)
             self.assertIn("active",[r["name"] for r in result["rows"]])
