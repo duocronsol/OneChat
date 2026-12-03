@@ -1,7 +1,7 @@
 import { computed, reactive } from 'vue'
 import { FileUploadHandler, call, createResource, dayjs, debounce, toast } from 'frappe-ui'
 import { session } from '@/data/session'
-import { alertUser, classify, notifications, startNotifications, startTabBadge } from '@/data/notifications'
+import { alertUser, classify, notifications, startNotifications, startTabBadge, startReplyReminders } from '@/data/notifications'
 import { subscribeDoctype, useSocket } from '@/data/socket'
 import { mergeRecentMessages } from './realtimeRecovery.js'
 import { errorMessage } from '@/utils/format'
@@ -944,6 +944,7 @@ export function startInbox() {
 
   counts.fetch()
   startNotifications()
+  startReplyReminders(openConversation)
   startTabBadge(() => unreadTotal.value)
 }
 
