@@ -56,3 +56,10 @@ class TestCallSignaling(unittest.TestCase):
 			{"id":"wacid.a","from_user_id":"15550001234","from":"15550001235","timestamp":"100","event":"connect"}]}}
 		with self.assertRaises(SignalError):
 			normalize(change,"123")
+
+	def test_terminal_status_is_allowlisted(self):
+		call={"id":"wacid.a","from":"15550001234","timestamp":"100","event":"terminate","status":"FAILED"}
+		change={"field":"calls","value":{"metadata":{"phone_number_id":"123"},"calls":[call]}}
+		self.assertEqual(normalize(change,"123")[0].termination_status,"FAILED")
+		call["status"]="private arbitrary text"
+		self.assertEqual(normalize(change,"123")[0].termination_status,"")
