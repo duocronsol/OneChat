@@ -93,6 +93,11 @@ def record(account, event):
 		# Ephemeral SDP only; don't persist it in the ledger or pass it as job arguments.
 		frappe.cache().set_value("onechat:voice:offer:" + name, event.sdp, expires_in_sec=90)
 		doc.offer_received = 1
+		# The connect event may carry an explicit phone number that was
+		# missing from the initial ringing event. Never replace a contact
+		# already attached to the call or guess from an opaque identifier.
+		if not doc.contact and event.caller_number:
+			doc.contact = exact_contact(account, event.caller_number)
 		if getattr(event, "cta_payload", "") and doc.contact:
 			from onechat.calling.invitation_tracking import claim
 			# Attribution is additive. Existing configured IVR routing is unchanged.
