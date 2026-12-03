@@ -269,3 +269,7 @@ Attach verified matched calls to native OneChat Conversation episodes from signe
 ## Notification mode isolation — B32
 
 Scheduled frequency selectors must require notification_type=Scheduler Event; document-date selectors must require DocType Event. Hidden stale UI field values are not authorization to dispatch a rule in another mode. Recheck enabled/type in scheduled execution. Render positional placeholders once, preserve legitimate values (including zero), never send unresolved numeric placeholders or raw document-dependent templates without a source document. Fail closed and log a fixed diagnostic without customer content. Keep intentional static scheduler notifications working.
+
+## Incoming media and unanswered reminders — B34
+
+Store inbound WhatsApp media as private attachments, preserve the incoming message if attachment save/download fails; do not weaken Frappe public-file restrictions. Expose fixed failure diagnostics without raw provider URLs or content. Unanswered reply reminders use persisted account-specific incoming activity and eligible agent/team scope, not unread counters. Repeat every ten seconds while app is open and permission/settings permit, aggregate waiting conversations, stop on qualifying reply/resolution/snooze/reassignment. Never send these reminders to customers. Closed-tab push and capacity certification are separate acceptance gates.
