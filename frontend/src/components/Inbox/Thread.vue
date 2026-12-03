@@ -839,7 +839,7 @@ const timeline = computed(() => {
   const events = activities.value.map((event) => ({ kind: 'activity', creation: event.creation, event }))
   const oldest = state.messages.find(row => !row.pending && row.kind !== 'note')
   const calls = callActivity.value.filter(row =>
-    !state.hasMore || !oldest || row.creation >= oldest.creation ||
+    row.unreviewed || !state.hasMore || !oldest || row.creation >= oldest.creation ||
     ['Ringing', 'IVR', 'Queued', 'Connected', 'Held'].includes(row.status))
   return [...state.messages, ...events, ...calls].sort((a, b) => dayjs(a.creation).valueOf() - dayjs(b.creation).valueOf())
 })
