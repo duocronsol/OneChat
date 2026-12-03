@@ -234,13 +234,18 @@ def readiness(doc, flow, live=False):
             from frappe.utils.scheduler import is_scheduler_inactive
             from frappe.utils.background_jobs import get_workers, get_queue
             scheduler_ok = not is_scheduler_inactive(verbose=False)
-            short_ok = bool(get_workers(queue=get_queue("short")))
-            long_ok = bool(get_workers(queue=get_queue("long")))
+            from onechat.calling.queues import worker_health
+            health = worker_health()
+            short_ok = bool(health["prepare"]["workers"])
+            long_ok = bool(health["ivr"]["workers"])
         except Exception:
             scheduler_ok = short_ok = long_ok = False
         add("scheduler","Scheduler","ok" if scheduler_ok else "blocked","Required for timeout and cleanup jobs.")
-        add("short_worker","Short queue worker","ok" if short_ok else "blocked","Required for incoming call preparation.")
-        add("long_worker","Long queue worker","ok" if long_ok else "blocked","Required for IVR execution.")
+        from onechat.calling.queues import dedicated
+        mode = "Dedicated" if dedicated() else "Shared (priority fallback)"
+        add("short_worker","Call preparation worker","ok" if short_ok else "blocked",mode + ". Required for incoming call preparation.")
+        add("long_worker","IVR worker","ok" if long_ok else "blocked",mode + ". Required for IVR execution.")
+        add("voice_queue_isolation","Voice queue isolation","ok" if dedicated() and short_ok and long_ok else "warning","Provision dedicated call preparation and IVR workers to avoid ERP queue delays.")
         p = provider_checks(doc)
         add("provider","Meta calling","ok" if p["provider"] else "blocked","Meta number calling must report ENABLED.")
         add("subscription","Business app subscription","ok" if p["subscription"] else "blocked","Expected app must be subscribed to the business account.")
@@ -302,6 +307,8 @@ def receipt_status(latest):
         detail += " No matched account contact; only public IVR is available."
     stages = {
         "offer_expired": "The cached offer expired before preparation.",
+        "ended_before_preparation": "The caller or provider ended the call before preparation completed.",
+        "preparation_timeout": "The queued incoming call was not prepared before expiry.",
         "routing": "Published incoming flow could not be resolved or validated.",
         "media_negotiation": "Voice engine could not prepare a media answer.",
         "provider_pre_accept": "Provider pre-accept did not complete.",
