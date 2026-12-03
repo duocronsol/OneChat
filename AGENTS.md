@@ -208,3 +208,7 @@ Follow docs/UNIFIED_FLOW_DESIGN.md for the revised development sequence.
   the bridge; benchmark latency, accuracy, names, order numbers, dates,
   amounts, technical terms and concurrent load, plus two-way real calls
   for English/Spanish/Hindi. No privileged service setup by ordinary users.
+
+## IVR regression gate — B19
+
+- Do not treat provider acceptance or a valid synthetic SDP answer as proof of audible IVR. Record fixed redacted failure stages for frozen graph load, remote media connection, play request, playback and cleanup. Preserve the primary failure when cleanup fails. Test actual generated Opus assets over connected local WebRTC peers, not only the parser. Live calls on separate devices remain a release gate. Do not remove neural audio solely because a generic runtime failure coincides with its installation.
