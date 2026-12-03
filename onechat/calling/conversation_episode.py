@@ -1,0 +1,63 @@
+"""Link a verified matched inbound call to the native conversation episode.
+
+Receipt/voice preparation does not wait for Inbox bookkeeping. The signed
+ledger row is authoritative; jobs receive only its deterministic name.
+No synthetic messages, message counters, message windows or SLA effects.
+"""
+import frappe
+from frappe.utils import get_datetime, now_datetime
+
+from onechat.calling import ledger
+
+CONTACT = "OneChat Contact"
+CONVERSATION = "OneChat Conversation"
+
+
+def schedule(doc):
+    if not isinstance(getattr(doc, "contact", None), str) or not doc.contact or getattr(doc, "conversation", None):
+        return
+    frappe.enqueue("onechat.calling.conversation_episode.attach", name=doc.name,
+        queue="short", timeout=30, enqueue_after_commit=True,
+        job_id="onechat-call-conversation-" + doc.name, deduplicate=True)
+
+
+def attach(name):
+    """Internal after-commit job. The contact lock serializes with chat updates.
+
+    Do not reopen a conversation resolved after this call began. A delayed
+    worker must not silently undo an agent's later resolution.
+    """
+    doc = ledger.lock(name)
+    if not doc or doc.conversation or not doc.contact:
+        return
+    contact = frappe.db.get_value(CONTACT, doc.contact,
+        ["name", "channel", "whatsapp_account", "disable", "assigned_to",
+         "team", "conversation_status", "resolved_at"], as_dict=True, for_update=True)
+    if not contact or contact.disable or contact.channel != "WhatsApp" or contact.whatsapp_account != doc.account:
+        return
+    started = get_datetime(doc.started_at or doc.creation)
+    resolved_later = bool(contact.conversation_status == "Resolved" and contact.resolved_at
+                          and get_datetime(contact.resolved_at) >= started)
+    if resolved_later:
+        episode = frappe.db.get_value(CONVERSATION,
+            {"contact": doc.contact, "status": "Resolved", "opened_at": ["<=", started],
+             "resolved_at": [">=", started]}, "name", order_by="opened_at desc", for_update=True)
+        if not episode:
+            return
+    else:
+        episode = frappe.db.get_value(CONVERSATION, {"contact": doc.contact, "status": "Open"},
+            "name", order_by="opened_at desc", for_update=True)
+        if not episode:
+            row = frappe.get_doc({"doctype": CONVERSATION, "contact": doc.contact,
+                "status": "Open", "whatsapp_account": doc.account, "opened_at": started,
+                "assigned_to": contact.assigned_to, "team": contact.team})
+            row.insert(ignore_permissions=True)
+            episode = row.name
+        if contact.conversation_status == "Resolved":
+            # A new inbound call is new work. Never change the existing
+            # owner/team or clear snooze/read state by implicit policy.
+            frappe.db.set_value(CONTACT, doc.contact,
+                {"conversation_status": "Open", "resolved_at": None, "resolved_by": None},
+                update_modified=False)
+    frappe.db.set_value(ledger.CALL, name, "conversation", episode, update_modified=False)
+    return episode
