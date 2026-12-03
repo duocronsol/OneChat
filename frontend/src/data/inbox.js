@@ -3,6 +3,7 @@ import { FileUploadHandler, call, createResource, dayjs, debounce, toast } from 
 import { session } from '@/data/session'
 import { alertUser, classify, notifications, startNotifications, startTabBadge } from '@/data/notifications'
 import { subscribeDoctype, useSocket } from '@/data/socket'
+import { mergeRecentMessages } from './realtimeRecovery.js'
 import { errorMessage } from '@/utils/format'
 import { translate as __ } from '@/translation'
 
@@ -631,6 +632,7 @@ function notify(data) {
   const kind = classify(data)
   if (!kind) return
   const contact = data.contact
+  if (accountHidden(data.message?.whatsapp_account || contact.whatsapp_account) || inbox.hiddenTeams.includes(contact.team)) return
   const name = contact.contact_name || contact.mobile_no || contact.name
   alertUser({
     key: data.message ? `message-${data.message.name}` : `${kind}-${contact.name}-${contact.assigned_to}`,
@@ -793,11 +795,7 @@ async function recoverInbox(force = false) {
       // Refresh newest records while retaining older pages and optimistic sends.
       const data = await call(`${METHOD}messages`, { contact })
       if (inbox.threads[contact] !== state) return
-      const rows = data.messages || []
-      const oldest = rows[0]?.creation
-      const current = state.messages.filter(row => row.pending || (data.has_more && oldest && row.creation < oldest))
-      const merged = new Map([...rows, ...current].map(row => [itemKey(row), row]))
-      state.messages = [...merged.values()].sort((a,b) => Number(!!a.pending)-Number(!!b.pending) || String(a.creation).localeCompare(String(b.creation)))
+      state.messages = mergeRecentMessages(data.messages || [], state.messages, data.has_more)
       if (!data.has_more) state.hasMore = false
     }
   } catch {
