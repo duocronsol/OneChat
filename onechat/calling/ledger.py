@@ -83,6 +83,14 @@ def record(account, event):
 	if event.event in ("terminate", "reject", "failed", "missed"):
 		doc.status = ("Completed" if doc.accepted_at else "Missed") if event.event == "terminate" else {
 			"reject": "Rejected", "failed": "Failed", "missed": "Missed"}[event.event]
+		if event.event == "terminate" and event.termination_status == "FAILED":
+			doc.status = "Failed"
+			if not doc.failure_stage:
+				doc.failure_stage = "provider_terminated_failed"
+		elif event.event == "terminate" and doc.accepted_at and not doc.first_agent_at and not doc.ivr_first_prompt_at:
+			doc.status = "Failed"
+			if not doc.failure_stage:
+				doc.failure_stage = "ended_before_ivr_audio"
 		frozen.clear(doc)
 		if doc.offer_received and not doc.prepared and not doc.failure_stage:
 			doc.failure_stage = "ended_before_preparation"
