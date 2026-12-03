@@ -232,3 +232,7 @@ Follow docs/UNIFIED_FLOW_DESIGN.md for the revised development sequence.
 ## Hash-locked neural staging — B24
 
 - Use the versioned platform-specific wheel lock, require SHA-256 checks and binary wheels, no implicit dependencies or source builds. Stage in a new private persistent owner-managed candidate directory, verify both model hashes, package pins, pip check, imports and an actual synthetic speech render before promotion. Do not mutate the active runtime or rely on a temporary directory as the production install. Full host-managed download, lifecycle and native publication integration remain required.
+
+## Public media address and truthful outcomes — B25
+
+- On directly addressed hosts configure an explicit assigned media bind IP, not indiscriminate public rewriting of Docker/virtual interfaces. Validate that address exists and restrict candidate gathering to the matching IP family. For NAT/relay deployments retain explicit administrator configuration and validate actual topology; do not assume direct binding universally. Test connected ICE-lite peer, candidate scope and production local negotiation. Preserve only allowlisted ICE/peer state and first-prompt completion evidence. Provider acceptance or a terminal webhook alone is not proof of audible IVR. Do not claim live remote repair without actual call evidence.
