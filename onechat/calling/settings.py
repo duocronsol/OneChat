@@ -141,6 +141,48 @@ def negotiation_readiness(live, media_state):
     return "blocked", "Local WebRTC negotiation or cleanup failed. Check service network permissions, ICE configuration and capacity."
 
 
+def prompt_asset_readiness(live, media_state, graphs):
+    """Verify published static prompts via the same parser used for playback."""
+    if media_state == "blocked":
+        return "blocked", "Resolve media configuration first."
+    if not live or not graphs or media_state != "ok":
+        return "unchecked", "Run readiness with a published incoming flow."
+    from onechat.calling.chat_handoff import PROMPT
+    from onechat.calling.client import request_voice
+    from uuid import uuid4
+    prompts = set()
+    for graph in graphs.values():
+        for node in graph["nodes"]:
+            cfg = node.get("config", {})
+            if node["type"] in ("greeting", "menu", "gather", "hangup") and cfg.get("prompt"):
+                prompts.add(cfg["prompt"])
+            if node["type"] == "continue_chat":
+                prompts.add(PROMPT)
+    if not prompts:
+        return "ok", "No static speech prompts in the published route."
+    if len(prompts) > 64:
+        return "warning", "Published route exceeds the 64-prompt readiness check limit."
+    items = sorted(prompts)
+    counts = dict.fromkeys(("cached", "missing", "invalid"), 0)
+    try:
+        for i in range(0, len(items), 8):
+            batch = items[i:i+8]
+            result = request_voice(frappe.local.site, "configuration-test",
+                "config-prompts-"+uuid4().hex, "prompt_check", prompts=batch)
+            if (set(result) != set(counts) or any(type(v) is not int or v < 0 for v in result.values())
+                    or sum(result.values()) != len(batch)):
+                raise ValueError("Invalid prompt check result.")
+            for key in counts:
+                counts[key] += result[key]
+    except Exception:
+        return "warning", "Prompt cache check unavailable. Verify the deployed voice engine version."
+    if counts["invalid"]:
+        return "blocked", f'{counts["invalid"]} published prompt assets are unreadable or invalid.'
+    if counts["missing"]:
+        return "warning", f'{counts["cached"]}/{len(items)} cached prompts valid. Missing prompts may use the legacy speech fallback.'
+    return "ok", f'All {len(items)} published prompt assets passed the voice playback parser. Remote audio is not verified.'
+
+
 def media_readiness(live=False):
     config = media_configuration()
     if config == "missing_endpoint":
@@ -217,6 +259,8 @@ def readiness(doc, flow, live=False):
         detail = ("Multiple or invalid incoming call triggers. Review active published flows and their account scope."
             if not isinstance(exc, frappe.PermissionError) else "The matching published flow is not accessible.")
     add("flow","Native incoming call trigger","ok" if valid else "blocked",detail)
+    prompt_state, prompt_detail = prompt_asset_readiness(live, media_state, graphs)
+    add("prompt_assets","Published IVR audio assets",prompt_state,prompt_detail)
     users = frappe.get_all("OneChat User",filters={"enabled":1},pluck="user",limit_page_length=200)
     eligible = [u for u in users if registered(u,doc.name)]
     available = sum(bool(available_agent(u)) for u in eligible)
