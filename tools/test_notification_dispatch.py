@@ -129,4 +129,12 @@ class TestNotification(unittest.TestCase):
         rule.log_unresolved_parameters.assert_called_once()
         rule.message_body="Static update"
         self.assertEqual(rule.render_plain_message(),(["15551234567"],"Static update"))
+    def test_schema_import_never_queries_notification_metadata(self):
+        import runpy
+        module("frappe.core.doctype.server_script.server_script_utils",EVENT_MAP={"before_insert":"Before Insert"})
+        namespace=runpy.run_path(str(ROOT/"onechat/utils/__init__.py"))
+        with patch.object(frappe,"flags",Flags(in_import=True)),patch.object(frappe,"get_all",create=True) as query:
+            namespace["run_server_script_for_doc_event"](types.SimpleNamespace(doctype="DocType"),"before_insert")
+            query.assert_not_called()
+
 if __name__=="__main__":unittest.main()
