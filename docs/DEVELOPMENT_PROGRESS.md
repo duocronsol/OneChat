@@ -630,3 +630,38 @@ Neural audio perceptual quality requires user listening. No claim of
 emotional instruction control for Kokoro; native voice selection, preview,
 automatic publish-time generation, no-robotic-fallback policy and full
 fresh-host packaging remain open.
+
+
+## Roadmap addition — managed dependencies and multilingual interpretation
+
+User requests all supporting software, speech models and services be
+automatically installed as part of OneChat deployment; multilingual IVR
+and live bidirectional interpretation are required future features.
+B18 remains an English-only renderer pilot with three cached prompts;
+no fresh-host managed installation or live translation implementation
+is being claimed. These work packages are pending, not completed batches.
+
+| ID | Work package | Acceptance gate | Status |
+|---|---|---|---|
+| PROV-01 | Versioned dependency manifest and artifact integrity | Pin runtime, model, licenses, platform support and hashes | Pending |
+| PROV-02 | Authorized host provisioning and Bench lifecycle | Clean host installs without per-dependency commands; site isolation | Pending |
+| PROV-03 | Model/language-pack management and lifecycle | Automatic install/update, health, rollback, safe shared-asset cleanup | Pending |
+| PROV-04 | Native onboarding and readiness | Installation progress, actionable checks, no silent robotic fallback | Pending |
+| LANG-01 | Multilingual voice catalog and preview | English/Spanish/Hindi initially, validate upstream language profiles | Pending |
+| LANG-02 | Publication-time multilingual prompt rendering | Locale/model/voice/version-aware cached assets, no stale prompts | Pending |
+| LANG-03 | DTMF language selection and shared context | Language carried through linked native flows and transfers | Pending |
+| LANG-04 | Agent language preferences and routing | Eligible same-language agents, authorized fallback | Pending |
+| INT-01 | Direct two-way audio UAT and media instrumentation | Separate devices, stable speech both ways, no raw media logs | Pending |
+| INT-02 | Local STT/translation and provider abstraction | Commercial license, language-pair accuracy and capacity benchmark | Pending |
+| INT-03 | Live bilingual captions | Original and translated agent captions, scoped access and consent | Pending |
+| INT-04 | Bidirectional streaming voice interpretation | Two independent directional streams, echo/overlap/interrupt tests | Pending |
+| INT-05 | Agent/account controls and fallback | Language switching, pause, repeat, graceful direct/human handoff | Pending |
+| INT-06 | Privacy, cost and concurrency hardening | Opt-in cloud providers, limits, retention policy, tenant isolation | Pending |
+| INT-07 | Real-call multilingual UAT | English/Spanish/Hindi pairs, business terms, latency and intelligibility | Pending |
+
+Priority decision: provisioning and multilingual static prompts precede
+translation; validate direct media before changing live bridge. Local
+processing is preferred, optional cloud provider is not a mandatory
+subscription. No provider selected for live interpretation at this stage.
+The roadmap change is documentation only and does not alter the deployed
+voice runtime or count as a completed functional development batch.
