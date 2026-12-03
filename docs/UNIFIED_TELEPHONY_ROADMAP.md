@@ -1,0 +1,100 @@
+# Unified internal and external telephony roadmap
+
+Status: planned, not implemented. User direction: every agent gets an
+extension; OneChat is the central tool for messaging and calling, including
+internal calls, conferences, transfer and handover. Optional future Raven
+person/channel calling and website click-to-call into a native flow.
+
+## Architecture and scope
+
+- OneChat User remains the agent identity. Allocate a unique extension per
+  site/dial-plan namespace with a database uniqueness constraint and locked
+  assignment; administrator can change a number with audit and validation.
+  Team/ring-group and service numbers must not collide. Extension length
+  and defaults remain configurable design decisions. Internal calls need
+  no WhatsApp account, phone number or external provider.
+- Reuse the native OneChat global call UI and Flow Builder. Introduce a
+  transport-neutral call/leg/participant abstraction and internal signaling
+  adapter, with existing WhatsApp behavior maintained via its adapter.
+  Keep site scope, authorization, rate limits, ephemeral SDP/ICE and
+  one-time claims. Do not reinterpret old WhatsApp records as internal calls.
+- Existing two-peer bridge is not a conference implementation. Qualify a
+  multiparty media topology (bounded audio mixer or SFU plus compatible
+  audio processing). Separate private consultation, transfer, and conference
+  states; do not expose caller audio to an agent until authorized. No
+  hidden monitoring, silent recording or automatic external audio export.
+- Use managed media workers, TURN where needed, browser microphone and
+  device controls, common diagnostics and call history. Prefer local
+  processing and the existing service where suitable. Any new media
+  service/library must be included in the authorized install/update,
+  health, rollback and uninstall lifecycle. No unrelated ERP changes.
+- Native Flow Builder triggers: WhatsApp Call (existing), Internal Call,
+  Website Call; common actions only when valid for the transport. Preserve
+  typed context, graph revision and permission gates. Internal user or
+  extension routing, groups, queue and explicit safe fallbacks.
+- Raven integration is optional and capability-gated; verify upstream
+  integration points when implementing, respect user/channel membership and
+  access changes, no Raven core modifications or requirement to install
+  Raven. Website embed requires explicit microphone grant, origin checks,
+  signed short-lived guest sessions, quotas/rate limits and guest-safe
+  published flows. Guests may not dial arbitrary extensions, see internal
+  directory or query ERP records. Offer direct-agent routes only if
+  explicitly approved and scoped by the public flow.
+- Live AI interpretation, multilingual IVR, captions and contact history
+  should reuse the common call context with appropriate privacy and consent;
+  do not delay direct calls waiting for optional AI. Recording/transcription
+  defaults off. PSTN/SIP connectivity is a possible future adapter, not a
+  dependency or a commitment in this scope; no emergency calling claim.
+
+## Acceptance-gated development packages
+
+| ID | Work package | Acceptance gate | Status |
+|---|---|---|---|
+| TEL-01 | Unified identity, endpoints and extension numbering | Site-unique extension, validated dial plan, atomic allocation, no collision or implicit cross-site dialing | Pending |
+| TEL-02 | Agent directory, presence and extension administration | Role-scoped directory, availability, DND, editable extension assignment, audit and migration | Pending |
+| TEL-03 | Provider-neutral call and participant model | Separate transport from call lifecycle; preserve current WhatsApp call records and permissions | Pending |
+| TEL-04 | Internal authenticated signaling and session ownership | Authenticated invitations, offers and answers, expiring session IDs, idempotence, cross-site denial | Pending |
+| TEL-05 | Internal call lifecycle and busy policy | Ring, accept, decline, cancel, missed, busy and timeout; two-device UAT | Pending |
+| TEL-06 | Native softphone and extension dialer | Consistent global call controls, directory search, keyboard/mobile use, accessible notifications | Pending |
+| TEL-07 | Unified media and relay provisioning | Direct/TURN path, isolated per-site secrets, capacity and connectivity checks; no manual per-agent setup | Pending |
+| TEL-08 | Media quality and device management | Mic/speaker selection, echo cancellation, mute, reconnect, RTP jitter/loss metrics, load and real-device tests | Pending |
+| TEL-09 | Hold, resume, DND and call waiting | Explicit busy/second-call policy, safe hold audio, no unintended simultaneous media | Pending |
+| TEL-10 | Blind transfer and handover | Internal-to-internal and eligible external-to-internal transfer; ownership, timeout and failure recovery | Pending |
+| TEL-11 | Attended transfer and consultation | Private consultation leg, explicit complete/cancel; restore original call on failure | Pending |
+| TEL-12 | Ring groups, queues and overflow | Permission-aware extension/team routing, skills/presence, fallback, no-answer policies | Pending |
+| TEL-13 | Call pickup, parking and retrieval | Authorized group pickup and expiring park slots, no unauthorized interception | Pending |
+| TEL-14 | Forwarding, delegation and schedules | Cycle detection, DND and business hours, validated destinations | Pending |
+| TEL-15 | Voicemail and missed-call follow-up | Consent/retention policy, scoped retrieval and notification, optional transcription | Pending |
+| TEL-16 | Multiparty media architecture and conference bridge | Evaluate bounded mixer/SFU, codec and transport compatibility, measured participant capacity | Pending |
+| TEL-17 | Ad hoc conferences and participant controls | Add/remove, invite/decline, participant mute, moderator policy, leave/end semantics | Pending |
+| TEL-18 | External caller conference and multi-agent handover | Explicit consent/disclosure as appropriate, preserve provider constraints and caller media | Pending |
+| TEL-19 | Native call-flow triggers and extension routing | Internal call and website call triggers, extension/queue targets, typed reusable subflows and published revision pinning | Pending |
+| TEL-20 | Unified call history, diagnostics and supervision | Internal/external history, scoped call outcome and QoS, no covert monitoring | Pending |
+| TEL-21 | Recording, retention and access governance | Off by default, notice/consent policy, authorized recording, audit and deletion; no raw media in logs | Pending |
+| TEL-22 | Optional Raven integration adapter | Detect compatible installed app, permission-checked user/channel launch, no edits to Raven core | Pending |
+| TEL-23 | Raven channel call rooms and presence integration | Membership checked at join, explicit invite, revoke on membership change, no auto-call to entire channel | Pending |
+| TEL-24 | Embeddable website call widget | Microphone on explicit click, origin allowlist, short-lived guest session, abuse/rate/concurrency limits | Pending |
+| TEL-25 | Website guest routing into published flows | Public-safe IVR trigger, bounded queue, validated identity handoff; no guest access to internal directories or ERP data | Pending |
+| TEL-26 | Deployment lifecycle and extensibility contracts | Managed dependencies, safe upgrades/rollback, provider/adapter capability interfaces; clean-host install | Pending |
+| TEL-27 | Unified communications reliability and security acceptance | Regression WhatsApp messaging/calling, internal calls, conferences, transfer, guest isolation, real-device UAT and capacity | Pending |
+
+## Delivery order
+
+1. Stabilize actual WhatsApp answering and both audio directions, qualify
+   prompt quality under load and configure managed relay readiness. These
+   are existing release blockers, not deferred by this roadmap.
+2. Internal extension directory, signaling, one-to-one calls and shared
+   softphone (TEL-01 through TEL-08).
+3. Core PBX-style features: hold, waiting, transfer, queues, parking,
+   forwarding, voicemail (TEL-09 through TEL-15).
+4. Conference and multi-agent media features (TEL-16 through TEL-18).
+5. Shared native flow integration, history, privacy and optional Raven/
+   website adapters (TEL-19 through TEL-25).
+6. Full lifecycle, migration, performance, security and real-device
+   acceptance (TEL-26 through TEL-27). Deployment and security gates apply
+   throughout, not just at the final stage.
+
+This expands the roadmap by 27 separately acceptance-gated planned work
+packages, not completed batches. Do not count these as implemented or
+declare the current WhatsApp incident resolved. No change to the deployed
+media service or live call configuration is required to record this plan.
