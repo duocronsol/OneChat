@@ -39,6 +39,7 @@ class CallEvent:
 	sdp_type: str = ""
 	cta_payload: str = field(default="", repr=False)
 	caller_number: str = field(default="", repr=False)
+	termination_status: str = ""
 
 	def event_key(self):
 		return hashlib.sha256(json.dumps([self.phone_id, self.call_id, self.event, self.timestamp, self.sdp_type], separators=(",", ":")).encode()).hexdigest()
@@ -81,7 +82,8 @@ def normalize(change, expected_phone_id):
 		from onechat.calling.invitation_tracking import valid_payload
 		cta = call.get("cta_payload")
 		cta = cta if valid_payload(cta) else ""
-		out.append(CallEvent(checked_id(str(expected_phone_id)), checked_id(call.get("id")), event, direction, checked_id(peer), timestamp, sdp, kind, cta, number))
+		out.append(CallEvent(checked_id(str(expected_phone_id)), checked_id(call.get("id")), event, direction, checked_id(peer), timestamp, sdp, kind, cta, number,
+			call.get("status") if event == "terminate" and call.get("status") in ("FAILED", "COMPLETED") else ""))
 	return out
 
 
