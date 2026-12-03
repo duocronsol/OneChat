@@ -12,6 +12,7 @@
     "phone_id",
     "peer",
     "contact",
+    "conversation",
     "status",
     "agent",
     "started_at",
@@ -101,6 +102,15 @@
       "read_only": 1,
       "no_copy": 1,
       "options": "OneChat Contact",
+      "search_index": 1
+    },
+    {
+      "fieldname": "conversation",
+      "label": "Conversation",
+      "fieldtype": "Link",
+      "options": "OneChat Conversation",
+      "read_only": 1,
+      "no_copy": 1,
       "search_index": 1
     },
     {

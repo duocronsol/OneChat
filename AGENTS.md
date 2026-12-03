@@ -256,3 +256,7 @@ Follow docs/UNIFIED_FLOW_DESIGN.md for the revised development sequence.
 ## Live IVR journey — B28
 
 Persist bounded allowlisted IVR node-type trace at node entry under call row lock; update the projection only, not ownership or status. Diagnostic failures roll back without aborting speech. No keypad input, prompt or provider payload; historical steps are untimed unless timestamps actually recorded. Existing 15s selected-thread refresh is not realtime invalidation. Keep final trace fallback and verify under live load.
+
+## Call conversation episodes — B29
+
+Attach verified matched calls to native OneChat Conversation episodes from signed ringing/offer receipt via a deduplicated post-commit job. Keep media preparation independent; isolate optional Inbox queue failures. Lock call and contact, recheck channel/account/disabled status, preserve owner/team and message-specific counters/windows/SLA. New inbound work may reopen an older resolved conversation; delayed jobs must not undo later agent resolution. Unknown callers remain ledger-only pending scoped identity model. No automatic historical backfill. Test the schema and attachment transaction with rollback before release.

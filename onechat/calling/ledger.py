@@ -118,6 +118,10 @@ def record(account, event):
 		# A signed inbound offer may enter public IVR even without a matched
 		# contact. Agent queues and customer-specific effects stay gated.
 		queues.enqueue_prepare(name)
+	# Queue Inbox bookkeeping after latency-sensitive preparation.
+	if event.event in ("ringing", "connect"):
+		from onechat.calling.conversation_episode import schedule
+		schedule(doc, name)
 
 
 def control(doc, op, sdp=None, prompt=None):
