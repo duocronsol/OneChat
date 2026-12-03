@@ -82,11 +82,16 @@ def ensure_all():
 
 
 def ensure_agent(doc, method=None):
-    if not doc.enabled or not frappe.db.table_exists(DOCTYPE):
+    if not doc.enabled or not frappe.db.table_exists(DOCTYPE) or frappe.flags.in_import:
         return
     from onechat.calling.direct_agent import registered
     if registered(doc.user):
-        assign(doc.user)
+        frappe.db.savepoint("onechat_extension_provision")
+        try:
+            assign(doc.user)
+        except Exception:
+            frappe.db.rollback(save_point="onechat_extension_provision")
+            frappe.log_error(title="OneChat extension provisioning", message="Automatic extension allocation failed; check migration diagnostics.")
 
 
 def guard():
