@@ -71,6 +71,7 @@ async function accept() {
 onMounted(() => {
   socket = useSocket()
   socket.on('onechat_voice_incoming', refresh)
+  socket.on('onechat_call_activity', refresh)
   socket.on('connect', refresh)
   window.addEventListener('focus', refresh)
   window.addEventListener('online', refresh)
