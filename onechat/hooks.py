@@ -126,7 +126,8 @@ doc_events = {
 			"onechat.integrations.crm_bridge.on_status",
 		],
 	},
-	"OneChat User": {"on_update": "onechat.calling.extensions.ensure_agent"},
+	"OneChat User": {"on_update": "onechat.calling.extensions.ensure_agent",
+		"on_trash": "onechat.calling.extensions.remove_agent"},
 	"OneChat Contact": {"after_insert": "onechat.inbox.duplicates.on_contact_insert"},
 	"OneChat Note": {
 		"on_update": "onechat.inbox.conversations.note_saved",
