@@ -57,3 +57,27 @@ Follow docs/UNIFIED_FLOW_DESIGN.md for the revised development sequence.
   preflight run during normal install/migrate; deployment must provision
   privileged media infrastructure, not a browser request or Frappe hook.
   Do not expose credentials or imply that offline checks prove live calling.
+
+
+## OneChat-only deployment policy — user decision 2026-12-03
+
+- OneChat is the sole supported Duocron WhatsApp/messaging/IVR platform.
+  Whatomate was an evaluation installation and is not a runtime dependency.
+  Keep legally required attribution and adapted source in OneChat; do not
+  require a Whatomate server, database, container, API, login or installation.
+  Do not remove common Go, media, or shared host dependencies merely because
+  they might also have been used during the evaluation.
+- Manage the independent Go voice engine as a versioned component of OneChat.
+  Make install/update/build/migrate reconcile dependencies and site-specific
+  configuration wherever permissions permit. Production host provisioning
+  must have explicit administrator authorization; never make Frappe workers
+  root or give web requests arbitrary host operations. Support idempotence,
+  private credentials, multiple sites, rollback and safe uninstall. Do not
+  rotate working keys, activate provider calling, or silently change Meta
+  credentials/subscriptions during migration or dependency setup.
+- Existing local service adoption uses tools/reconcile_voice_service.py
+  under trusted host deployment control. It validates the service site,
+  private environment file and loopback endpoint, drops root privileges
+  before site writes, preserves unrelated settings and refuses conflicts.
+  Verify the signed control probe after reconciliation. The helper is not
+  a full fresh-host installer and must not be invoked from a web request.
