@@ -47,3 +47,22 @@ def recipients(numbers):
         if re.fullmatch(r"[0-9]{7,15}", value) and value not in result:
             result.append(value)
     return result
+
+
+# Positional parameters belong to the configured Fields table.
+PARAMETER = re.compile(r"\{\{\s*([0-9]+)\s*\}\}")
+
+
+def has_parameters(value):
+    return bool(PARAMETER.search(str(value or "")))
+
+
+def render_parameters(body, values):
+    """Single pass: do not substitute placeholders inside field values."""
+    def replace(match):
+        index = int(match.group(1))
+        if not 1 <= index <= len(values):
+            return match.group(0)
+        value = values[index - 1]
+        return str(value) if value is not None else match.group(0)
+    return PARAMETER.sub(replace, str(body or ""))
