@@ -273,3 +273,7 @@ Scheduled frequency selectors must require notification_type=Scheduler Event; do
 ## Incoming media and unanswered reminders — B34
 
 Store inbound WhatsApp media as private attachments, preserve the incoming message if attachment save/download fails; do not weaken Frappe public-file restrictions. Expose fixed failure diagnostics without raw provider URLs or content. Unanswered reply reminders use persisted account-specific incoming activity and eligible agent/team scope, not unread counters. Repeat every ten seconds while app is open and permission/settings permit, aggregate waiting conversations, stop on qualifying reply/resolution/snooze/reassignment. Never send these reminders to customers. Closed-tab push and capacity certification are separate acceptance gates.
+
+## Bounded inbound media — B35
+
+For the direct Meta Cloud API retrieve media metadata with receiving phone_number_id, validate provider media identity and HTTPS graph/lookaside host, disable redirects, bound metadata and streaming bytes to Frappe's configured file limit (absolute 100 MiB), verify advertised size and SHA-256 when present. Refresh metadata only once on download 404; no unbounded retry. Keep fixed redacted failure messages and private attachment behavior. Nonstandard provider endpoints need separately qualified adapters. Attachment download is still synchronous; async durable ingestion/retry and real-device UAT remain open.
