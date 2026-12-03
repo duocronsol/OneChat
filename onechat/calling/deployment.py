@@ -20,6 +20,13 @@ def check():
 
 
 def after_sync():
+    try:
+        from onechat.workspace.push_identity import ensure
+        if not ensure():
+            print('OneChat Web Push: identity schema not ready.')
+    except Exception:
+        print('OneChat Web Push: identity provisioning unavailable.')
+
     # Fresh installs may mark historical patches complete without executing them.
     from onechat.patches.add_reply_reminder_index import execute as ensure_reply_index
     try:
