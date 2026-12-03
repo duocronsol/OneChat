@@ -57,15 +57,14 @@ def timeline(contact: str):
     if hidden:
         filters["account"] = ["not in", sorted(hidden)]
     rows = []
-    limited = False
     for states in (ACTIVE, sorted(FINAL)):
         batch = frappe.get_all(CALL, filters={**filters, "status": ["in", list(states)]},
             fields=FIELDS, order_by="creation desc, name desc", limit_page_length=LIMIT+1)
-        limited = limited or len(batch) > LIMIT
         rows.extend(project(row) for row in batch[:LIMIT]
                     if row.contact == contact and row.account not in hidden
                     and row.queue_team not in hidden_teams and visible(row))
     # No raw counts, hidden identities, provider payloads or assignment tokens.
     # Report a page limit only from visible projected records.
-    rows.sort(key=lambda row: (str(row["creation"]), row["name"]), reverse=True)
-    return {"rows": rows[:LIMIT], "limited": len(rows)>LIMIT or len(rows)==LIMIT}
+    selected = rows[:LIMIT]
+    selected.sort(key=lambda row: (str(row["creation"]), row["name"]), reverse=True)
+    return {"rows": selected, "limited": len(rows) >= LIMIT}
