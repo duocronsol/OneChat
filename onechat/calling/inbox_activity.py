@@ -58,8 +58,11 @@ def timeline(contact: str):
     filters = {"contact": contact}
     if hidden:
         filters["account"] = ["not in", sorted(hidden)]
+    from onechat.calling import reviews
     rows = []
     for states in (ACTIVE, sorted(FINAL)):
+        if states != ACTIVE:
+            rows.extend(project(row) for row in reviews.pending_rows(contact, FIELDS, LIMIT+1))
         batch = frappe.get_all(CALL, filters={**filters, "status": ["in", list(states)]},
             fields=FIELDS, order_by="creation desc, name desc", limit_page_length=LIMIT+1)
         rows.extend(project(row) for row in batch[:LIMIT]
@@ -67,6 +70,7 @@ def timeline(contact: str):
                     and row.queue_team not in hidden_teams and visible(row))
     # No raw counts, hidden identities, provider payloads or assignment tokens.
     # Report a page limit only from visible projected records.
-    selected = rows[:LIMIT]
+    unique = list({row['name']: row for row in reversed(rows)}.values())[::-1]
+    selected = unique[:LIMIT]
     selected.sort(key=lambda row: (str(row["creation"]), row["name"]), reverse=True)
-    return {"rows": selected, "limited": len(rows) >= LIMIT}
+    return {"rows": selected, "limited": len(unique) >= LIMIT}
