@@ -110,7 +110,7 @@
    "fieldname": "event_frequency",
    "fieldtype": "Select",
    "label": "Event Frequency",
-   "mandatory_depends_on": "eval:doc.script_type == \"Scheduler Event\"",
+   "mandatory_depends_on": "eval:doc.notification_type == \"Scheduler Event\"",
    "options": "All\nHourly\nDaily\nWeekly\nMonthly\nYearly\nHourly Long\nDaily Long\nWeekly Long\nMonthly Long"
   },
   {
