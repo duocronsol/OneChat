@@ -353,6 +353,8 @@ def receipt_status(latest):
         "offer_expired": "The cached offer expired before preparation.",
         "ended_before_preparation": "The caller or provider ended the call before preparation completed.",
         "preparation_timeout": "The queued incoming call was not prepared before expiry.",
+        "provider_terminated_failed": "The provider reported unsuccessful call termination.",
+        "ended_before_ivr_audio": "The call ended before the first IVR prompt completed or an agent answered.",
         "routing": "Published incoming flow could not be resolved or validated.",
         "media_negotiation": "Voice engine could not prepare a media answer.",
         "provider_pre_accept": "Provider pre-accept did not complete.",
