@@ -15,6 +15,7 @@ export const TONES = [
 ]
 
 export const EVENTS = [
+  { key: 'unanswered_messages', label: 'Unanswered message reminders', description: 'Repeat every 10 seconds until the conversation is answered, resolved or snoozed' },
   { key: 'incoming_calls', label: 'Incoming calls', description: 'Repeat the ringtone while a call is waiting for you' },
   {
     key: 'new_chat',
@@ -56,7 +57,7 @@ export const notifications = reactive({
   audioReady: false,
   settings: {
     desktop: 1,
-    events: { incoming_calls: 1, new_chat: 1, my_messages: 1, mentions: 1, assigned: 1, reminders: 1, payments: 1, all_messages: 0 },
+    events: { unanswered_messages: 1, incoming_calls: 1, new_chat: 1, my_messages: 1, mentions: 1, assigned: 1, reminders: 1, payments: 1, all_messages: 0 },
     sound: 1,
     tone: 'chime',
     volume: 70,
@@ -180,10 +181,10 @@ function icon() {
   return document.querySelector('link[rel="icon"]')?.href || undefined
 }
 
-function showDesktop({ key, title, body, onOpen, persistent = false }) {
+function showDesktop({ key, title, body, onOpen, persistent = false, repeat = false }) {
   if (!supported() || notifications.permission !== 'granted') return
   try {
-    const popup = new Notification(title, { body, tag: key, icon: icon(), silent: true, requireInteraction: persistent })
+    const popup = new Notification(title, { body, tag: key, icon: icon(), silent: true, requireInteraction: persistent, renotify: repeat })
     popup.onclick = () => {
       window.focus()
       onOpen?.()
@@ -269,4 +270,49 @@ export function startNotifications() {
     document.addEventListener('visibilitychange', () => (notifications.permission = Notification.permission))
   }
   loadNotificationSettings()
+}
+
+
+// One reminder per device/time slot (rather than a burst per conversation).
+// Server re-evaluates eligibility and outstanding replies on every tick.
+let replyTimer
+let replyBusy = false
+let replyPopup
+export function startReplyReminders(onOpen) {
+  if (replyTimer) return
+  const tick = async () => {
+    if (replyBusy || !notifications.loaded) return
+    const settings = notifications.settings
+    if (!settings.events.unanswered_messages || inQuietHours(settings)) {
+      replyPopup?.close()
+      replyPopup = undefined
+      return
+    }
+    replyBusy = true
+    try {
+      const result = await call('onechat.inbox.reply_reminders.pending')
+      if (!notifications.settings.events.unanswered_messages || inQuietHours()) return
+      const rows = result.rows || []
+      if (!rows.length) { replyPopup?.close(); replyPopup = undefined; return }
+      if (!claim(`reply-${session.user.name}-${Math.floor(Date.now()/10000)}`)) return
+      if (settings.sound && notifications.audioReady) playTone()
+      if (settings.desktop) {
+        const count = result.limited ? '100+' : String(rows.length)
+        replyPopup = showDesktop({
+          key: 'onechat-pending-replies',
+          title: __('Unanswered messages'),
+          body: __('{0} conversation(s) awaiting a reply.').replace('{0}', count),
+          persistent: true, repeat: true,
+          onOpen: () => onOpen(rows[0].contact),
+        })
+      }
+    } catch {
+      // Do not ring from stale or unauthorized snapshots.
+      replyPopup?.close()
+      replyPopup = undefined
+    } finally { replyBusy = false }
+  }
+  replyTimer = setInterval(tick, 10000)
+  window.addEventListener('online', tick)
+  window.addEventListener('focus', tick)
 }

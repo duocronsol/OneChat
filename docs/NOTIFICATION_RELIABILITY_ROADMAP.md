@@ -31,3 +31,7 @@ sleep or suspended background audio. Native/PWA platform capabilities
 must be documented and verified. No recording or private content required.
 Keep existing permission and account/team preferences intact. Test with
 a synthetic recipient or authorized test account only.
+
+## B34 addition
+
+ALERT-11: ten-second unanswered-reply reminders, default enabled, account-specific response state independent of read receipts, scoped to eligible owner/team, grouped notifications; stop on qualifying answer, resolution, snooze or reassignment. B34 implementation open-app only; browser throttling, closed-tab push and capacity remain open. MEDIA-01: private incoming attachments and visible failure state (B34); MEDIA-02: bounded download/retry, private playback authorization and live media acceptance pending.

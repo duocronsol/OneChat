@@ -287,28 +287,40 @@ def receive_media(message, base, account):
 	media = message.get(kind) or {}
 	doc = insert(base, message=media.get("caption", ""), content_type="image" if kind == "sticker" else kind)
 
+	# A signed inbound message is valuable even if its media cannot be saved.
+	# Keep the inserted message and isolate the attachment transaction.
+	frappe.db.savepoint("onechat_inbound_media")
 	try:
 		content, mime = download_media(account, media.get("id"))
+		extension = mimetypes.guess_extension((mime or "").split(";")[0].strip()) or ""
+		file = frappe.get_doc(
+			{
+				"doctype": "File",
+				"file_name": media.get("filename") or f"{frappe.generate_hash(length=10)}{extension}",
+				"is_private": 1,
+				"attached_to_doctype": MESSAGE,
+				"attached_to_name": doc.name,
+				"attached_to_field": "attach",
+				"content": content,
+			}
+		).save(ignore_permissions=True)
+		doc.attach = file.file_url
+		doc.save(ignore_permissions=True)
 	except Exception:
+		frappe.db.rollback(save_point="onechat_inbound_media")
+		# Avoid retaining signed media URLs, credentials or customer content
+		# in diagnostic messages. The incoming record remains visible.
+		frappe.db.set_value(MESSAGE, doc.name, "error_message",
+			"Incoming attachment could not be downloaded or saved.", update_modified=False)
 		frappe.log_error(
-			title="WhatsApp webhook: media download", reference_doctype=MESSAGE, reference_name=doc.name
+			title="WhatsApp webhook: media attachment",
+			message="Incoming media attachment failed; message retained.",
+			reference_doctype=MESSAGE, reference_name=doc.name,
 		)
-		return
-
-	extension = mimetypes.guess_extension((mime or "").split(";")[0].strip()) or ""
-	file = frappe.get_doc(
-		{
-			"doctype": "File",
-			"file_name": media.get("filename") or f"{frappe.generate_hash(length=10)}{extension}",
-			"attached_to_doctype": MESSAGE,
-			"attached_to_name": doc.name,
-			"attached_to_field": "attach",
-			"content": content,
-		}
-	).save(ignore_permissions=True)
-
-	doc.attach = file.file_url
-	doc.save(ignore_permissions=True)
+		from onechat.inbox.conversations import publish
+		contact = frappe.db.get_value(MESSAGE, doc.name, "whatsapp_contact")
+		if contact:
+			publish(contact, doc.name)
 
 
 def download_media(account, media_id):

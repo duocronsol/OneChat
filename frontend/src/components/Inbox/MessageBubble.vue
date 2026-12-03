@@ -45,7 +45,11 @@
             class="max-h-60 w-64 max-w-full rounded-4 bg-surface-gray-9"
           />
 
-          <audio v-else-if="kind === 'audio' && message.attach" :src="message.attach" controls class="w-64 max-w-full" />
+          <audio v-else-if="kind === 'audio' && message.attach" :src="message.attach" controls preload="metadata" class="w-64 max-w-full" @click.stop />
+          <div v-else-if="kind === 'audio'" class="flex items-center gap-2 px-1 py-2 text-sm text-ink-gray-6">
+            <span class="lucide-mic size-4 shrink-0" />
+            {{ message.error_message ? __('Voice message received — attachment unavailable') : __('Voice message — loading attachment') }}
+          </div>
 
           <a
             v-else-if="media.kind === 'document'"
