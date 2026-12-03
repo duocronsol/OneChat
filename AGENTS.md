@@ -216,3 +216,7 @@ Follow docs/UNIFIED_FLOW_DESIGN.md for the revised development sequence.
 ## Dedicated real-time call workers — B20
 
 - Incoming preparation and IVR are latency-sensitive, not ordinary ERP jobs. Use versioned dedicated queues onechat_voice_prepare and onechat_voice_ivr, registered via the non-root configuration helper and consumed by dedicated deployment-managed workers. Keep call offers ephemeral and enqueue only after commit. Dedicated workers use FIFO; compatibility shared queue fallback is prioritized and must be visibly warned. Enable site flag only after real workers are verified. Do not let non-voice ERP backlog block calls. Preserve unrelated common/site configuration and shared assets. Roll back site flag before removing workers; drain queued jobs before removal. A caller terminating before preparation is not evidence of a failed media engine.
+
+## Published prompt readiness — B21
+
+- Verify published static speech assets through the signed, site-scoped voice service using the actual playback parser, not by file existence alone. Bound requests and return aggregate cached/missing/invalid counts only; no SDP, prompts, customer data or cache filenames in diagnostics. Readiness checks must not allocate live sessions or invoke TTS. Missing assets warn while legacy compatibility remains; invalid assets block activation. Do not call a valid Opus asset proof of remote audio.

@@ -215,3 +215,25 @@ class TestCallSettings(TestCase):
             probe.assert_not_called()
         with patch.object(s,"media_configuration",return_value="configured"),patch.object(s,"probe_media",return_value=True),patch.object(s,"probe_media_negotiation",return_value=True),patch.object(frappe.db,"has_column",return_value=True),patch.object(frappe,"conf",{}):
             self.assertTrue(deployment.check()["media_negotiated"])
+
+    def test_published_prompt_readiness_checks_unique_assets(self):
+        graphs={"native:a":{"nodes":[{"type":"greeting","config":{"prompt":"Welcome"}},
+            {"type":"menu","config":{"prompt":"Welcome"}},{"type":"hangup","config":{"prompt":"Goodbye"}}]}}
+        with patch.object(frappe,"local",SimpleNamespace(site="site.example"),create=True),patch("onechat.calling.client.request_voice",return_value={"cached":2,"invalid":0,"missing":0}) as req:
+            state,detail=s.prompt_asset_readiness(True,"ok",graphs)
+            self.assertEqual(state,"ok")
+            self.assertEqual(req.call_args.kwargs["prompts"],["Goodbye","Welcome"])
+            self.assertNotIn("Welcome",detail)
+
+    def test_published_prompt_readiness_distinguishes_invalid_missing_and_old_engine(self):
+        graphs={"native:a":{"nodes":[{"type":"greeting","config":{"prompt":"Welcome"}}]}}
+        with patch.object(frappe,"local",SimpleNamespace(site="site.example"),create=True),patch("onechat.calling.client.request_voice",side_effect=[{"cached":0,"missing":0,"invalid":1},{"cached":0,"missing":1,"invalid":0},SignalError("private")]):
+            self.assertEqual(s.prompt_asset_readiness(True,"ok",graphs)[0],"blocked")
+            self.assertEqual(s.prompt_asset_readiness(True,"ok",graphs)[0],"warning")
+            self.assertEqual(s.prompt_asset_readiness(True,"ok",graphs)[0],"warning")
+
+    def test_prompt_checks_do_not_run_without_live_media(self):
+        with patch("onechat.calling.client.request_voice") as req:
+            self.assertEqual(s.prompt_asset_readiness(False,"ok",{})[0],"unchecked")
+            self.assertEqual(s.prompt_asset_readiness(True,"blocked",{})[0],"blocked")
+            req.assert_not_called()

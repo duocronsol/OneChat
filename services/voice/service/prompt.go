@@ -73,14 +73,28 @@ func opusPackets(r io.Reader)([][]byte,error){
  if len(partial)!=0 || len(frames)==0{return nil,errors.New("incomplete audio")}
  return frames,nil
 }
+// cached reads only trusted, regular exact-text assets. A missing asset is
+// distinct from a corrupt or unreadable asset; checks never synthesize speech.
+func (p PromptSource) cached(prompt string)([][]byte,string){
+ if prompt=="" || len(prompt)>maxPromptBytes{return nil,"invalid"}
+ if p.Directory==""{return nil,"missing"}
+ digest:=sha256.Sum256([]byte(prompt))
+ path:=filepath.Join(p.Directory,hex.EncodeToString(digest[:])+".ogg")
+ info,err:=os.Lstat(path)
+ if os.IsNotExist(err){return nil,"missing"}
+ if err!=nil||!info.Mode().IsRegular()||info.Size()>maxOgg{return nil,"invalid"}
+ f,err:=os.Open(path);if err!=nil{return nil,"invalid"};defer f.Close()
+ actual,err:=f.Stat()
+ if err!=nil||!os.SameFile(info,actual)||actual.Size()>maxOgg{return nil,"invalid"}
+ frames,err:=opusPackets(f)
+ if err!=nil{return nil,"invalid"}
+ return frames,"cached"
+}
 func (p PromptSource) Load(ctx context.Context,prompt string)([][]byte,error){
  if prompt=="" || len(prompt)>maxPromptBytes{return nil,errors.New("invalid prompt")}
- digest:=sha256.Sum256([]byte(prompt))
- if p.Directory!=""{
-  f,err:=os.Open(filepath.Join(p.Directory,hex.EncodeToString(digest[:])+".ogg"))
-  if err==nil{defer f.Close();info,e:=f.Stat();if e!=nil||!info.Mode().IsRegular()||info.Size()>maxOgg{return nil,errors.New("invalid prompt asset")};return opusPackets(f)}
-  if !os.IsNotExist(err){return nil,errors.New("prompt asset unavailable")}
- }
+ frames,state:=p.cached(prompt)
+ if state=="cached"{return frames,nil}
+ if state=="invalid"{return nil,errors.New("prompt asset unavailable")}
  if !filepath.IsAbs(p.TTS)||!filepath.IsAbs(p.FFmpeg){return nil,errors.New("prompt unavailable")}
  ctx,cancel:=context.WithTimeout(ctx,12*time.Second);defer cancel()
  // Text via stdin, fixed flags, no shell, no network service or caller-controlled path.

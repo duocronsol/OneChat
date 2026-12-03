@@ -20,6 +20,7 @@ type Request struct {
  Op string `json:"op"`
  SDP string `json:"sdp,omitempty"`
  Prompt string `json:"prompt,omitempty"`
+ Prompts []string `json:"prompts,omitempty"`
 }
 type sessionKey struct{site,account,call string}
 type Server struct {
@@ -86,6 +87,14 @@ func (s *Server) ServeHTTP(w http.ResponseWriter,r *http.Request) {
   write(w,400,map[string]string{"error":"invalid scope"});return
  }
  if req.Op=="close" {s.end(req);write(w,200,map[string]bool{"ok":true});return}
+ // Authenticated, site-scoped read-only preflight, no call/session creation.
+ if req.Op=="prompt_check" {
+  if len(req.Prompts)==0||len(req.Prompts)>16||req.SDP!=""||req.Prompt!=""{write(w,400,map[string]string{"error":"invalid prompt check"});return}
+  for _,p:=range req.Prompts{if p==""||len(p)>maxPromptBytes{write(w,400,map[string]string{"error":"invalid prompt check"});return}}
+  counts:=map[string]int{"cached":0,"missing":0,"invalid":0}
+  for _,p:=range req.Prompts{_,state:=s.Prompts.cached(p);counts[state]++}
+  write(w,200,counts);return
+ }
  switch req.Op {
  case "caller_offer","agent_offer":
   if !strings.HasPrefix(req.SDP,"v=0"){write(w,400,map[string]string{"error":"invalid offer"});return}

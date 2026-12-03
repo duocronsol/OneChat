@@ -9,7 +9,7 @@ import requests
 from onechat.calling.signaling import MAX_BODY, SignalError, signature
 
 
-def request_voice(site, phone_id, call_id, op, sdp=None, prompt=None):
+def request_voice(site, phone_id, call_id, op, sdp=None, prompt=None, prompts=None):
 	import frappe
 
 	base = str(frappe.conf.get("onechat_voice_url") or "").rstrip("/")
@@ -27,7 +27,9 @@ def request_voice(site, phone_id, call_id, op, sdp=None, prompt=None):
 		payload["sdp"] = sdp
 	if prompt is not None:
 		payload["prompt"] = prompt
-	body = json.dumps(payload, separators=(",", ":")).encode()
+	if prompts is not None:
+		payload["prompts"] = prompts
+	body = json.dumps(payload, separators=(",", ":"), ensure_ascii=False).encode()
 	stamp, nonce = int(time.time()), uuid4().hex
 	headers = {"Content-Type": "application/json", "X-Voice-Timestamp": str(stamp),
 		"X-Voice-Nonce": nonce, "X-Voice-Signature": signature(secret, body, stamp, nonce)}
