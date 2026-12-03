@@ -68,3 +68,15 @@ class TestIVRRunner(TestCase):
 		self.assertEqual(self.run_fake(fake), "ended")
 		self.assertIn(("play","Goodbye"), fake.events)
 		self.assertNotIn(("unqueue",), fake.events)
+
+	def test_cleanup_error_does_not_mask_primary_playback_failure(self):
+		fake = Fake()
+		fake.failure_stage = "ivr_playback"
+		fake.playback = lambda: "failed"
+		def stop():
+			fake.failure_stage = "ivr_media_control"
+			raise RuntimeError("cleanup")
+		fake.stop = stop
+		with self.assertRaises(CallStopped):
+			self.run_fake(fake)
+		self.assertEqual(fake.failure_stage,"ivr_playback")
