@@ -88,3 +88,33 @@ class TestIVRStaging(TestCase):
 			self.assertEqual(doc.status, "Queued")
 			self.assertEqual(doc.queue_team, "Billing")
 			incoming.assert_called_once_with(doc)
+
+	def test_anonymous_transport_never_queues_or_requests_chat(self):
+		doc=SimpleNamespace(status="IVR",contact=None,account="a")
+		with patch.object(ivr.frappe,"get_doc",return_value=doc),patch.object(ivr,"lock",return_value=doc),patch.object(ivr,"team_allowed") as team,patch("onechat.calling.chat_handoff.enabled_for",return_value=True) as chat:
+			t=ivr.Transport("call")
+			self.assertFalse(t.queue("Support",10))
+			team.assert_not_called()
+			self.assertFalse(t.chat_available())
+			chat.assert_not_called()
+
+	def test_anonymous_call_can_prepare_public_flow(self):
+		doc=MagicMock()
+		doc.status,doc.prepared,doc.contact,doc.account,doc.phone_id,doc.call_id="Ringing",0,None,"a","123","call"
+		with patch.object(ledger,"enabled",return_value=True),patch.object(ledger,"account_enabled",return_value=True),patch.object(ledger,"lock",return_value=doc),patch.object(ledger.frappe,"get_doc",return_value=SimpleNamespace(phone_id="123")),patch.object(ledger,"control",return_value={"sdp":"v=0"}),patch("onechat.calling.meta.send") as send,patch("onechat.calling.invitation_route.resolve",return_value=None),patch.object(ivr,"configured_flow",return_value="native:root"),patch.object(ivr,"snapshot",return_value={"native:root":graph()}),patch.object(ledger.frappe,"enqueue"),patch.object(ledger.frappe,"cache") as cache:
+			cache.return_value.get_value.return_value="v=0"
+			ledger.prepare("call")
+			self.assertEqual(doc.status,"IVR")
+			self.assertEqual(doc.prepared,1)
+			self.assertIsNone(doc.failure_stage)
+			self.assertEqual(send.call_count,2)
+
+	def test_bad_route_never_negotiates_media(self):
+		doc=MagicMock()
+		doc.status,doc.prepared,doc.contact,doc.account,doc.phone_id="Ringing",0,None,"a","123"
+		with patch.object(ledger,"enabled",return_value=True),patch.object(ledger,"account_enabled",return_value=True),patch.object(ledger,"lock",return_value=doc),patch.object(ledger.frappe,"get_doc",return_value=SimpleNamespace(phone_id="123")),patch.object(ledger,"control") as media,patch("onechat.calling.invitation_route.resolve",return_value=None),patch.object(ivr,"configured_flow",return_value=None),patch.object(ledger,"terminate_media"),patch.object(ledger.frappe,"cache") as cache:
+			cache.return_value.get_value.return_value="v=0"
+			ledger.prepare("call")
+			media.assert_not_called()
+			self.assertEqual(doc.failure_stage,"routing")
+			self.assertEqual(doc.status,"Failed")
