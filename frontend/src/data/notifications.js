@@ -15,6 +15,7 @@ export const TONES = [
 ]
 
 export const EVENTS = [
+  { key: 'incoming_calls', label: 'Incoming calls', description: 'Repeat the ringtone while a call is waiting for you' },
   {
     key: 'new_chat',
     label: 'New chats in my inbox',
@@ -29,6 +30,12 @@ export const EVENTS = [
 ]
 
 const SHAPES = {
+  ring: [
+    { type: 'triangle', freq: 660, at: 0, length: 0.32 },
+    { type: 'triangle', freq: 880, at: 0.36, length: 0.32 },
+    { type: 'triangle', freq: 660, at: 0.8, length: 0.32 },
+    { type: 'triangle', freq: 880, at: 1.16, length: 0.32 },
+  ],
   chime: [
     { type: 'sine', freq: 880, at: 0, length: 0.18 },
     { type: 'sine', freq: 1320, at: 0.12, length: 0.3 },
@@ -46,9 +53,10 @@ const SHAPES = {
 
 export const notifications = reactive({
   loaded: false,
+  audioReady: false,
   settings: {
     desktop: 1,
-    events: { new_chat: 1, my_messages: 1, mentions: 1, assigned: 1, reminders: 1, payments: 1, all_messages: 0 },
+    events: { incoming_calls: 1, new_chat: 1, my_messages: 1, mentions: 1, assigned: 1, reminders: 1, payments: 1, all_messages: 0 },
     sound: 1,
     tone: 'chime',
     volume: 70,
@@ -70,16 +78,20 @@ function supported() {
 function context() {
   const Context = window.AudioContext || window.webkitAudioContext
   if (!Context) return null
-  if (!audio) audio = new Context()
-  if (audio.state === 'suspended') audio.resume().catch(() => {})
+  if (!audio) {
+    audio = new Context()
+    audio.addEventListener('statechange', () => { notifications.audioReady = audio.state === 'running' })
+  }
   return audio
 }
 
-function unlockAudio() {
-  context()
-  window.removeEventListener('pointerdown', unlockAudio)
-  window.removeEventListener('keydown', unlockAudio)
+async function unlockAudio() {
+  const ctx = context()
+  if (!ctx) return
+  try { if (ctx.state !== 'running') await ctx.resume() } catch { return }
+  notifications.audioReady = ctx.state === 'running'
 }
+
 
 export async function loadNotificationSettings() {
   try {
@@ -110,8 +122,8 @@ export async function requestPermission() {
 
 export function playTone(tone = notifications.settings.tone, volume = notifications.settings.volume) {
   const ctx = context()
-  if (!ctx) return
-  const gain = Math.max(0, Math.min(1, volume / 100)) * 0.35
+  if (!ctx || ctx.state !== 'running' || Number(volume) <= 0) return
+  const gain = Math.max(0, Math.min(1, volume / 100)) * (tone === 'ring' ? 0.6 : 0.35)
   const start = ctx.currentTime + 0.01
   for (const note of SHAPES[tone] || SHAPES.chime) {
     const oscillator = ctx.createOscillator()
@@ -163,15 +175,16 @@ function icon() {
   return document.querySelector('link[rel="icon"]')?.href || undefined
 }
 
-function showDesktop({ key, title, body, onOpen }) {
+function showDesktop({ key, title, body, onOpen, persistent = false }) {
   if (!supported() || notifications.permission !== 'granted') return
   try {
-    const popup = new Notification(title, { body, tag: key, icon: icon(), silent: true })
+    const popup = new Notification(title, { body, tag: key, icon: icon(), silent: true, requireInteraction: persistent })
     popup.onclick = () => {
       window.focus()
       onOpen?.()
       popup.close()
     }
+    return popup
   } catch {
     return
   }
@@ -186,6 +199,15 @@ export function alertUser({ key, kind, title, body, onOpen, activeHere = false }
 
   if (settings.sound) playTone()
   if (settings.desktop && document.visibilityState !== 'visible') showDesktop({ key, title, body, onOpen })
+}
+
+export function ringIncoming(key, onOpen, first = false) {
+  const settings = notifications.settings
+  if (!notifications.loaded || !settings.events.incoming_calls || inQuietHours(settings)) return
+  if (settings.sound && notifications.audioReady && claim(`ring-${key}-${Math.floor(Date.now() / 3000)}`)) playTone('ring')
+  if (first && settings.desktop && claim(`call-notice-${key}`)) {
+    return showDesktop({ key: `call-${key}`, title: __('Incoming OneChat call'), body: __('Open OneChat to answer the call.'), onOpen, persistent: true })
+  }
 }
 
 export function sendTest() {
@@ -232,7 +254,10 @@ export function startTabBadge(count) {
   if (head) new MutationObserver(apply).observe(head, { subtree: true, childList: true, characterData: true })
 }
 
+let notificationsStarted = false
 export function startNotifications() {
+  if (notificationsStarted) return
+  notificationsStarted = true
   window.addEventListener('pointerdown', unlockAudio)
   window.addEventListener('keydown', unlockAudio)
   if (supported()) {
