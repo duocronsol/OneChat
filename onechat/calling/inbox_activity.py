@@ -70,7 +70,7 @@ def timeline(contact: str):
                     and row.queue_team not in hidden_teams and visible(row))
     # No raw counts, hidden identities, provider payloads or assignment tokens.
     # Report a page limit only from visible projected records.
-    unique = list({row['name']: row for row in reversed(rows)}.values())[::-1]
+    unique = list({row['name']: row for row in rows}.values())
     selected = unique[:LIMIT]
     selected.sort(key=lambda row: (str(row["creation"]), row["name"]), reverse=True)
     return {"rows": selected, "limited": len(unique) >= LIMIT}
