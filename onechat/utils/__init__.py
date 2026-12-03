@@ -15,6 +15,11 @@ def run_server_script_for_doc_event(doc, event):
 	if frappe.flags.in_uninstall:
 		return
 
+	# reload-doc temporarily deletes and reinserts DocType metadata. Do not
+	# run business notifications while the notification schema is unavailable.
+	if frappe.flags.in_import and doc.doctype == "DocType":
+		return
+
 	notification = get_notifications_map().get(doc.doctype, {}).get(EVENT_MAP[event], None)
 
 	if notification:
