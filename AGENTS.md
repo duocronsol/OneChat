@@ -141,3 +141,26 @@ Follow docs/UNIFIED_FLOW_DESIGN.md for the revised development sequence.
   candidate-free offer, obtain a local answer and candidate, and close the
   synthetic session. Do not contact Meta, use a real caller or persist SDP
   during this test. Distinguish local negotiation from live audio/DTMF.
+
+
+## Neural IVR voice quality — user feedback 2026-12-03
+
+- User reports live inbound IVR answer, audible prompts, keypad routing,
+  agent popup and answer successful. Two-way audio remains unverified:
+  caller WhatsApp and agent browser were on the same handset. Do not
+  certify it until separate-device testing.
+- Robotic eSpeak speech failed the user's quality expectations. Natural
+  neural speech is the target production experience, not merely a working
+  speech engine. Prefer a locally managed, commercially compatible model
+  for static prompts with no per-call cloud dependency. Optional premium
+  cloud providers require explicit account configuration, consent/privacy
+  consideration and cost visibility. Never silently send prompts externally.
+- Generate static IVR prompts at publish time, not on the inbound call
+  critical path. Future native UI must support voice choice, language,
+  delivery/speed, pronunciation and preview, per-account defaults and
+  per-node overrides, cache invalidation and generation status. Never
+  silently fall back to robotic speech for a configured neural voice.
+- B18 interim pilot uses local Kokoro-rendered exact-text cached assets;
+  no automatic generation for newly edited prompts is implemented yet.
+  Keep site scope, license notices, verified model digests, bounded
+  resource use, rollback and no secret/customer prompt disclosure.
