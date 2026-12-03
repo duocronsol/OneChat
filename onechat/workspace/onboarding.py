@@ -53,10 +53,25 @@ def status():
 		"first_message": exists("OneChat Message", {"type": "Outgoing"}),
 		"assistant": assistant_ready(settings),
 	}
+	# Calling is optional and its actual evidence cannot be manually marked.
+	if frappe.db.has_column(ACCOUNT, "voice_enabled") and frappe.db.table_exists("OneChat Voice Call"):
+		from onechat.calling.ivr import configured_flow, snapshot
+		from onechat.workspace.session import can_read
+		configured = []
+		for account in frappe.get_all(ACCOUNT, filters={"channel":"WhatsApp","status":"Active","voice_enabled":1}, pluck="name", limit_page_length=200):
+			try:
+				root = configured_flow(account)
+				if root and all(can_read("OneChat Flow", ref[7:]) for ref in snapshot(account, root)):
+					configured.append(account)
+			except (ValueError, frappe.PermissionError):
+				continue
+		steps["calling_setup"] = bool(configured)
+		steps["calling_receipt"] = bool(configured and exists("OneChat Voice Call", {
+			"account":["in",configured], "offer_received":1, "prepared":1, "provider_accepted":1}))
 	if any(spec["installed"] for spec in integrations.registered()):
 		steps["integrations"] = exists("OneChat Contact", {"reference_docname": ["is", "set"]})
 
-	manual = [key for key in marked() if key in steps]
+	manual = [key for key in marked() if key in steps and key not in ("calling_setup","calling_receipt")]
 	detected = [key for key, done in steps.items() if done]
 	for key in manual:
 		steps[key] = True
@@ -71,6 +86,8 @@ def status():
 @frappe.whitelist(methods=["POST"])
 def mark(step: str, done: int | str = 1):
 	require_admin()
+	if step in ("calling_setup","calling_receipt"):
+		return status()
 	keys = set(marked())
 	if cint(done):
 		keys.add(step)
