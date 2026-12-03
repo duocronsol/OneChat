@@ -172,7 +172,26 @@ class Transport:
 		return control(self.doc, "digits").get("digits", "")
 
 	def trace(self, kind):
+		# Trace only bounded allowlisted node types. This is an advisory
+		# projection, not a media operation or an IVR checkpoint.
+		from onechat.calling.graph import NODE_TYPES
+		if kind not in NODE_TYPES or len(self.steps) >= 100:
+			return
 		self.steps.append(kind)
+		try:
+			doc = lock(self.name)
+			if doc and doc.status == "IVR" and not doc.first_agent_at:
+				# Update only the projection; never overwrite a concurrent
+				# answer, transfer or provider termination.
+				frappe.db.set_value(CALL, self.name, "ivr_trace",
+					json.dumps(self.steps), update_modified=False)
+				frappe.db.commit()
+			else:
+				frappe.db.rollback()
+		except Exception:
+			# A diagnostic write must not interrupt live audio. Final trace
+			# persistence remains the fallback.
+			frappe.db.rollback()
 
 	def queue(self, team, seconds):
 		doc = lock(self.name)
