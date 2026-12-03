@@ -3,14 +3,15 @@ import frappe
 
 
 def check():
-    from onechat.calling.settings import probe_media
+    from onechat.calling.settings import media_configuration, probe_media
     from frappe.utils import cint
-    configured = bool(frappe.conf.get("onechat_voice_url")
-        and len(str(frappe.conf.get("onechat_voice_secret") or "")) >= 32)
+    configuration = media_configuration()
+    configured = configuration == "configured"
     return {
         "schema": bool(frappe.db.has_column("OneChat Account","voice_enabled")
             and frappe.db.has_column("OneChat Account","voice_flow")),
         "media_configured":configured,
+        "media_configuration":configuration,
         "media_authenticated":probe_media() if configured else False,
         "emergency_stop":bool(cint(frappe.conf.get("onechat_voice_emergency_stop"))),
     }
