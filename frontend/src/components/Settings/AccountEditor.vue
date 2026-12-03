@@ -46,12 +46,12 @@
           dismissible
           @dismiss="dismissAlert"
         />
-        <TabButtons v-model="section" class="self-start" :options="sections" />
+        <div class="self-start" data-tour="account-sections"><TabButtons v-model="section" :options="sections" /></div>
       </div>
 
       <AccountProfile v-if="name && section === 'profile'" :name="name" :business="doc.verified_name || doc.account_name" />
 
-      <CallingPanel v-else-if="name && section === 'calling'" :account="name" />
+      <CallingPanel v-else-if="name && section === 'calling'" :account="name" :app-id="doc.app_id" @open-setup="section = 'setup'" />
 
       <div v-else-if="name && section === 'payments'" class="flex flex-col gap-6 pt-6">
         <ErrorMessage :message="error" />
