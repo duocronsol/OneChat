@@ -137,15 +137,17 @@ func (s *Session) setHold(held bool, frames [][]byte) {
 }
 type Status struct {
  Caller string `json:"caller"`
+ CallerICE string `json:"caller_ice"`
+ AgentICE string `json:"agent_ice"`
  Agent string `json:"agent"`
  Held bool `json:"held"`
  Playback string `json:"playback"`
 }
 func (s *Session) status() Status {
  s.mu.Lock();defer s.mu.Unlock()
- r:=Status{Caller:"absent",Agent:"absent",Held:s.held,Playback:s.playState}
- if s.caller!=nil {r.Caller=s.caller.Connection.ConnectionState().String()}
- if s.agent!=nil {r.Agent=s.agent.Connection.ConnectionState().String()}
+ r:=Status{Caller:"absent",Agent:"absent",CallerICE:"absent",AgentICE:"absent",Held:s.held,Playback:s.playState}
+ if s.caller!=nil {r.Caller=s.caller.Connection.ConnectionState().String();r.CallerICE=s.caller.Connection.ICEConnectionState().String()}
+ if s.agent!=nil {r.Agent=s.agent.Connection.ConnectionState().String();r.AgentICE=s.agent.Connection.ICEConnectionState().String()}
  return r
 }
 func (s *Session) drainDigits() string {
