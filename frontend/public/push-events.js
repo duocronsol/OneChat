@@ -2,10 +2,14 @@
 self.addEventListener('push', event => {
   let payload
   try { payload = event.data?.json() } catch { return }
-  if (!payload || payload.version !== 1 || payload.kind !== 'test') return
+  if (!payload || payload.version !== 1 || !['test','call','message'].includes(payload.kind)) return
+  const call = payload.kind === 'call'
+  const bodies = { test: 'Background notification test. Open OneChat to continue.', call: 'Incoming call. Open OneChat to check whether it is still waiting.', message: 'New message. Open OneChat to reply.' }
   event.waitUntil(self.registration.showNotification('OneChat', {
-    body: 'Background notification test. Open OneChat to continue.',
-    tag: 'onechat-push-test',
+    body: bodies[payload.kind],
+    tag: 'onechat-push-' + payload.kind,
+    renotify: payload.kind !== 'test',
+    requireInteraction: call,
     icon: '/assets/onechat/frontend/onechat-mark.svg',
     data: { onechat: true },
   }))
