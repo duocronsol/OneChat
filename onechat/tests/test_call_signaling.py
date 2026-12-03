@@ -37,3 +37,22 @@ class TestCallSignaling(unittest.TestCase):
 			authenticate(secret, b"tampered", timestamp, nonce, sig, claim, now=100)
 		with self.assertRaises(SignalError):
 			authenticate(secret, body, timestamp, nonce, sig, claim, now=200)
+
+	def test_opaque_identity_and_explicit_phone_are_separate(self):
+		change = {"field":"calls","value":{"metadata":{"phone_number_id":"123"},"calls":[
+			{"id":"wacid.a","from_user_id":"opaque.123456789","from":"15550001234","timestamp":"100","event":"connect"}]}}
+		event = normalize(change,"123")[0]
+		self.assertEqual(event.peer,"opaque.123456789")
+		self.assertEqual(event.caller_number,"15550001234")
+		self.assertNotIn("15550001234",repr(event))
+
+	def test_opaque_only_never_guessed_as_phone(self):
+		change = {"field":"calls","value":{"metadata":{"phone_number_id":"123"},"calls":[
+			{"id":"wacid.a","from_user_id":"1234567890123456789","timestamp":"100","event":"connect"}]}}
+		self.assertEqual(normalize(change,"123")[0].caller_number,"")
+
+	def test_conflicting_numeric_identifiers_rejected(self):
+		change = {"field":"calls","value":{"metadata":{"phone_number_id":"123"},"calls":[
+			{"id":"wacid.a","from_user_id":"15550001234","from":"15550001235","timestamp":"100","event":"connect"}]}}
+		with self.assertRaises(SignalError):
+			normalize(change,"123")

@@ -118,7 +118,9 @@ def run_graph(graph, transport, resolve_flow=None, *, clock=time.monotonic, slee
 					engine.advance("no_answer")
 					continue
 			else:
-				transport.queue(cfg["team"], seconds)
+				if transport.queue(cfg["team"], seconds) is False:
+					engine.advance("no_answer")
+					continue
 			result = wait(max(0, started + seconds - clock()), transport.claimed)
 			if result or not transport.unqueue():
 				return "handed_off"

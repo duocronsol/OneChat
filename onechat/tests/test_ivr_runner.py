@@ -61,3 +61,10 @@ class TestIVRRunner(TestCase):
 		with self.assertRaises(CallStopped):
 			self.run_fake(fake)
 		self.assertFalse(fake.playing)
+
+	def test_unavailable_team_follows_no_answer_without_waiting(self):
+		fake = Fake("1")
+		fake.queue = lambda team, seconds: False
+		self.assertEqual(self.run_fake(fake), "ended")
+		self.assertIn(("play","Goodbye"), fake.events)
+		self.assertNotIn(("unqueue",), fake.events)

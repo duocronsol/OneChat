@@ -109,3 +109,20 @@ Follow docs/UNIFIED_FLOW_DESIGN.md for the revised development sequence.
   not established by existing Pilot service adoption. Require an isolated
   fresh-host lifecycle test before claiming install/update/uninstall is
   automatic. No root privilege for Frappe web workers.
+
+
+## Unmatched callers and diagnostics — B16
+
+- A valid signed inbound offer for an enabled account may enter a public,
+  literal-prompt IVR even if the provider user ID is opaque or there is no
+  exact account contact. Never infer a phone number from an opaque ID or
+  use last-digit matching; keep provider identity and explicit full phone
+  fields distinct. An unmatched call cannot enter an agent queue, send
+  chat follow-ups, access customer records or gain conversation visibility.
+  Follow configured no-answer paths. Future anonymous agent routing and
+  first-time contact creation require their own authorization and identity
+  model, not a bypass of contact permissions.
+- Keep call diagnostics limited to fixed stage codes; never persist raw
+  SDP, caller inputs, provider error bodies or credentials as diagnostics.
+  Check publication before media negotiation. Accepted-call evidence
+  does not prove audible audio or DTMF.

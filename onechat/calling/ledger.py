@@ -72,7 +72,7 @@ def record(account, event):
 	if not doc:
 		doc = frappe.get_doc({"doctype": CALL, "name": name, "call_key": name, "account": account,
 			"call_id": event.call_id, "phone_id": event.phone_id, "peer": event.peer,
-			"contact": exact_contact(account, event.peer), "status": "Ringing", "started_at": now_datetime()})
+			"contact": exact_contact(account, event.caller_number or event.peer), "status": "Ringing", "started_at": now_datetime()})
 		doc.insert(ignore_permissions=True, ignore_if_duplicate=True)
 		doc = lock(name)
 		if not doc:
@@ -93,14 +93,19 @@ def record(account, event):
 		# Ephemeral SDP only; don't persist it in the ledger or pass it as job arguments.
 		frappe.cache().set_value("onechat:voice:offer:" + name, event.sdp, expires_in_sec=90)
 		doc.offer_received = 1
+		# The connect event may carry an explicit phone number that was
+		# missing from the initial ringing event. Never replace a contact
+		# already attached to the call or guess from an opaque identifier.
+		if not doc.contact and event.caller_number:
+			doc.contact = exact_contact(account, event.caller_number)
 		if getattr(event, "cta_payload", "") and doc.contact:
 			from onechat.calling.invitation_tracking import claim
 			# Attribution is additive. Existing configured IVR routing is unchanged.
 			doc.call_invitation = claim(doc, event)
 		doc.save(ignore_permissions=True)
-		# No unverified contact is connected to an agent.
-		if doc.contact:
-			frappe.enqueue("onechat.calling.ledger.prepare", name=name, enqueue_after_commit=True, queue="short")
+		# A signed inbound offer may enter public IVR even without a matched
+		# contact. Agent queues and customer-specific effects stay gated.
+		frappe.enqueue("onechat.calling.ledger.prepare", name=name, enqueue_after_commit=True, queue="short")
 
 
 def control(doc, op, sdp=None, prompt=None):
@@ -122,17 +127,18 @@ def prepare(name):
 	if not enabled():
 		return
 	doc = lock(name)
-	if not doc or not account_enabled(doc.account) or doc.status != "Ringing" or doc.prepared or not doc.contact:
+	if not doc or not account_enabled(doc.account) or doc.status != "Ringing" or doc.prepared:
 		return
 	offer = frappe.cache().get_value("onechat:voice:offer:" + name)
 	if not offer:
 		doc.status = "Failed"
+		doc.failure_stage = "offer_expired"
 		doc.ended_at = now_datetime()
 		clear_waiting(doc)
 		doc.save(ignore_permissions=True)
 		return
+	stage = "routing"
 	try:
-		answer = control(doc, "caller_offer", offer).get("sdp")
 		account = frappe.get_doc(ACCOUNT, doc.account)
 		if str(account.phone_id) != doc.phone_id:
 			raise SignalError("Account changed.")
@@ -148,9 +154,15 @@ def prepare(name):
 		from onechat.calling.unified import PREFIX
 		if not root or not root.startswith(PREFIX):
 			raise SignalError("Select an active native calling flow.")
+		stage = "media_negotiation"
+		answer = control(doc, "caller_offer", offer).get("sdp")
+		if not isinstance(answer, str) or not answer.startswith("v=0"):
+			raise SignalError("No valid media answer.")
+		stage = "provider_pre_accept"
 		send(account, doc.call_id, "pre_accept", answer)
 		if root:
 			frappe.cache().set_value("onechat:voice:flows:" + name, frappe.as_json(flows), expires_in_sec=240)
+			stage = "provider_accept"
 			send(account, doc.call_id, "accept", answer)
 			doc.provider_accepted = 1
 			doc.invitation_routed = int(bool(routed))
@@ -158,12 +170,16 @@ def prepare(name):
 			doc.unified_flow = root[len(PREFIX):]
 			doc.ivr_revision = flows[root].get("published_version")
 			doc.status = "IVR"
+			stage = "ivr_enqueue"
 			frappe.enqueue("onechat.calling.ivr.run", name=name, enqueue_after_commit=True, queue="long", timeout=210)
 		doc.prepared = 1
+		doc.failure_stage = None
 	except Exception:
 		doc.status = "Failed"
+		doc.failure_stage = stage
 		doc.ended_at = now_datetime()
 		clear_waiting(doc)
+		frappe.cache().delete_value("onechat:voice:flows:" + name)
 		terminate_media(name)
 	finally:
 		frappe.cache().delete_value("onechat:voice:offer:" + name)
