@@ -164,3 +164,47 @@ Follow docs/UNIFIED_FLOW_DESIGN.md for the revised development sequence.
   no automatic generation for newly edited prompts is implemented yet.
   Keep site scope, license notices, verified model digests, bounded
   resource use, rollback and no secret/customer prompt disclosure.
+
+
+## Mandatory managed dependencies and multilingual calling — user direction
+
+- OneChat is the sole deployable product. Every required library, binary,
+  model, language pack, media worker, service, authentication key and
+  supported system dependency must be owned by its versioned deployment
+  lifecycle, including install, update, migrate, health, rollback and
+  uninstall. Use isolated AI environments and verified model artifacts;
+  shared host assets must not be removed while other sites use them.
+  Privileged operations require an authorized deployment manager, never
+  root web workers. Meta authorization and optional third-party API keys
+  remain native onboarding steps. No manual per-component shell setup
+  should be required on a supported fresh host after initial authorization.
+  Test clean-host installation before claiming this release gate is met.
+- Add multilingual neural prompts in the native Flow Builder and account
+  Calling settings. Prioritize English, Mexican Spanish and Hindi; validate
+  actual accent, pronunciation and installed voice availability. Support
+  remaining model languages through a capability-aware catalog.
+- Customer language is selected via DTMF or explicit choice, stored in
+  call context and carried through linked flows, queues and transfers.
+  Contact preference may be remembered only under an appropriate policy;
+  never infer nationality from a number. Agent profile includes preferred
+  listening/speaking language and supported languages. Prefer an available
+  same-language agent when configured, otherwise offer interpretation.
+- Live two-way speech interpretation is a planned product feature: each
+  participant speaks naturally in their chosen language, hears translated
+  speech in their own language, and agent can see original and translated
+  captions when enabled. Preserve separate directional media streams,
+  suppress feedback/retranslation, handle interruptions, transfer context
+  and expose status, latency, failure and explicit fallback controls.
+  Do not claim instantaneous, perfect or voice-cloned translation.
+- Kokoro is speech synthesis, not speech recognition or translation.
+  Evaluate a commercially compatible local STT + translation + TTS
+  pipeline and optional streaming speech-to-speech provider adapters.
+  No silent external audio transmission, cloud spend, recording or
+  transcript retention. Provide disclosure/consent policy, tenant
+  isolation, usage caps and explicit opt-in for external providers.
+  Translation failures must not disconnect a working call or silently
+  substitute an unintelligible language. Offer an appropriate fallback.
+- Verify separate-device direct audio before inserting translation into
+  the bridge; benchmark latency, accuracy, names, order numbers, dates,
+  amounts, technical terms and concurrent load, plus two-way real calls
+  for English/Spanish/Hindi. No privileged service setup by ordinary users.
