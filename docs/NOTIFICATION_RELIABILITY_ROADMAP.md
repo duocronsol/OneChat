@@ -39,3 +39,7 @@ ALERT-11: ten-second unanswered-reply reminders, default enabled, account-specif
 ## B39–B42 implementation
 
 ALERT-06 foundation: validated encrypted subscriptions, stable VAPID key, owner-only opt-in/revoke and lease/cap; B42 generic explicit background test and generated worker handler. ALERT-07/08 automatic delivery and incoming call eligibility/expiry still pending. Test accepts only fixed generic versioned payload; browser provider receipt, OS notification and mobile install behavior require live UAT. No external relay enrollment. Verify shared browser account switches and logout policy before automatic alerts; expired browser endpoints may require local unsubscribe/resubscribe. No customer content in lock-screen payloads.
+
+## B43–B46 implementation
+
+ALERT-07/08 initial automatic generic push for committed inbound message and answerable call offer; current policy rechecked at dispatch. Per-device explicit opt-in, short-lived push, no lock-screen customer data. Delivery ledger records accepted vs failed/unknown, recovers pending attempts and cleans expired leases. Bounded initial fanout (100 devices), shared short queue; initial enqueue loss and larger-capacity operation require further work. Explicit OneChat logout best-effort unsubscribe/revoke; other logout paths and account switch acceptance remain. ALERT-10 real browser/OS tests, latency and native-like ringing remain outstanding. Closed-tab repeated 10-second unanswered reminders not implemented; open-app reminder remains intact.
