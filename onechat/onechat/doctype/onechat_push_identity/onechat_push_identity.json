@@ -1,0 +1,45 @@
+{
+ "doctype": "DocType",
+ "name": "OneChat Push Identity",
+ "module": "OneChat",
+ "engine": "InnoDB",
+ "autoname": "field:key_id",
+ "naming_rule": "By fieldname",
+ "field_order": [
+  "key_id",
+  "public_key",
+  "encrypted_private_key"
+ ],
+ "fields": [
+  {
+   "fieldname": "key_id",
+   "fieldtype": "Data",
+   "label": "Key ID",
+   "reqd": 1,
+   "unique": 1
+  },
+  {
+   "fieldname": "public_key",
+   "fieldtype": "Data",
+   "label": "Public key",
+   "reqd": 1
+  },
+  {
+   "fieldname": "encrypted_private_key",
+   "fieldtype": "Long Text",
+   "label": "Encrypted private key",
+   "reqd": 1,
+   "hidden": 1
+  }
+ ],
+ "permissions": [],
+ "track_changes": 0,
+ "allow_rename": 0,
+ "creation": "2026-12-03 00:00:00.000000",
+ "modified": "2026-12-03 00:00:00.000000",
+ "modified_by": "Administrator",
+ "owner": "Administrator",
+ "sort_field": "modified",
+ "sort_order": "DESC",
+ "index_web_pages_for_search": 0
+}

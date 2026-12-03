@@ -13,7 +13,7 @@
         <Badge :theme="row.theme" :label="__(row.value)" />
       </div>
     </div>
-    <p class="mt-3 text-xs text-ink-gray-5">{{ __('This test uses a private realtime event, not a customer message. Closed-tab push is not configured. Browser permissions and device sleep can still affect alerts.') }}</p>
+    <p class="mt-3 text-xs text-ink-gray-5">{{ __('This test uses a private realtime event, not a customer message. Automatic closed-tab call and message alerts are not enabled yet. Browser permissions and device sleep can still affect alerts.') }}</p>
   </section>
 </template>
 <script setup>
@@ -39,7 +39,7 @@ const checks = computed(() => [
   row('Desktop permission', ({granted:'Granted', denied:'Blocked', default:'Not granted', unsupported:'Unsupported'})[notifications.permission] || 'Unknown', notifications.permission === 'granted' ? 'green' : 'amber'),
   row('Sound playback', !notifications.settings.sound ? 'Disabled' : notifications.audioReady ? 'Ready' : 'Needs interaction', notifications.settings.sound && notifications.audioReady ? 'green' : 'amber'),
   row('Service worker', ({controlled:'Controlling this page', registered:'Registered for this page', absent:'Not registered', unsupported:'Unsupported', unknown:'Not checked'})[worker.value], worker.value === 'controlled' ? 'green' : 'amber'),
-  row('Closed-tab push', 'Not configured', 'amber'),
+  row('Automatic background alerts', 'Not enabled', 'amber'),
 ])
 
 async function inspectWorker() {

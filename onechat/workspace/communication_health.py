@@ -38,7 +38,7 @@ def infrastructure():
     return result
 
 
-@frappe.whitelist(methods=["GET"])
+@frappe.whitelist(methods=["GET", "POST"])
 def status():
     from onechat.workspace.session import require_app_user
     require_app_user()
