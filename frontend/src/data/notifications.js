@@ -19,7 +19,7 @@ export const EVENTS = [
   {
     key: 'new_chat',
     label: 'New chats in my inbox',
-    description: 'A customer starts or reopens a chat that is unassigned or assigned to you',
+    description: 'A customer starts or reopens a chat, or sends another message to an unassigned conversation',
   },
   { key: 'my_messages', label: 'Messages in my chats', description: 'New messages in chats assigned to you' },
   { key: 'mentions', label: '@mentions', description: 'A teammate mentions you in an internal note' },
@@ -92,6 +92,11 @@ async function unlockAudio() {
   notifications.audioReady = ctx.state === 'running'
 }
 
+
+export async function enableSound() {
+  await unlockAudio()
+  if (notifications.audioReady) playTone()
+}
 
 export async function loadNotificationSettings() {
   try {
@@ -205,7 +210,7 @@ export function ringIncoming(key, onOpen, first = false) {
   const settings = notifications.settings
   if (!notifications.loaded || !settings.events.incoming_calls || inQuietHours(settings)) return
   if (settings.sound && notifications.audioReady && claim(`ring-${key}-${Math.floor(Date.now() / 3000)}`)) playTone('ring')
-  if (first && settings.desktop && claim(`call-notice-${key}`)) {
+  if (first && settings.desktop && notifications.permission === 'granted' && claim(`call-notice-${key}`)) {
     return showDesktop({ key: `call-${key}`, title: __('Incoming OneChat call'), body: __('Open OneChat to answer the call.'), onOpen, persistent: true })
   }
 }
@@ -229,7 +234,7 @@ export function classify(data, me = session.user.name) {
 
   if (data.assigned && mine && data.assigned_by !== me && events.assigned) return 'assigned'
   if (!incoming) return null
-  if (data.new_chat && (mine || !contact.assigned_to) && events.new_chat) return 'new_chat'
+  if ((data.new_chat && mine || !contact.assigned_to) && events.new_chat) return 'new_chat'
   if (mine && events.my_messages) return 'my_messages'
   if (session.user.is_admin && events.all_messages) return 'all_messages'
   return null
