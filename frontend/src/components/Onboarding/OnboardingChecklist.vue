@@ -70,7 +70,7 @@
                       : 'bg-surface-gray-2 text-ink-gray-7 hover:bg-surface-green-2 hover:text-ink-green-7'
                   "
                   :aria-label="toggleHint(step)"
-                  :disabled="marking === step.key || (step.done && !onboarding.marked.has(step.key))"
+                  :disabled="step.verifiedOnly || marking === step.key || (step.done && !onboarding.marked.has(step.key))"
                   @click="toggle(step)"
                 >
                   <span v-if="step.done" class="lucide-check size-3.5" aria-hidden="true" />
@@ -145,12 +145,13 @@ const percent = computed(() => (onboarding.steps.length ? Math.round((onboarding
 const marking = ref('')
 
 function toggleHint(step) {
+  if (step.verifiedOnly) return __('Verified automatically by OneChat')
   if (!step.done) return __('Mark as done')
   return onboarding.marked.has(step.key) ? __('Marked as done. Click to undo') : __('Done. OneChat found this set up')
 }
 
 async function toggle(step) {
-  if (step.done && !onboarding.marked.has(step.key)) return
+  if (step.verifiedOnly || (step.done && !onboarding.marked.has(step.key))) return
   marking.value = step.key
   try {
     await onboarding.mark(step.key, !step.done)
