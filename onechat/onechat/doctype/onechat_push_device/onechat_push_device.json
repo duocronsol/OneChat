@@ -1,0 +1,55 @@
+{
+ "doctype": "DocType",
+ "name": "OneChat Push Device",
+ "module": "OneChat",
+ "engine": "InnoDB",
+ "autoname": "field:subscription_id",
+ "naming_rule": "By fieldname",
+ "field_order": [
+  "subscription_id",
+  "user",
+  "encrypted_subscription",
+  "expires_at"
+ ],
+ "fields": [
+  {
+   "fieldname": "subscription_id",
+   "fieldtype": "Data",
+   "label": "Subscription ID",
+   "reqd": 1,
+   "unique": 1
+  },
+  {
+   "fieldname": "user",
+   "fieldtype": "Link",
+   "options": "User",
+   "label": "User",
+   "reqd": 1,
+   "search_index": 1
+  },
+  {
+   "fieldname": "encrypted_subscription",
+   "fieldtype": "Long Text",
+   "label": "Encrypted subscription",
+   "reqd": 1,
+   "hidden": 1
+  },
+  {
+   "fieldname": "expires_at",
+   "fieldtype": "Datetime",
+   "label": "Expires at",
+   "reqd": 1,
+   "search_index": 1
+  }
+ ],
+ "permissions": [],
+ "track_changes": 0,
+ "allow_rename": 0,
+ "creation": "2026-12-03 00:00:00.000000",
+ "modified": "2026-12-03 00:00:00.000000",
+ "modified_by": "Administrator",
+ "owner": "Administrator",
+ "sort_field": "modified",
+ "sort_order": "DESC",
+ "index_web_pages_for_search": 0
+}
