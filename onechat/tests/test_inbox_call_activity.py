@@ -1,7 +1,7 @@
 import unittest
 from types import SimpleNamespace
 from unittest.mock import patch, MagicMock
-from onechat.calling import inbox_activity as a
+from onechat.calling import inbox_activity as a, reviews
 import onechat.workspace as workspace
 
 
@@ -28,7 +28,7 @@ class TestInboxCallActivity(unittest.TestCase):
     def test_permission_and_account_preferences(self):
         prefs=SimpleNamespace(hidden=lambda:["hidden"],hidden_teams=lambda:["hidden-team"])
         items=[row(name="allowed"),row(name="denied"),row(name="hidden",account="hidden"),row(name="team",queue_team="hidden-team"),row(name="other",contact="other")]
-        with patch.object(workspace,"numbers",prefs,create=True),patch.object(a,"guard"),patch.object(a.visibility,"check") as check,patch.object(a.frappe.db,"table_exists",return_value=True),patch.object(a.frappe,"get_all",side_effect=[items,[]]),patch.object(a,"visible",side_effect=lambda item:item.name!="denied"):
+        with patch.object(reviews,"pending_rows",return_value=[]),patch.object(workspace,"numbers",prefs,create=True),patch.object(a,"guard"),patch.object(a.visibility,"check") as check,patch.object(a.frappe.db,"table_exists",return_value=True),patch.object(a.frappe,"get_all",side_effect=[items,[]]),patch.object(a,"visible",side_effect=lambda item:item.name!="denied"):
             result=a.timeline("customer")
             check.assert_called_once_with("customer")
             self.assertEqual([r["name"] for r in result["rows"]],["allowed"])
