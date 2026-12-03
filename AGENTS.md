@@ -252,3 +252,7 @@ Follow docs/UNIFIED_FLOW_DESIGN.md for the revised development sequence.
 ## Unified Inbox — user direction
 
 - All channels, calls and chat belong to native conversation views (Conversations, Unread, Assigned to me, Mentions etc.), not a parallel call inbox. Calls exist from signed receipt, including IVR-only and unknown callers; use verified channel-scoped identities, never synthetic message rows or fake message-window/receipt events. Keep call ledger authoritative and separate live media ownership from conversation assignment and resolution. Native call cards show safe actual journey and state, while global floating dialer, incoming popup and active controls remain. Compose channel/activity filters with standard filters and respect account/team/participant permissions; historical backfill must not alter unread without explicit policy. See docs/UNIFIED_INBOX_ROADMAP.md. No hidden data in timeline or guest contexts. Retain existing history route until replacement verified.
+
+## Live IVR journey — B28
+
+Persist bounded allowlisted IVR node-type trace at node entry under call row lock; update the projection only, not ownership or status. Diagnostic failures roll back without aborting speech. No keypad input, prompt or provider payload; historical steps are untimed unless timestamps actually recorded. Existing 15s selected-thread refresh is not realtime invalidation. Keep final trace fallback and verify under live load.
