@@ -12,7 +12,7 @@ from onechat.calling.meta import verify_account_signature
 from onechat.calling.signaling import normalize, SignalError
 from onechat.calling.client import request_voice
 from onechat.calling.reservations import clear_waiting, set_deadline
-from onechat.calling import queues
+from onechat.calling import queues, frozen
 
 CALL = "OneChat Voice Call"
 ACCOUNT = "OneChat Account"
@@ -83,6 +83,7 @@ def record(account, event):
 	if event.event in ("terminate", "reject", "failed", "missed"):
 		doc.status = ("Completed" if doc.accepted_at else "Missed") if event.event == "terminate" else {
 			"reject": "Rejected", "failed": "Failed", "missed": "Missed"}[event.event]
+		frozen.clear(doc)
 		if doc.offer_received and not doc.prepared and not doc.failure_stage:
 			doc.failure_stage = "ended_before_preparation"
 		doc.ended_at = now_datetime()
@@ -157,6 +158,7 @@ def prepare(name):
 		from onechat.calling.unified import PREFIX
 		if not root or not root.startswith(PREFIX):
 			raise SignalError("Select an active native calling flow.")
+		doc.ivr_frozen_graph = frozen.pack(root, flows)
 		stage = "media_negotiation"
 		answer = control(doc, "caller_offer", offer).get("sdp")
 		if not isinstance(answer, str) or not answer.startswith("v=0"):
@@ -164,7 +166,6 @@ def prepare(name):
 		stage = "provider_pre_accept"
 		send(account, doc.call_id, "pre_accept", answer)
 		if root:
-			frappe.cache().set_value("onechat:voice:flows:" + name, frappe.as_json(flows), expires_in_sec=240)
 			stage = "provider_accept"
 			send(account, doc.call_id, "accept", answer)
 			doc.provider_accepted = 1
@@ -182,7 +183,7 @@ def prepare(name):
 		doc.failure_stage = stage
 		doc.ended_at = now_datetime()
 		clear_waiting(doc)
-		frappe.cache().delete_value("onechat:voice:flows:" + name)
+		frozen.clear(doc)
 		terminate_media(name)
 	finally:
 		frappe.cache().delete_value("onechat:voice:offer:" + name)
@@ -214,6 +215,7 @@ def expire_calls():
 			(doc.status == "Queued" and doc.queue_since and get_datetime(doc.queue_since) < cutoff)):
 			if doc.status == "Ringing" and doc.offer_received and not doc.prepared and not doc.failure_stage:
 				doc.failure_stage = "preparation_timeout"
+			frozen.clear(doc)
 			doc.status = "Missed"
 			doc.ended_at = now_datetime()
 			clear_waiting(doc)

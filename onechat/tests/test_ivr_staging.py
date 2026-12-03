@@ -11,6 +11,7 @@ from onechat.tests.test_ivr_runner import graph as runner_graph
 def graph():
 	value = runner_graph()
 	value["nodes"][1]["config"]["timeout"] = 5
+	value["published_version"] = 1
 	return value
 
 
@@ -140,3 +141,37 @@ class TestIVRStaging(TestCase):
 			t=ivr.Transport("call")
 			self.assertEqual(t.playback(),"failed")
 			self.assertEqual(t.failure_stage,"ivr_media_connection")
+
+	def test_frozen_graph_survives_cache_loss_and_rejects_wrong_revision(self):
+		from onechat.calling import frozen
+		flows={"native:root":graph()}
+		value=frozen.pack("native:root",flows)
+		flows["native:root"]["published_version"]=2
+		self.assertEqual(frozen.unpack(value,"native:root",1)["native:root"]["published_version"],1)
+		with self.assertRaises(SignalError):
+			frozen.unpack(value,"native:root",2)
+		with self.assertRaises(SignalError):
+			frozen.unpack(value,"native:other",1)
+
+	def test_worker_claim_is_one_time_and_consumes_snapshot(self):
+		from onechat.calling import frozen
+		doc=MagicMock()
+		doc.status,doc.first_agent_at,doc.ivr_started_at,doc.ivr_frozen_graph="IVR",None,None,"snapshot"
+		self.assertEqual(frozen.claim(doc),"snapshot")
+		self.assertIsNone(doc.ivr_frozen_graph)
+		self.assertIsNone(frozen.claim(doc))
+		doc.save.assert_called_once_with(ignore_permissions=True)
+
+	def test_terminal_or_duplicate_worker_does_not_execute_or_terminate(self):
+		doc=MagicMock()
+		doc.status,doc.first_agent_at,doc.ivr_started_at="IVR",None,"already-claimed"
+		with patch.object(ivr,"lock",return_value=doc),patch.object(ivr,"Transport") as t,patch.object(ivr,"terminate_media") as terminate:
+			ivr.run("call")
+			t.assert_not_called()
+			terminate.assert_not_called()
+
+	def test_frozen_missing_or_malformed_graph_fails_closed(self):
+		from onechat.calling import frozen
+		for value in ("","{}", "[]", "not json"):
+			with self.assertRaises(SignalError):
+				frozen.unpack(value,"native:root",1)
