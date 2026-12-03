@@ -100,7 +100,8 @@ class TestCallSettings(TestCase):
         from onechat.calling import deployment
         with patch.object(deployment,"check",side_effect=RuntimeError),patch("builtins.print") as report:
             deployment.after_sync()
-            report.assert_called_once()
+            report.assert_any_call("OneChat realtime: infrastructure preflight unavailable.")
+            report.assert_any_call("OneChat calling: deployment preflight unavailable; check account calling readiness.")
 
     def test_migration_only_imports_native_selection_and_preferences(self):
         from onechat.patches import migrate_native_call_settings as migration
