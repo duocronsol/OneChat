@@ -30,9 +30,11 @@ def safe_steps(value):
 
 def project(row):
     from onechat.calling.history import seconds
+    from onechat.calling import reviews
     return {
         "kind": "call", "name": row.name, "creation": row.started_at or row.creation,
         "status": row.status, "channel": "WhatsApp",
+        "unreviewed": reviews.is_unreviewed(row),
         "accepted_at": row.accepted_at, "first_prompt_at": row.ivr_first_prompt_at,
         "first_agent_at": row.first_agent_at, "ended_at": row.ended_at,
         "duration_seconds": seconds(row.accepted_at, row.ended_at),
