@@ -4,6 +4,7 @@ import { reactive } from 'vue'
 export const realtime = reactive({ connected: false, error: null })
 
 let socket = null
+let retryTimer
 const subscribed = new Set()
 
 function address() {
@@ -29,6 +30,8 @@ export function useSocket() {
   })
 
   socket.on('connect', () => {
+    clearTimeout(retryTimer)
+    retryTimer = undefined
     realtime.connected = true
     realtime.error = null
     subscribed.forEach((doctype) => socket.emit('doctype_subscribe', doctype))
@@ -41,7 +44,15 @@ export function useSocket() {
   socket.on('connect_error', (error) => {
     realtime.connected = false
     realtime.error = error.message
+    // Namespace middleware errors do not automatically reconnect.
+    if (!socket.active && !retryTimer) retryTimer = setTimeout(() => {
+      retryTimer = undefined
+      if (!socket.connected && navigator.onLine) socket.connect()
+    }, 15000)
   })
+  const reconnect = () => { if (!socket.connected && !socket.active) socket.connect() }
+  window.addEventListener('online', reconnect)
+  window.addEventListener('focus', reconnect)
 
   return socket
 }
