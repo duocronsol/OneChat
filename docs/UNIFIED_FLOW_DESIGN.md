@@ -248,3 +248,7 @@ business details, overlap handling, failed-provider fallback, multi-site
 permissions and resource isolation. Initial target language pairs:
 English <-> Spanish, English <-> Hindi and Spanish <-> Hindi; support
 actual tested pairs rather than promising every model language.
+
+## Planned internal and website call triggers
+
+Expand the native Flow Builder with Internal Call and Website Call triggers alongside WhatsApp Call. Use one typed published call context, transport capability validation and reusable subflows; support explicit extension, agent, ring-group and queue destinations plus permission-checked conference and transfer actions. Internal calls may also dial an authorized extension directly, without an IVR. No duplicate IVR designer. Website guest triggers expose only explicitly public-safe branches and bounded guest routing; never allow arbitrary extension or ERP data access. Optional Raven person/channel calls use the same signaling and participant model via membership-checked adapter. See docs/UNIFIED_TELEPHONY_ROADMAP.md for 27 acceptance-gated packages and delivery dependencies.
