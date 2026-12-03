@@ -236,3 +236,8 @@ Follow docs/UNIFIED_FLOW_DESIGN.md for the revised development sequence.
 ## Public media address and truthful outcomes — B25
 
 - On directly addressed hosts configure an explicit assigned media bind IP, not indiscriminate public rewriting of Docker/virtual interfaces. Validate that address exists and restrict candidate gathering to the matching IP family. For NAT/relay deployments retain explicit administrator configuration and validate actual topology; do not assume direct binding universally. Test connected ICE-lite peer, candidate scope and production local negotiation. Preserve only allowlisted ICE/peer state and first-prompt completion evidence. Provider acceptance or a terminal webhook alone is not proof of audible IVR. Do not claim live remote repair without actual call evidence.
+
+## Browser ICE negotiation and audio pacing — B26
+
+- Do not require every external STUN candidate to finish gathering before submitting an agent offer. With direct media, use a gathered candidate after a short grace and a bounded total deadline; allow additional time for configured relays. Missing candidates and cancellation must fail explicitly. Retain non-trickle SDP and reservation semantics. A candidate is not proof of remote connectivity; relay deployment and real agent UAT remain required.
+- Test audio using actual staged prompt payloads, RTP sequence/timestamp continuity and arrival-gap statistics, without recording speech or exposing addresses. Host CPU/I/O pressure can break otherwise valid media. Never claim a packet timing fix based on a successful file parse or only a mean gap. Keep media tuning narrow and versioned; do not change unrelated ERP workers.
