@@ -4,7 +4,7 @@ import json
 
 import frappe
 from frappe import _
-from frappe.utils import add_to_date, now_datetime
+from frappe.utils import add_to_date, get_datetime, now_datetime
 
 DOCTYPE = "OneChat Call Review"
 DAYS = 30
@@ -26,12 +26,12 @@ def visible_missed(doc):
     from onechat.calling.agent import visible
     from onechat.workspace import numbers
     return bool(doc and doc.status == "Missed" and doc.ended_at
-        and doc.ended_at >= cutoff() and doc.account not in numbers.hidden()
+        and get_datetime(doc.ended_at) >= cutoff() and doc.account not in numbers.hidden()
         and doc.queue_team not in numbers.hidden_teams() and visible(doc))
 
 
 def is_unreviewed(doc, user=None):
-    if not ready() or doc.status != "Missed" or not doc.ended_at or doc.ended_at < cutoff():
+    if doc.status != "Missed" or not doc.ended_at or not ready() or get_datetime(doc.ended_at) < cutoff():
         return False
     return not frappe.db.exists(DOCTYPE,key(user or frappe.session.user,doc.name))
 
