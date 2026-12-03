@@ -5,7 +5,7 @@ ledger row is authoritative; jobs receive only its deterministic name.
 No synthetic messages, message counters, message windows or SLA effects.
 """
 import frappe
-from frappe.utils import get_datetime, now_datetime
+from frappe.utils import get_datetime
 
 from onechat.calling import ledger
 
@@ -13,12 +13,12 @@ CONTACT = "OneChat Contact"
 CONVERSATION = "OneChat Conversation"
 
 
-def schedule(doc):
+def schedule(doc, name):
     if not isinstance(getattr(doc, "contact", None), str) or not doc.contact or getattr(doc, "conversation", None):
         return
-    frappe.enqueue("onechat.calling.conversation_episode.attach", name=doc.name,
+    frappe.enqueue("onechat.calling.conversation_episode.attach", name=name,
         queue="short", timeout=30, enqueue_after_commit=True,
-        job_id="onechat-call-conversation-" + doc.name, deduplicate=True)
+        job_id="onechat-call-conversation-" + name, deduplicate=True)
 
 
 def attach(name):
