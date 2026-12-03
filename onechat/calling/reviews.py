@@ -64,3 +64,21 @@ def cleanup():
     for name in frappe.get_all(DOCTYPE, filters={"reviewed_at":["<",add_to_date(now_datetime(),days=-60)]},
             pluck="name",limit_page_length=200):
         frappe.db.delete(DOCTYPE,{"name":name})
+
+
+def pending_rows(contact, fields, limit):
+    if not ready():
+        return []
+    from onechat.inbox.activity import scoped_calls
+    from frappe.query_builder import Order
+    from onechat.calling.agent import visible
+    call, condition = scoped_calls()
+    receipt = frappe.qb.DocType(DOCTYPE)
+    rows = (frappe.qb.from_(call).left_join(receipt)
+        .on((receipt.call == call.name) & (receipt.user == frappe.session.user))
+        .select(*[call[field] for field in fields])
+        .where(condition & (call.contact == contact) & (call.status == "Missed")
+               & (call.ended_at >= cutoff()) & receipt.name.isnull())
+        .orderby(call.creation, order=Order.desc)
+        .limit(limit).run(as_dict=True))
+    return [row for row in rows if visible(row)]
