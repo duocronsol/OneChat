@@ -224,3 +224,7 @@ Follow docs/UNIFIED_FLOW_DESIGN.md for the revised development sequence.
 ## Dependency integrity — B22
 
 - Maintain versioned dependency manifest and pinned isolated neural requirements; verify both model SHA-256 values and all pinned runtime versions before promoting a candidate. Current validated profile is Ubuntu 24.04 Linux amd64/Python 3.12; do not imply broader platform support without testing. Exact version pins alone are not a hash-locked Python supply chain. Add verified wheel hashes, durable versioned staging, authorized service installation/rollback and fresh-host UAT before declaring automatic dependency provisioning complete.
+
+## Transactional IVR handoff — B23
+
+- Persist the bounded validated published graph on the internal restricted call record in the same transaction as accepted status and after-commit IVR scheduling. Never persist SDP, digits or provider data in this snapshot. Claim under the call row lock, consume once, and clear on terminal/expiry paths. Duplicate or late jobs must not run or terminate an already claimed call. A crashed worker expires rather than replaying uncertain effects. Never rebuild from a newer publication. Do not expose the snapshot in call history/agent API. Deployment must drain existing live calls before changing the handoff contract.
