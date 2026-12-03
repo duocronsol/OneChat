@@ -20,6 +20,14 @@ def check():
 
 
 def after_sync():
+    # Fresh installs may mark historical patches complete without executing them.
+    from onechat.patches.add_reply_reminder_index import execute as ensure_reply_index
+    try:
+        if not ensure_reply_index():
+            print('OneChat Inbox: reply lookup schema not ready.')
+    except Exception:
+        print('OneChat Inbox: reply lookup index unavailable; check migration diagnostics.')
+
     try:
         from onechat.workspace.communication_health import infrastructure
         state = infrastructure()
