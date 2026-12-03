@@ -94,6 +94,13 @@ def ensure_agent(doc, method=None):
             frappe.log_error(title="OneChat extension provisioning", message="Automatic extension allocation failed; check migration diagnostics.")
 
 
+def remove_agent(doc, method=None):
+    # Explicit removal of an agent releases its registry row. Disabling an
+    # agent retains the extension; it is hidden from the directory.
+    if frappe.db.table_exists(DOCTYPE) and frappe.db.exists(DOCTYPE, doc.user):
+        frappe.delete_doc(DOCTYPE, doc.user, ignore_permissions=True)
+
+
 def guard():
     from onechat.workspace.session import require_app_user
     require_app_user()
