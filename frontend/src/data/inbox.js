@@ -778,15 +778,38 @@ function onStatus(data) {
   message.error_message = data.error_message || null
 }
 
-function onReconnect() {
-  refreshCounts()
-  if (!inbox.connected) {
-    inbox.connected = true
-    return
+let recovering = false
+let lastRecovery = 0
+async function recoverInbox(force = false) {
+  if (recovering || (!force && Date.now() - lastRecovery < 15000)) return
+  recovering = true
+  lastRecovery = Date.now()
+  try {
+    refreshCounts()
+    if (inbox.loaded && !inbox.loading) await loadConversations()
+    const contact = inbox.active
+    const state = contact && inbox.threads[contact]
+    if (state?.loaded && !state.loading && !state.older) {
+      // Refresh newest records while retaining older pages and optimistic sends.
+      const data = await call(`${METHOD}messages`, { contact })
+      if (inbox.threads[contact] !== state) return
+      const rows = data.messages || []
+      const oldest = rows[0]?.creation
+      const current = state.messages.filter(row => row.pending || (data.has_more && oldest && row.creation < oldest))
+      const merged = new Map([...rows, ...current].map(row => [itemKey(row), row]))
+      state.messages = [...merged.values()].sort((a,b) => Number(!!a.pending)-Number(!!b.pending) || String(a.creation).localeCompare(String(b.creation)))
+      if (!data.has_more) state.hasMore = false
+    }
+  } catch {
+    // A disconnected network is not a reason to discard visible history.
+  } finally {
+    recovering = false
   }
+}
 
-  if (inbox.loaded) loadConversations()
-  if (inbox.active && inbox.threads[inbox.active]?.loaded) loadThread(inbox.active).catch(() => {})
+function onReconnect() {
+  inbox.connected = true
+  void recoverInbox(true)
 }
 
 function openConversation(contact) {
@@ -910,9 +933,15 @@ export function startInbox() {
   socket.on('onechat_payment', onPayment)
   socket.on('onechat_availability', onAvailability)
   socket.on('connect', onReconnect)
+  socket.on('disconnect', () => { inbox.connected = false })
+  socket.on('connect_error', () => { inbox.connected = false })
+  // Bounded catch-up even if a connected socket missed events. No manual refresh.
+  setInterval(() => { if (!socket.connected || pageVisible()) void recoverInbox() }, 30000)
+  window.addEventListener('online', () => { void recoverInbox(true) })
+  window.addEventListener('focus', () => { void recoverInbox() })
 
   document.addEventListener('visibilitychange', () => {
-    if (pageVisible() && inbox.active) markRead(inbox.active)
+    if (pageVisible()) { void recoverInbox(); if (inbox.active) markRead(inbox.active) }
   })
 
   counts.fetch()
