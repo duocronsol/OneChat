@@ -10,6 +10,7 @@ from frappe.utils.safe_exec import get_safe_globals
 
 from onechat.inbox.consent import is_opted_out
 from onechat.utils import get_whatsapp_account
+from onechat.utils.notification_text import plain_text, recipients as canonical_recipients
 from onechat.workspace.session import require_admin
 
 
@@ -108,14 +109,14 @@ class WhatsAppNotification(Document):
 		if self.disabled:
 			return
 
-		if self.send_plain_message:
-			self.send_plain_message_to_numbers(doc)
-			return
-
 		doc_data = doc.as_dict()
 		if self.condition and not ignore_condition:
 			if not frappe.safe_eval(self.condition, get_safe_globals(), dict(doc=doc_data)):
 				return
+
+		if self.send_plain_message:
+			self.send_plain_message_to_numbers(doc)
+			return
 
 		template = default_template or frappe.get_doc("WhatsApp Templates", self.template)
 
@@ -409,7 +410,7 @@ class WhatsAppNotification(Document):
 	def on_trash(self):
 		frappe.cache().delete_value("whatsapp_notification_map")
 
-	def send_plain_message_to_numbers(self, doc=None):
+	def render_plain_message(self, doc=None):
 		recipients = []
 		if doc and self.field_name:
 			doc_data = doc.as_dict() if isinstance(doc, Document) else doc
@@ -421,10 +422,10 @@ class WhatsAppNotification(Document):
 			numbers = [n.strip() for n in self.mobile_numbers.split(",") if n.strip()]
 			recipients.extend(numbers)
 
-		recipients = list(dict.fromkeys(recipients))
+		recipients = canonical_recipients(recipients)
 
 		if not recipients or not self.message_body:
-			return
+			return [], ""
 
 		body = self.message_body
 		if self.fields and doc:
@@ -441,8 +442,13 @@ class WhatsAppNotification(Document):
 					value = ""
 				body = body.replace("{{" + str(idx) + "}}", str(value) if value is not None else "")
 
-		for number in recipients:
-			self.notify_text(number, body)
+		return recipients, plain_text(body)
+
+	def send_plain_message_to_numbers(self, doc=None):
+		recipients, body = self.render_plain_message(doc)
+		if body:
+			for number in recipients:
+				self.notify_text(number, body)
 
 	def notify_text(self, phone_no, body):
 		if self.disabled:
@@ -463,6 +469,9 @@ class WhatsAppNotification(Document):
 			"content-type": "application/json",
 		}
 
+		body = plain_text(body)
+		if not body:
+			return
 		formatted_number = self.format_number(phone_no)
 		data = {
 			"messaging_product": "whatsapp",
@@ -480,7 +489,7 @@ class WhatsAppNotification(Document):
 				data=json.dumps(data),
 			)
 
-			frappe.get_doc(
+			message = frappe.get_doc(
 				{
 					"doctype": "OneChat Message",
 					"type": "Outgoing",
@@ -493,7 +502,11 @@ class WhatsAppNotification(Document):
 					"use_template": 0,
 					"whatsapp_account": whatsapp_account.name,
 				}
-			).save(ignore_permissions=True)
+			)
+			# Provider already accepted this message. Recording it must not
+			# re-enter OneChat Message.before_insert's outbound send.
+			message.flags.skip_send = True
+			message.save(ignore_permissions=True)
 
 			frappe.msgprint(_("WhatsApp Message Triggered"), indicator="green", alert=True)
 			success = True
