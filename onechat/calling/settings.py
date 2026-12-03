@@ -79,15 +79,37 @@ def flow_options(account):
     return result
 
 
+def media_configuration():
+    """Return a fixed diagnostic code, never configuration values."""
+    if not frappe.conf.get("onechat_voice_url"):
+        return "missing_endpoint"
+    if len(str(frappe.conf.get("onechat_voice_secret") or "")) < 32:
+        return "missing_authentication"
+    return "configured"
+
+
 def probe_media():
     from onechat.calling.client import request_voice
     from uuid import uuid4
-    if not frappe.conf.get("onechat_voice_url") or len(str(frappe.conf.get("onechat_voice_secret") or "")) < 32:
+    if media_configuration() != "configured":
         return False
     try:
         return request_voice(frappe.local.site,"configuration-test","config-check-"+uuid4().hex,"close").get("ok") is True
     except Exception:
         return False
+
+
+def media_readiness(live=False):
+    config = media_configuration()
+    if config == "missing_endpoint":
+        return "blocked", "Deployment must configure the voice service endpoint."
+    if config == "missing_authentication":
+        return "blocked", "Deployment must provision shared media authentication. The endpoint alone is insufficient."
+    if not live:
+        return "unchecked", "Run readiness checks to verify authenticated local control."
+    if probe_media():
+        return "ok", "Authenticated local control passed. Live WhatsApp audio is not verified."
+    return "blocked", "Authenticated local control failed. Check service health, endpoint and shared authentication on the host."
 
 
 def provider_checks(doc):
@@ -127,9 +149,8 @@ def readiness(doc, flow, live=False):
     except Exception:
         secret_ok = False
     add("signature","Webhook signature","ok" if secret_ok else "blocked","Meta app secret is configured." if secret_ok else "Set the Meta app secret in Setup.")
-    infra = bool(frappe.conf.get("onechat_voice_url") and len(str(frappe.conf.get("onechat_voice_secret") or ""))>=32)
-    add("media","Media service","ok" if live and infra and probe_media() else "unchecked" if infra and not live else "blocked",
-        "Authenticated local control probe." if infra else "Deployment must provision the media service and shared authentication.")
+    media_state, media_detail = media_readiness(live)
+    add("media","Media service",media_state,media_detail)
     valid = False
     graphs = {}
     if flow:

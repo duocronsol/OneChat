@@ -433,3 +433,29 @@ Final production frontend/PWA build (including microphone test):
 job job_01M8W1ENB500760JY1Z6MVKAR4 exit 0,
 FINAL_FRONTEND_CHECKS_PASS. The preceding isolated npm-path attempt
 failed before build; rerun used checksum-verified Node 22.16.0.
+
+
+## B13 — precise media readiness diagnostics (2026-12-03)
+
+First increment of the requested 60-batch continuation, not 60 completed
+batches. Portal regular bench verified at B12 merge 1f62741 (job
+job_01M8WT975W00349QDFQ3TEH2HN). Read-only preflight
+job_01M8WTAXRJ00TVBX76SCAJ5YMP: calling schema present, actual
+duocron-onechat-voice-portal service active, local media configuration
+and authentication false, emergency stop false. Endpoint exists but
+shared authentication is missing (job job_01M8WT9X9200Z3DY0P4E70QA52).
+
+Implemented fixed, redacted diagnostic states for missing endpoint,
+missing shared authentication, offline unchecked control, failed signed
+control and successful signed control (not live audio). Settings and
+deployment CLI share the same configuration classification; offline and
+incomplete configuration never invoke the service. No activation policy
+relaxation, credential changes or provider actions.
+
+Evidence: exact source commit d1d5e605d3527ea746c20ed3e69722d50364a3f5
+from a fresh isolated clone on Pilot: 254/254 mocked regression tests
+(4 new), compileall and diff check passed, job
+job_01M8WTCKMF00N46AWPAY1M1NQV exit 0. Frontend/Go/schema unchanged.
+Privileged shared-secret provisioning, live calls-field verification,
+unknown-caller policy and real audio/DTMF/agent UAT remain open.
+GitHub Issues disabled; tracker remains canonical.

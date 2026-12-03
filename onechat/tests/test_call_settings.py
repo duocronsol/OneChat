@@ -115,3 +115,34 @@ class TestCallSettings(TestCase):
         with patch.object(frappe,"conf",{"onechat_voice_unified_flows":{"account":"Old"}}),patch.object(frappe,"get_all",return_value=["account"]),patch.object(frappe.db,"get_value",return_value="New"),patch.object(frappe.db,"set_value") as write:
             migration.execute()
             write.assert_not_called()
+
+    def test_media_readiness_distinguishes_missing_endpoint_and_authentication(self):
+        for conf, expected in (({}, "endpoint"), ({"onechat_voice_url":"http://127.0.0.1:8765"}, "authentication")):
+            with patch.object(frappe,"conf",conf),patch.object(s,"probe_media") as probe:
+                state,detail=s.media_readiness(live=True)
+                self.assertEqual(state,"blocked")
+                self.assertIn(expected,detail)
+                probe.assert_not_called()
+
+    def test_media_readiness_offline_does_not_probe(self):
+        with patch.object(frappe,"conf",{"onechat_voice_url":"http://127.0.0.1:8765","onechat_voice_secret":"x"*32}),patch.object(s,"probe_media") as probe:
+            self.assertEqual(s.media_readiness()[0],"unchecked")
+            probe.assert_not_called()
+
+    def test_media_readiness_live_failure_and_success(self):
+        with patch.object(frappe,"conf",{"onechat_voice_url":"http://127.0.0.1:8765","onechat_voice_secret":"x"*32}),patch.object(s,"probe_media",side_effect=[False,True]) as probe:
+            self.assertEqual(s.media_readiness(True)[0],"blocked")
+            state,detail=s.media_readiness(True)
+            self.assertEqual(state,"ok")
+            self.assertIn("not verified",detail)
+            self.assertEqual(probe.call_count,2)
+
+    def test_deployment_reports_only_fixed_configuration_code(self):
+        from onechat.calling import deployment
+        with patch.object(frappe,"conf",{"onechat_voice_url":"http://127.0.0.1:8765","onechat_voice_secret":"short"}),patch.object(frappe.db,"has_column",return_value=True),patch.object(s,"probe_media") as probe:
+            result=deployment.check()
+            self.assertEqual(result["media_configuration"],"missing_authentication")
+            self.assertFalse(result["media_configured"])
+            self.assertNotIn("short",str(result))
+            self.assertNotIn("127.0.0.1",str(result))
+            probe.assert_not_called()
