@@ -281,3 +281,34 @@ status, and latest call receipt/preparation are available in Calling.
 Use Run readiness checks, then the explicit local Test microphone button.
 A valid provider-side calls webhook and actual inbound call from an existing
 account contact are still required to certify audio/DTMF/agent notifications.
+
+
+
+## B14: independent OneChat media service adoption (current deployment)
+
+Whatomate is a source reference only. The standalone Go module in
+`services/voice` builds OneChat's own sidecar. It does not need a running
+Whatomate application or its database. Retain upstream attribution.
+
+For an already provisioned, local systemd service with a private, root-owned
+EnvironmentFile containing a literal site name, shared secret and loopback
+listener, the trusted host administrator may run the reviewed
+`tools/reconcile_voice_service.py` (Python stdlib, isolated mode) with
+`--bench <absolute-bench-path> --site <site> --site-owner <bench-user>
+--service-env <absolute-private-environment-file>`. Omit `--apply` for a
+read-only check; add it to initialize missing site configuration. Execute
+only an integrity-verified copy or pass the reviewed source on stdin, not
+an untrusted bench-writable script as root. Serialize with other site
+configuration writes. The helper drops privileges before touching the
+site file and writes a private backup only when needed. Existing nonempty
+conflicting settings are refused, not overwritten. It cannot bootstrap
+a missing service, generate a new service key, install OS packages, configure
+network media/TURN, or enable Meta calling.
+
+After applying, clear site cache and run
+`bench --site <site> execute onechat.calling.deployment.check`.
+Expect media_configuration=configured and media_authenticated=true.
+This checks synthetic signed local control, not provider audio. Refresh
+web/workers according to the deployment manager if necessary. Account
+activation remains a separate explicit Settings > Accounts > Calling
+operation. Do not change provider subscriptions during reconciliation.
