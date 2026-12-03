@@ -175,3 +175,21 @@ class TestIVRStaging(TestCase):
 		for value in ("","{}", "[]", "not json"):
 			with self.assertRaises(SignalError):
 				frozen.unpack(value,"native:root",1)
+
+	def test_media_status_keeps_only_fixed_state_labels(self):
+		with patch.object(ivr.frappe,"get_doc"),patch.object(ivr,"control",side_effect=[{"caller":"connecting","caller_ice":"checking"},{"caller":"private","caller_ice":"private"}]):
+			t=ivr.Transport("call")
+			t.media_status()
+			t.media_status()
+			self.assertEqual(t.caller_ice_state,"checking")
+			self.assertEqual(t.caller_peer_state,"connecting")
+
+	def test_first_prompt_completion_recorded_once(self):
+		doc=MagicMock()
+		doc.status="IVR"
+		with patch.object(ivr.frappe,"get_doc"),patch.object(ivr,"lock",return_value=doc) as claim:
+			t=ivr.Transport("call")
+			t.prompt_finished()
+			t.prompt_finished()
+			claim.assert_called_once_with("call")
+			doc.save.assert_called_once_with(ignore_permissions=True)
