@@ -496,3 +496,34 @@ management, multi-site provisioning, automatic deployment integration,
 TTS/TURN/network validation, unknown-caller routing and live UAT remain
 open. This is one additional development batch, not completion of the
 60-batch request.
+
+
+## B15 — native incoming trigger routing and onboarding (2026-12-03)
+
+User decision: no mandatory base IVR selection; discover published active
+native triggers; retain all native flow functionality as the long-term
+goal; use native onboarding and Meta dashboard navigation. Implemented
+automatic account-scoped trigger resolution (exact account outranks global,
+equal highest priority conflict blocks, linked-only flows excluded from
+automatic entry), native trigger inspector, account route status instead
+of a selector, old account mapping retained but ignored, readiness-gated
+activation, safe Meta dashboard links and reuse of credential setup.
+Added optional native onboarding tours and evidence-driven milestones for
+activation and prepared/accepted inbound receipt. No manual completion
+of these technical milestones.
+
+Evidence: isolated source 61eac7dafe0e414630612208d0808efbcadb18ca:
+258 voice/action regressions plus 11 deployment tests passed, compileall
+and diff check passed (job job_01M8WW6JC4001TH00DBQYMC7SV exit 0).
+Isolated production Vite/PWA build, generated page and service-worker
+checks passed (job job_01M8WW7VD400TDZB4SF9PYQ4VT exit 0).
+Real read-only Portal readiness rehearsal against isolated source
+(job job_01M8WW8XD500VR4B8V727FK8J1 exit 0): duocron account already
+enabled, automatic flow WhatsApp IVR welcome menu, 13 checks passed,
+calls-field and receipt warnings; onboarding calling_setup=true and
+calling_receipt=false. No provider mutation or test call. No schema/Go
+changes. Fresh-host automated install, arbitrary mixed-channel/subflow
+return semantics, richer call trigger conditions, unknown callers and
+actual audio/DTMF/browser tour UAT remain outstanding. Existing onboarding
+checklist persists completed steps; individual tour screen persistence
+across reload is not newly implemented.
