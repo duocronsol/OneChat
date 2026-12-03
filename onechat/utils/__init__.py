@@ -93,6 +93,7 @@ def trigger_whatsapp_notifications(event):
 		"WhatsApp Notification",
 		filters={
 			"event_frequency": event,
+			"notification_type": "Scheduler Event",
 			"disabled": 0,
 		},
 	)
