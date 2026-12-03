@@ -7,6 +7,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net"
 
 	"github.com/pion/interceptor"
 	"github.com/pion/webrtc/v4"
@@ -18,6 +19,7 @@ type Config struct {
 	UDPPortMin uint16
 	UDPPortMax uint16
 	PublicIP string
+	BindIP string
 }
 
 type Peer struct {
@@ -46,7 +48,28 @@ func NewPeer(config Config, streamID string) (*Peer, error) {
 			return nil, err
 		}
 	}
-	if config.PublicIP != "" && !config.RelayOnly {
+	// On a directly addressed server, use only the intended local IP.
+	// Do not advertise Docker or other private-interface ports as public.
+	if config.BindIP != "" {
+		bind := net.ParseIP(config.BindIP)
+		if bind == nil || bind.IsUnspecified() || bind.IsLoopback() || bind.IsMulticast() {
+			return nil, errors.New("invalid media bind address")
+		}
+		addresses, err := net.InterfaceAddrs()
+		if err != nil { return nil, errors.New("media interface discovery failed") }
+		found := false
+		for _, address := range addresses {
+			if ip, _, e := net.ParseCIDR(address.String()); e == nil && ip.Equal(bind) { found = true; break }
+		}
+		if !found { return nil, errors.New("media bind address unavailable") }
+		settings.SetIPFilter(func(ip net.IP) bool { return ip.Equal(bind) })
+		if bind.To4() != nil {
+			settings.SetNetworkTypes([]webrtc.NetworkType{webrtc.NetworkTypeUDP4})
+		} else {
+			settings.SetNetworkTypes([]webrtc.NetworkType{webrtc.NetworkTypeUDP6})
+		}
+	}
+	if config.PublicIP != "" && !config.RelayOnly && (config.BindIP == "" || !net.ParseIP(config.PublicIP).Equal(net.ParseIP(config.BindIP))) {
 		if err := settings.SetICEAddressRewriteRules(webrtc.ICEAddressRewriteRule{
 			External: []string{config.PublicIP}, AsCandidateType: webrtc.ICECandidateTypeHost,
 		}); err != nil {
