@@ -357,7 +357,7 @@
       "fieldtype": "Select",
       "read_only": 1,
       "no_copy": 1,
-      "options": "\noffer_expired\nrouting\nmedia_negotiation\nprovider_pre_accept\nprovider_accept\nivr_enqueue\nivr_runtime"
+      "options": "\noffer_expired\nrouting\nmedia_negotiation\nprovider_pre_accept\nprovider_accept\nivr_enqueue\nivr_runtime\nivr_snapshot\nivr_media_connection\nivr_play_request\nivr_playback\nivr_media_control"
     }
   ],
   "permissions": [

@@ -12,6 +12,7 @@ from onechat.inbox import accounts
 from onechat.calling import reservations
 
 FLOW = "OneChat IVR Flow"
+IVR_FAILURES = {"ivr_snapshot", "ivr_media_connection", "ivr_play_request", "ivr_playback", "ivr_media_control", "ivr_runtime"}
 
 
 def select_incoming(account, rows):
@@ -88,6 +89,7 @@ class Transport:
 		self.doc = frappe.get_doc(CALL, name)
 		self.steps = []
 		self.chat_request = None
+		self.failure_stage = "ivr_runtime"
 
 	def chat_available(self):
 		from onechat.calling.chat_handoff import enabled_for
@@ -108,13 +110,17 @@ class Transport:
 		return bool(row and row.status in ("IVR", "Queued", "Connected", "Held") and account_enabled(self.doc.account))
 
 	def play(self, prompt):
-		deadline = time.monotonic() + 10
+		self.failure_stage = "ivr_media_connection"
+		# Remote ICE/DTLS may need time after provider acceptance.
+		deadline = time.monotonic() + 20
 		while time.monotonic() < deadline:
 			if not self.alive():
 				raise SignalError("Call ended.")
 			state = control(self.doc, "status").get("caller")
 			if state == "connected":
+				self.failure_stage = "ivr_play_request"
 				control(self.doc, "play", prompt=prompt)
+				self.failure_stage = "ivr_playback"
 				return
 			if state in ("failed", "closed", "absent"):
 				break
@@ -122,10 +128,23 @@ class Transport:
 		raise SignalError("Caller media did not connect.")
 
 	def playback(self):
-		return control(self.doc, "status").get("playback")
+		state = control(self.doc, "status")
+		if state.get("caller") in ("failed", "closed", "absent"):
+			self.failure_stage = "ivr_media_connection"
+			return "failed"
+		return state.get("playback")
 
 	def stop(self):
-		control(self.doc, "stop_prompt")
+		# Cleanup must not mask the original playback/connection error.
+		try:
+			control(self.doc, "stop_prompt")
+		except SignalError:
+			if self.alive():
+				self.failure_stage = "ivr_media_control"
+				raise
+
+	def prompt_finished(self):
+		self.failure_stage = "ivr_runtime"
 
 	def digits(self):
 		return control(self.doc, "digits").get("digits", "")
@@ -191,9 +210,12 @@ def run(name):
 	native = getattr(transport.doc, "unified_flow", None)
 	root = native_ref(native) if native else None
 	try:
+		transport.failure_stage = "ivr_snapshot"
 		flows = json.loads(frappe.cache().get_value("onechat:voice:flows:" + name) or "{}")
 		frappe.db.rollback()
-		result = run_graph(flows[root], transport, flows.get)
+		graph = flows[root]
+		transport.failure_stage = "ivr_runtime"
+		result = run_graph(graph, transport, flows.get)
 	except Exception:
 		# Avoid Frappe Error Log capture of prompt/input or provider response.
 		result = "failed"
@@ -209,7 +231,7 @@ def run(name):
 		pending = result == "chat_requested" and stage(doc, transport.chat_request)
 		doc.status = "Completed" if result in ("ended", "chat_requested") else "Failed"
 		if doc.status == "Failed":
-			doc.failure_stage = "ivr_runtime"
+			doc.failure_stage = transport.failure_stage if transport.failure_stage in IVR_FAILURES else "ivr_runtime"
 		doc.ended_at = now_datetime()
 		reservations.clear_waiting(doc)
 		doc.save(ignore_permissions=True)

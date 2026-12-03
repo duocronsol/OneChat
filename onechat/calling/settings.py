@@ -308,10 +308,17 @@ def receipt_status(latest):
         "provider_accept": "Provider accept did not complete.",
         "ivr_enqueue": "IVR scheduling did not complete.",
         "ivr_runtime": "The IVR runtime did not finish successfully.",
+        "ivr_snapshot": "The frozen published flow could not be loaded.",
+        "ivr_media_connection": "Remote caller media did not connect or was lost.",
+        "ivr_play_request": "The media engine rejected the prompt playback request.",
+        "ivr_playback": "The prompt did not finish playing successfully.",
+        "ivr_media_control": "The media engine could not complete a playback control operation.",
     }
     stage = getattr(latest, "failure_stage", None)
     if stage in stages:
         return "warning", detail + " " + stages[stage]
+    if latest.status in ("Failed", "Missed", "Rejected"):
+        return "warning", detail + " The call did not complete successfully."
     if latest.prepared and latest.provider_accepted:
         return "ok", detail + " Provider accepted the call. Audible audio and DTMF are not certified."
     return "warning", detail + " Media preparation or provider acceptance has not completed."

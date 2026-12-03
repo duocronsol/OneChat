@@ -89,3 +89,49 @@ func TestStagedNeuralPromptAssets(t *testing.T) {
  if count==0{t.Fatal("no staged assets")}
  t.Logf("validated %d staged prompt assets",count)
 }
+
+
+// Exercise actual staged audio over a connected peer, not only file parsing.
+func TestStagedNeuralPromptPlayback(t *testing.T) {
+ dir:=os.Getenv("ONECHAT_TEST_PROMPT_DIR")
+ if dir==""{t.Skip("no external staging directory")}
+ entries,err:=os.ReadDir(dir);if err!=nil{t.Fatal("cannot read staging directory")}
+ count:=0
+ for _,entry:=range entries {
+  if filepath.Ext(entry.Name())!=".ogg"{continue}
+  count++
+  data,err:=os.ReadFile(filepath.Join(dir,entry.Name()));if err!=nil{t.Fatal("asset unavailable")}
+  expected,err:=opusPackets(bytes.NewReader(data));if err!=nil{t.Fatal("invalid asset")}
+  t.Run("asset-"+string(rune('0'+count)),func(t *testing.T){
+   prompt:="Synthetic playback validation"
+   hash:=sha256.Sum256([]byte(prompt));root:=t.TempDir()
+   if err:=os.WriteFile(filepath.Join(root,hex.EncodeToString(hash[:])+".ogg"),data,0600);err!=nil{t.Fatal("stage failed")}
+   s:=&Server{Site:"test.local",Auth:Authenticator{Secret:testSecret},Prompts:PromptSource{Directory:root}}
+   defer s.Close()
+   caller,err:=media.NewPeer(media.Config{},"neural-caller");if err!=nil{t.Fatal(err)};defer caller.Close()
+   ctx,cancel:=context.WithTimeout(context.Background(),40*time.Second);defer cancel()
+   ready:=make(chan struct{},1);got:=make(chan []byte,len(expected)+10)
+   caller.Connection.OnConnectionStateChange(func(st webrtc.PeerConnectionState){if st==webrtc.PeerConnectionStateConnected{select{case ready<-struct{}{}:default:}}})
+   caller.Connection.OnTrack(func(track *webrtc.TrackRemote,_ *webrtc.RTPReceiver){for{p,_,e:=track.ReadRTP();if e!=nil{return};select{case got<-append([]byte(nil),p.Payload...):default:}}})
+   offer,err:=caller.Offer(ctx);if err!=nil{t.Fatal(err)}
+   r:=Request{Site:s.Site,Account:"123",Call:"neural",Op:"caller_offer",SDP:offer}
+   code,res:=signed(t,s,r,"offer");if code!=200{t.Fatal("offer failed")}
+   if err=caller.SetAnswer(res["sdp"].(string));err!=nil{t.Fatal(err)}
+   select{case <-ready:case <-ctx.Done():t.Fatal("connection timeout")}
+   r.SDP="";r.Op="play";r.Prompt=prompt
+   if code,_=signed(t,s,r,"play");code!=200{t.Fatal("play rejected")}
+   // Require the real RTP payload sequence and completed playback.
+   for _,frame:=range expected {
+    select{case packet:=<-got:if !bytes.Equal(packet,frame){t.Fatal("audio payload differs")}
+    case <-ctx.Done():t.Fatal("audio packet timeout")}
+   }
+   r.Prompt="";r.Op="status"
+   code,res=signed(t,s,r,"status");if code!=200||res["playback"]!="done"{
+    time.Sleep(100*time.Millisecond);code,res=signed(t,s,r,"status-retry")
+    if code!=200||res["playback"]!="done"{t.Fatal("playback did not complete")}
+   }
+   r.Op="close";if code,_=signed(t,s,r,"close");code!=200{t.Fatal("close failed")}
+  })
+ }
+ if count==0{t.Fatal("no assets")}
+}

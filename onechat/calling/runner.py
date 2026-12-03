@@ -46,8 +46,20 @@ def run_graph(graph, transport, resolve_flow=None, *, clock=time.monotonic, slee
 				return True if state == "done" else None
 			if not wait(45, result):
 				raise CallStopped()
-		finally:
+		except Exception:
+			# Keep the original failure when cleanup also fails.
+			stage = getattr(transport, "failure_stage", None)
+			try:
+				transport.stop()
+			except Exception:
+				if stage is not None:
+					transport.failure_stage = stage
+			raise
+		else:
 			transport.stop()
+		finished = getattr(transport, "prompt_finished", None)
+		if finished:
+			finished()
 
 	while True:
 		alive()

@@ -161,6 +161,8 @@ class TestCallSettings(TestCase):
         self.assertIn("Signed incoming offer received",detail)
         self.assertIn("public IVR",detail)
         row.prepared=row.provider_accepted=1
+        self.assertEqual(s.receipt_status(row)[0],"warning")
+        row.status="Completed"
         self.assertEqual(s.receipt_status(row)[0],"ok")
 
     def test_receipt_status_uses_fixed_failure_messages(self):
