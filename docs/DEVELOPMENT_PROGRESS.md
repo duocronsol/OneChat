@@ -600,3 +600,33 @@ No Meta credentials/subscriptions changed, no provider calls placed.
 Fresh-host automated provisioning, live remote acceptance/audio/DTMF,
 anonymous agent handoff and full mixed-channel subflows remain open.
 B16 and B17 are two consolidated batches, not forty complete releases.
+
+
+## B18 — user live UAT and local neural speech pilot (2026-12-03)
+
+User confirms actual WhatsApp IVR answer, audible greeting, keypad
+redirection, agent incoming popup and agent answer. Two-way speech
+uncertain on same handset; separate-device audio test required.
+eSpeak NG robotic voice failed user quality expectation. Server inspection
+showed existing eSpeak NG and
+FFmpeg available, no cached Ogg assets, 3 current published literal prompts.
+Local model pilot selected Kokoro v1.0 INT8, English US af_heart, default
+speed 1.0, no cloud account or data transfer. Isolated kokoro-onnx 0.6.1
+environment; first import check failed on optional soundfile, which is not
+needed by the WAV implementation. Both official release model SHA-256
+digests verified, pip check passed, three texts extracted read-only into
+private staging (job job_01M8WY10F900PXAW12PNZP5W3Y exit 0).
+Initial rendering used absent /usr/bin/ffmpeg; corrected to existing
+trusted service FFmpeg path. Three neural assets generated and decoded
+successfully (job job_01M8WY4G2T00KAHD5JS54Q2Q4M exit 0). No actual
+prompt text or speech file committed to GitHub.
+
+Added bounded offline renderer, integrity/profile/cache tests and actual
+Go Opus parser validation of staged assets. Source
+964124c35a0238b31c0cc3b968e5dccbca26e803: 6 renderer tests, 11 deployment
+tests, 273 voice/action regressions, Go media/service suites and all 3
+staged asset parses passed (job job_01M8WY62T6006PJB16S8RV4RZ7 exit 0).
+Neural audio perceptual quality requires user listening. No claim of
+emotional instruction control for Kokoro; native voice selection, preview,
+automatic publish-time generation, no-robotic-fallback policy and full
+fresh-host packaging remain open.

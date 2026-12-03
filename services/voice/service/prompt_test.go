@@ -66,3 +66,26 @@ func TestPromptPlaybackLoopback(t *testing.T){
  if code,_=signed(t,s,r,"stop");code!=200{t.Fatal(code)}
  r.Op="status";if code,res=signed(t,s,r,"status");code!=200||res["playback"]!="idle"{t.Fatal("not stopped")}
 }
+
+ 
+// Optional deployment validation of locally rendered assets. Never commit
+// actual customer prompts or recordings to the test repository.
+func TestStagedNeuralPromptAssets(t *testing.T) {
+ dir:=os.Getenv("ONECHAT_TEST_PROMPT_DIR")
+ if dir==""{t.Skip("no external staging directory")}
+ entries,err:=os.ReadDir(dir);if err!=nil{t.Fatal("cannot open staging directory")}
+ count:=0
+ for _,entry:=range entries{
+  name:=entry.Name()
+  if filepath.Ext(name)!=".ogg"{continue}
+  base:=name[:len(name)-4]
+  if _,e:=hex.DecodeString(base);len(base)!=64||e!=nil{t.Fatal("invalid cache key")}
+  info,e:=entry.Info();if e!=nil||!info.Mode().IsRegular()||info.Size()>maxOgg{t.Fatal("invalid staged asset")}
+  file,e:=os.Open(filepath.Join(dir,name));if e!=nil{t.Fatal("cannot open staged asset")}
+  packets,e:=opusPackets(file);file.Close()
+  if e!=nil||len(packets)==0{t.Fatal("staged asset rejected by voice parser")}
+  count++
+ }
+ if count==0{t.Fatal("no staged assets")}
+ t.Logf("validated %d staged prompt assets",count)
+}
