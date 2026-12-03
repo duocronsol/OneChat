@@ -8,8 +8,9 @@ const common = { category: 'voice', color: 'blue', whatsappOnly: true, voiceOnly
 export const VOICE_CATALOG = [
   { type: 'voice_call_trigger', category: 'trigger', color: 'blue', whatsappOnly: true,
     label: 'Customer calls on WhatsApp', description: 'Incoming WhatsApp voice call', icon: 'lucide-phone-incoming',
-    triggerType: 'WhatsApp Call', hint: 'The account must be explicitly routed to this published flow in voice configuration.',
-    fields: [{ key: 'account', label: 'Only on account', type: 'account', description: 'Leave empty to use any explicitly routed account.' }], outputs: next },
+    triggerType: 'WhatsApp Call', hint: 'Published incoming triggers are matched automatically. Only one flow owns a call.',
+    fields: [{ key: 'account', label: 'Only on account', type: 'account', description: 'Leave empty for any calling account. Account-specific triggers take precedence.' },
+      { key: 'entry_mode', label: 'Start this flow', type: 'select', default: 'incoming', options: [{ label: 'On incoming call', value: 'incoming' }, { label: 'Only from another flow', value: 'linked' }], description: 'Linked-only flows can be invoked from another published voice flow without competing for incoming calls.' }], outputs: next },
   { ...common, type: 'voice_greeting', label: 'Play greeting', description: 'Speak a message to the caller', icon: 'lucide-volume-2',
     fields: [prompt()], outputs: next },
   { ...common, type: 'voice_menu', label: 'Keypad menu', description: 'Route by a pressed telephone key', icon: 'lucide-list',
