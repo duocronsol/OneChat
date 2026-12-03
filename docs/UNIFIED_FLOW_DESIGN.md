@@ -252,3 +252,7 @@ actual tested pairs rather than promising every model language.
 ## Planned internal and website call triggers
 
 Expand the native Flow Builder with Internal Call and Website Call triggers alongside WhatsApp Call. Use one typed published call context, transport capability validation and reusable subflows; support explicit extension, agent, ring-group and queue destinations plus permission-checked conference and transfer actions. Internal calls may also dial an authorized extension directly, without an IVR. No duplicate IVR designer. Website guest triggers expose only explicitly public-safe branches and bounded guest routing; never allow arbitrary extension or ERP data access. Optional Raven person/channel calls use the same signaling and participant model via membership-checked adapter. See docs/UNIFIED_TELEPHONY_ROADMAP.md for 27 acceptance-gated packages and delivery dependencies.
+
+## Unified Inbox projection
+
+Call receipt creates or attaches to a conversation regardless of agent handoff. Flow actions explicitly control eligible conversation assignment; media ownership and resolution remain separate. Conversation timeline uses typed call activities and safe recorded journey, never synthetic WhatsApp messages. Native unread, mine, mentions and call/chat/active filters are the common operational surface. Global floating call controls remain independent of selected thread. See UNIFIED_INBOX_ROADMAP.md for staged identity, access, projection and lifecycle work.
