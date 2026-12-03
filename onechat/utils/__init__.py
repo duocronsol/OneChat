@@ -18,8 +18,13 @@ def run_server_script_for_doc_event(doc, event):
 	notification = get_notifications_map().get(doc.doctype, {}).get(EVENT_MAP[event], None)
 
 	if notification:
-		for notification_name in notification:
-			frappe.get_doc("WhatsApp Notification", notification_name).send_template_message(doc)
+		for notification_name in dict.fromkeys(notification):
+			rule = frappe.get_doc("WhatsApp Notification", notification_name)
+			if rule.send_plain_message:
+				from onechat.utils.notification_dispatch import enqueue_plain
+				enqueue_plain(rule, doc, event)
+			else:
+				rule.send_template_message(doc)
 
 
 def get_notifications_map():
