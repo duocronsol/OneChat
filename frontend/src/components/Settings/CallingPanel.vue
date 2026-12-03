@@ -3,7 +3,7 @@
     <div class="flex flex-wrap items-center justify-between gap-3">
       <div>
         <h3 class="text-lg font-semibold text-ink-gray-9">{{ __('WhatsApp calling') }}</h3>
-        <p class="text-sm text-ink-gray-6">{{ __('Choose the published native flow that handles incoming calls to this number.') }}</p>
+        <p class="text-sm text-ink-gray-6">{{ __('Incoming calls automatically match active published WhatsApp call triggers.') }}</p>
       </div>
       <Badge :theme="savedEnabled ? 'green' : 'gray'" :label="savedEnabled ? __('Enabled') : __('Disabled')" />
     </div>
@@ -11,8 +11,11 @@
     <div v-if="loading" class="text-sm text-ink-gray-5">{{ __('Loading calling settings…') }}</div>
     <template v-else>
       <div class="flex flex-col gap-4 rounded-6 border border-outline-gray-2 p-4">
-        <FormControl v-model="flow" type="select" :label="__('Incoming call flow')" :options="options" :disabled="busy" />
-        <p v-if="!choices.length" class="text-sm text-ink-gray-6">{{ __('Publish an incoming WhatsApp call flow in Automation → Flows first.') }}</p>
+        <div data-tour="calling-route">
+          <p class="font-medium text-ink-gray-9">{{ __('Automatic incoming call route') }}</p>
+          <p class="text-sm text-ink-gray-6">{{ flow || __('No verified matching route. Publish a matching incoming call trigger in Automation → Flows.') }}</p>
+          <p class="mt-1 text-xs text-ink-gray-5">{{ __('Account-specific triggers take precedence. Set reusable voice flows to Only from another flow. Resolve equal-priority matches in Flow Builder.') }}</p>
+        </div>
         <Switch v-model="enabled" :label="__('Enable incoming calls')" :disabled="busy" />
         <p class="text-sm text-ink-gray-6">{{ __('Saving an enabled account requires a successful live readiness check. Disabling does not change your messaging connection.') }}</p>
         <div class="grid gap-3 border-t border-outline-gray-1 pt-3 sm:grid-cols-2">
@@ -21,7 +24,7 @@
             <p class="text-xs text-ink-gray-5">{{ __(item.hint) }}</p>
           </div>
         </div>
-        <div class="flex flex-wrap gap-2">
+        <div class="flex flex-wrap gap-2" data-tour="calling-activate">
           <Button variant="solid" :label="__('Save calling settings')" :loading="saving" :disabled="busy && !saving" @click="save" />
           <Button icon-left="lucide-refresh-cw" :label="__('Run readiness checks')" :loading="checking" :disabled="busy && !checking" @click="check" />
           <Button variant="ghost" icon-left="lucide-workflow" :label="__('Open Flow Builder')" @click="openFlows" />
@@ -33,7 +36,7 @@
           <h4 class="font-medium text-ink-gray-9">{{ __('Calling readiness') }}</h4>
           <Badge :theme="ready ? 'green' : 'amber'" :label="ready ? __('Checks passed') : __('Needs verification')" />
         </div>
-        <div class="divide-y divide-outline-gray-1 rounded-6 border border-outline-gray-2">
+        <div class="divide-y divide-outline-gray-1 rounded-6 border border-outline-gray-2" data-tour="calling-readiness">
           <div v-for="item in checks" :key="item.key" class="flex items-start gap-3 p-3">
             <span class="mt-0.5 size-4 shrink-0" :class="icons[item.state]" aria-hidden="true" />
             <div class="min-w-0 flex-1">
@@ -56,8 +59,8 @@
   </div>
 </template>
 <script setup>
-import { computed, onMounted, ref, watch } from 'vue'
-import { Badge, Button, ErrorMessage, FormControl, Switch, call } from 'frappe-ui'
+import { computed, onMounted, ref } from 'vue'
+import { Badge, Button, ErrorMessage, Switch, call } from 'frappe-ui'
 import { useRouter } from 'vue-router'
 import { session } from '@/data/session'
 import { useUI } from '@/stores/ui'
@@ -65,7 +68,7 @@ import { errorMessage } from '@/utils/format'
 import { translate as __ } from '@/translation'
 const props = defineProps({ account: {type:String,required:true} })
 const router=useRouter(), ui=useUI()
-const enabled=ref(false), savedEnabled=ref(false), flow=ref(''), choices=ref([]), checks=ref([])
+const enabled=ref(false), savedEnabled=ref(false), flow=ref(''), checks=ref([])
 const browserResult=ref(''), testingMic=ref(false)
 async function testMic(){
   testingMic.value=true
@@ -91,7 +94,6 @@ const featureOptions=[
   {key:'voice_chat_handoff',label:'Continue in chat',hint:'Consent-based follow-up within an open message window.'},
 ]
 const busy=computed(()=>loading.value||saving.value||checking.value)
-const options=computed(()=>[{label:__('Select a published flow'),value:''},...choices.value.map(r=>({label:r.label+' · v'+r.version,value:r.name})),...(flow.value&&!choices.value.some(r=>r.name===flow.value)?[{label:flow.value+' · '+__('Unavailable'),value:flow.value}]:[])])
 const icons={ok:'lucide-circle-check text-ink-green-3',blocked:'lucide-circle-x text-ink-red-3',warning:'lucide-triangle-alert text-ink-amber-3',unchecked:'lucide-circle-help text-ink-gray-5'}
 const themes={ok:'green',blocked:'red',warning:'amber',unchecked:'gray'}
 const labels={ok:'Passed',blocked:'Blocked',warning:'Review',unchecked:'Not checked'}
@@ -99,18 +101,18 @@ async function load(){
   loading.value=true; error.value=''
   try{
     const r=await call('onechat.calling.settings.get_settings',{account:props.account})
-    enabled.value=savedEnabled.value=r.enabled; flow.value=r.flow; choices.value=r.options; features.value=r.features||{}; checks.value=r.checks; ready.value=r.ready
+    enabled.value=savedEnabled.value=r.enabled; flow.value=r.flow; features.value=r.features||{}; checks.value=r.checks; ready.value=r.ready
   }catch(e){error.value=errorMessage(e)}finally{loading.value=false}
 }
 async function check(){
   checking.value=true; error.value=''; notice.value=''
-  try{const r=await call('onechat.calling.settings.check',{account:props.account,flow:flow.value||null});checks.value=r.checks;ready.value=r.ready}
+  try{const r=await call('onechat.calling.settings.check',{account:props.account});checks.value=r.checks;ready.value=r.ready;flow.value=r.flow||''}
   catch(e){error.value=errorMessage(e)}finally{checking.value=false}
 }
 async function save(){
   saving.value=true;error.value='';notice.value=''
   try{
-    const r=await call('onechat.calling.settings.save',{account:props.account,flow:flow.value||null,enabled:enabled.value?1:0,features:JSON.stringify(features.value)})
+    const r=await call('onechat.calling.settings.save',{account:props.account,enabled:enabled.value?1:0,features:JSON.stringify(features.value)})
     savedEnabled.value=enabled.value=r.enabled
     session.user={...session.user,...await call('onechat.workspace.session.me')}
     await check()
@@ -118,6 +120,5 @@ async function save(){
   }catch(e){const message=errorMessage(e);await check();error.value=message}finally{saving.value=false}
 }
 function openFlows(){ui.settingsDialog=false;router.push({name:'Flows'})}
-watch(flow,()=>{ready.value=false})
 onMounted(load)
 </script>
