@@ -193,3 +193,38 @@ class TestIVRStaging(TestCase):
 			t.prompt_finished()
 			claim.assert_called_once_with("call")
 			doc.save.assert_called_once_with(ignore_permissions=True)
+
+	def test_live_trace_persists_only_safe_types(self):
+		doc=MagicMock()
+		doc.status,doc.first_agent_at="IVR",None
+		with patch.object(ivr.frappe,"get_doc",return_value=doc),patch.object(ivr,"lock",return_value=doc),patch.object(ivr.frappe.db,"set_value") as write,patch.object(ivr.frappe.db,"commit") as commit:
+			t=ivr.Transport("call")
+			t.trace("greeting")
+			t.trace("private input")
+			t.trace("menu")
+			self.assertEqual(t.steps,["greeting","menu"])
+			self.assertEqual(write.call_args.args[2:4],("ivr_trace",'["greeting", "menu"]'))
+			self.assertEqual(commit.call_count,2)
+
+	def test_trace_does_not_mutate_answered_or_terminal_calls(self):
+		doc=MagicMock()
+		doc.status,doc.first_agent_at="Connected",True
+		with patch.object(ivr.frappe,"get_doc",return_value=doc),patch.object(ivr,"lock",return_value=doc),patch.object(ivr.frappe.db,"set_value") as write,patch.object(ivr.frappe.db,"rollback") as rollback:
+			t=ivr.Transport("call")
+			t.trace("menu")
+			write.assert_not_called()
+			rollback.assert_called_once()
+
+	def test_trace_failure_does_not_interrupt_flow(self):
+		with patch.object(ivr.frappe,"get_doc"),patch.object(ivr,"lock",side_effect=RuntimeError("private")),patch.object(ivr.frappe.db,"rollback") as rollback:
+			t=ivr.Transport("call")
+			t.trace("greeting")
+			self.assertEqual(t.steps,["greeting"])
+			rollback.assert_called_once()
+
+	def test_trace_is_bounded(self):
+		with patch.object(ivr.frappe,"get_doc"),patch.object(ivr,"lock",return_value=None):
+			t=ivr.Transport("call")
+			t.steps=["menu"]*100
+			t.trace("greeting")
+			self.assertEqual(len(t.steps),100)
