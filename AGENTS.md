@@ -126,3 +126,18 @@ Follow docs/UNIFIED_FLOW_DESIGN.md for the revised development sequence.
   SDP, caller inputs, provider error bodies or credentials as diagnostics.
   Check publication before media negotiation. Accepted-call evidence
   does not prove audible audio or DTMF.
+
+
+## Media deployment verification — B17
+
+- Linux voice service hardening must allow AF_NETLINK for unprivileged
+  route/interface discovery by Pion WebRTC. Keep the capability bounding
+  set empty, NoNewPrivileges and filesystem isolation; do not disable the
+  sandbox. Version the narrowly scoped systemd drop-in under
+  services/voice/deploy/10-network-families.conf and incorporate it into
+  future host provisioning.
+- A signed close/control request is not evidence of media readiness.
+  Activation and deployment checks must also negotiate a synthetic,
+  candidate-free offer, obtain a local answer and candidate, and close the
+  synthetic session. Do not contact Meta, use a real caller or persist SDP
+  during this test. Distinguish local negotiation from live audio/DTMF.
