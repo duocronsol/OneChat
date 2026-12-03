@@ -135,3 +135,30 @@ func TestStagedNeuralPromptPlayback(t *testing.T) {
  }
  if count==0{t.Fatal("no assets")}
 }
+
+
+func TestPromptCheckIsReadOnlyAndScoped(t *testing.T) {
+ root:=t.TempDir()
+ head:=make([]byte,19);copy(head,[]byte("OpusHead"))
+ hash:=sha256.Sum256([]byte("cached"))
+ if err:=os.WriteFile(filepath.Join(root,hex.EncodeToString(hash[:])+".ogg"),testPage(head,[]byte("OpusTags"),[]byte{0xf8,0xff,0xfe}),0600);err!=nil{t.Fatal(err)}
+ hash=sha256.Sum256([]byte("invalid"))
+ if err:=os.WriteFile(filepath.Join(root,hex.EncodeToString(hash[:])+".ogg"),[]byte("invalid"),0600);err!=nil{t.Fatal(err)}
+ s:=&Server{Site:"test.local",Auth:Authenticator{Secret:testSecret},Prompts:PromptSource{Directory:root},MaxSessions:1}
+ defer s.Close()
+ req:=Request{Site:s.Site,Account:"configuration-test",Call:"check",Op:"prompt_check",Prompts:[]string{"cached","missing","invalid"}}
+ code,res:=signed(t,s,req,"check-1")
+ if code!=200||res["cached"]!=float64(1)||res["missing"]!=float64(1)||res["invalid"]!=float64(1){t.Fatal("wrong aggregate status")}
+ if len(s.sessions)!=0||len(s.ended)!=0{t.Fatal("allocated session")}
+ req.Site="other.local";if code,_=signed(t,s,req,"check-2");code!=400{t.Fatal("cross-site check accepted")}
+ req.Site=s.Site;req.Prompts=nil;if code,_=signed(t,s,req,"check-3");code!=400{t.Fatal("empty check accepted")}
+ req.Prompts=make([]string,17);if code,_=signed(t,s,req,"check-4");code!=400{t.Fatal("oversize check accepted")}
+}
+
+func TestCachedPromptRejectsSymlink(t *testing.T) {
+ root:=t.TempDir()
+ hash:=sha256.Sum256([]byte("symlink"))
+ if err:=os.Symlink(filepath.Join(root,"absent"),filepath.Join(root,hex.EncodeToString(hash[:])+".ogg"));err!=nil{t.Fatal(err)}
+ _,state:=(PromptSource{Directory:root}).cached("symlink")
+ if state!="invalid"{t.Fatal("symlink accepted")}
+}
