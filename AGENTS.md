@@ -220,3 +220,7 @@ Follow docs/UNIFIED_FLOW_DESIGN.md for the revised development sequence.
 ## Published prompt readiness — B21
 
 - Verify published static speech assets through the signed, site-scoped voice service using the actual playback parser, not by file existence alone. Bound requests and return aggregate cached/missing/invalid counts only; no SDP, prompts, customer data or cache filenames in diagnostics. Readiness checks must not allocate live sessions or invoke TTS. Missing assets warn while legacy compatibility remains; invalid assets block activation. Do not call a valid Opus asset proof of remote audio.
+
+## Dependency integrity — B22
+
+- Maintain versioned dependency manifest and pinned isolated neural requirements; verify both model SHA-256 values and all pinned runtime versions before promoting a candidate. Current validated profile is Ubuntu 24.04 Linux amd64/Python 3.12; do not imply broader platform support without testing. Exact version pins alone are not a hash-locked Python supply chain. Add verified wheel hashes, durable versioned staging, authorized service installation/rollback and fresh-host UAT before declaring automatic dependency provisioning complete.
