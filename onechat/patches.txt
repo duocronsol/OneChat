@@ -7,3 +7,4 @@ onechat.patches.backfill_contact_accounts
 onechat.patches.restore_automation_links
 onechat.patches.remove_fac_leftovers
 onechat.patches.migrate_native_call_settings
+onechat.patches.add_reply_reminder_index
