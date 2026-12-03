@@ -171,3 +171,45 @@ class TestCallSettings(TestCase):
         self.assertNotIn("private-contact",detail)
         row.failure_stage="sensitive provider error"
         self.assertNotIn(row.failure_stage,s.receipt_status(row)[1])
+
+    def test_media_negotiation_requires_configuration_and_live_control(self):
+        with patch.object(frappe,"conf",{}),patch("onechat.calling.client.request_voice") as req:
+            self.assertFalse(s.probe_media_negotiation())
+            req.assert_not_called()
+        with patch.object(s,"probe_media_negotiation") as probe:
+            self.assertEqual(s.negotiation_readiness(True,"blocked")[0],"blocked")
+            self.assertEqual(s.negotiation_readiness(False,"ok")[0],"unchecked")
+            probe.assert_not_called()
+
+    def test_media_negotiation_requires_candidate_and_closes_session(self):
+        conf={"onechat_voice_url":"http://127.0.0.1:8765","onechat_voice_secret":"x"*32}
+        with patch.object(frappe,"conf",conf),patch.object(frappe,"local",SimpleNamespace(site="site.example"),create=True),patch("onechat.calling.client.request_voice",side_effect=[{"sdp":"v=0\r\na=candidate:1 1 UDP 1 192.0.2.1 1234 typ host\r\n"},{"ok":True}]) as req:
+            self.assertTrue(s.probe_media_negotiation())
+            first,second=[x.args for x in req.call_args_list]
+            self.assertEqual(first[:3],second[:3])
+            self.assertEqual(first[3],"caller_offer")
+            self.assertNotIn("a=candidate:",first[4])
+            self.assertEqual(second[3],"close")
+        with patch.object(frappe,"conf",conf),patch.object(frappe,"local",SimpleNamespace(site="site.example"),create=True),patch("onechat.calling.client.request_voice",side_effect=[{"sdp":"v=0\r\n"},{"ok":True}]) as req:
+            self.assertFalse(s.probe_media_negotiation())
+            self.assertEqual(req.call_count,2)
+
+    def test_media_negotiation_cleans_failed_offer_and_requires_cleanup(self):
+        conf={"onechat_voice_url":"http://127.0.0.1:8765","onechat_voice_secret":"x"*32}
+        with patch.object(frappe,"conf",conf),patch.object(frappe,"local",SimpleNamespace(site="site.example"),create=True),patch("onechat.calling.client.request_voice",side_effect=[SignalError("private detail"),{"ok":True}]) as req:
+            self.assertFalse(s.probe_media_negotiation())
+            self.assertEqual(req.call_count,2)
+        with patch.object(frappe,"conf",conf),patch.object(frappe,"local",SimpleNamespace(site="site.example"),create=True),patch("onechat.calling.client.request_voice",side_effect=[{"sdp":"v=0\r\na=candidate:test\r\n"},SignalError("cleanup")]):
+            self.assertFalse(s.probe_media_negotiation())
+
+    def test_negotiation_readiness_is_fixed_and_deployment_checks_both(self):
+        from onechat.calling import deployment
+        with patch.object(s,"probe_media_negotiation",side_effect=[False,True]) as probe:
+            self.assertEqual(s.negotiation_readiness(True,"ok")[0],"blocked")
+            self.assertEqual(s.negotiation_readiness(True,"ok")[0],"ok")
+            self.assertEqual(probe.call_count,2)
+        with patch.object(s,"media_configuration",return_value="configured"),patch.object(s,"probe_media",return_value=False),patch.object(s,"probe_media_negotiation") as probe,patch.object(frappe.db,"has_column",return_value=True),patch.object(frappe,"conf",{}):
+            self.assertFalse(deployment.check()["media_negotiated"])
+            probe.assert_not_called()
+        with patch.object(s,"media_configuration",return_value="configured"),patch.object(s,"probe_media",return_value=True),patch.object(s,"probe_media_negotiation",return_value=True),patch.object(frappe.db,"has_column",return_value=True),patch.object(frappe,"conf",{}):
+            self.assertTrue(deployment.check()["media_negotiated"])
