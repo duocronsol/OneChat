@@ -3,12 +3,12 @@
     <div class="flex flex-wrap items-center justify-between gap-2">
       <div>
         <p class="text-base font-semibold text-ink-gray-9">{{ __('Background notifications') }}</p>
-        <p class="mt-1 text-sm text-ink-gray-5">{{ __('Enable this browser and send a test notification even when OneChat is closed. Automatic call and message alerts are not enabled yet.') }}</p>
+        <p class="mt-1 text-sm text-ink-gray-5">{{ __('Enable this browser for background call and message alerts. Delivery depends on browser and operating-system permissions.') }}</p>
       </div>
-      <Badge :theme="current ? 'green' : 'gray'" :label="current ? __('Enrolled') : __('Not enrolled')" />
+      <Badge :theme="current ? 'green' : 'gray'" :label="current ? (automatic ? __('Alerts enabled') : __('Test only')) : __('Not enrolled')" />
     </div>
     <div class="mt-3 flex flex-wrap gap-2">
-      <Button :disabled="!ready || busy" :loading="busy" :label="current ? __('Renew this device') : __('Enable this device')" @click="enable" />
+      <Button :disabled="!ready || busy" :loading="busy" :label="current && automatic ? __('Renew this device') : __('Enable automatic alerts')" @click="enable" />
       <Button variant="subtle" :disabled="!current || busy" :label="__('Send background test')" @click="sendTest" />
       <Button variant="subtle" :disabled="!current || busy" :label="__('Disable this device')" @click="disable" />
       <Button variant="ghost" :disabled="busy" :label="__('Refresh devices')" @click="refresh" />
@@ -31,6 +31,7 @@ import { Badge, Button, call } from 'frappe-ui'
 import { translate as __ } from '@/translation'
 const METHOD = 'onechat.workspace.push_devices.'
 const ready = ref(false), busy = ref(false), current = ref(null), devices = ref([])
+const automatic = ref(false)
 const hint = ref('Checking device readiness.')
 let registration, publicKey
 function bytes(key) {
@@ -41,7 +42,7 @@ async function idOf(subscription) {
   return Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(subscription.endpoint))), b=>b.toString(16).padStart(2,'0')).join('')
 }
 async function refresh() {
-  ready.value=false; current.value=null
+  ready.value=false; current.value=null; automatic.value=false
   if (!window.isSecureContext || !('serviceWorker' in navigator) || !('PushManager' in window) || !('Notification' in window)) {
     hint.value='This browser does not support Web Push in its current context.';return
   }
@@ -56,6 +57,7 @@ async function refresh() {
     }
     const id=await idOf(await registration.pushManager.getSubscription())
     current.value=rows.some(row=>row.id===id) ? id : null
+    automatic.value=Boolean(rows.find(row=>row.id===id)?.automatic_alerts)
     ready.value=true
     hint.value=Notification.permission==='denied' ? 'Browser notifications are blocked in site settings.' : 'Enrollment is optional and expires after 30 days.'
   } catch {hint.value='Could not check background notification readiness.'}
@@ -69,9 +71,9 @@ async function enable() {
     if (!sub) sub=await registration.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:bytes(publicKey)})
     const expected=bytes(publicKey), existing=sub.options?.applicationServerKey
     if (!existing || new Uint8Array(existing).length!==expected.length || !new Uint8Array(existing).every((b,i)=>b===expected[i])) {hint.value='This browser has a subscription for a different key. Revoke it before enrolling.';return}
-    await call(METHOD+'enroll',{subscription:JSON.stringify(sub.toJSON())})
+    await call(METHOD+'enroll',{subscription:JSON.stringify(sub.toJSON()), automatic_alerts:1})
     await refresh()
-    hint.value='This device is enrolled. Send a background test to verify delivery.'
+    hint.value='Automatic alerts enabled for this device. Send a background test to verify delivery.'
   } catch {hint.value='Enrollment failed. Check browser permission or existing account ownership.'}
   finally {busy.value=false}
 }
@@ -92,7 +94,7 @@ async function sendTest() {
   busy.value=true
   try {
     const result=await call('onechat.workspace.push_delivery.test',{device_id:current.value})
-    hint.value=({accepted:'Push service accepted the test. Check your system notifications.',expired:'Subscription expired; enroll this device again.',rate_limited:'Wait 30 seconds before another test.',not_ready:'Device or site identity is not ready.',failed:'Push service rejected the test or was unreachable.'})[result.state] || 'Test unavailable.'
+    hint.value=({accepted:'Push service accepted the test. Check your system notifications.',expired:'Subscription expired; enroll this device again.',rate_limited:'Wait 30 seconds before another test.',not_ready:'Device or site identity is not ready.',failed:'Push service rejected the test or was unreachable.',unknown:'Delivery outcome is unknown. Check system notifications.'})[result.state] || 'Test unavailable.'
     if(result.state==='expired') await refresh()
   } catch {hint.value='Unable to send the background test.'}
   finally {busy.value=false}
