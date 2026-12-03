@@ -18,7 +18,7 @@ TYPES = ("all", "calls", "chats", "active", "missed")
 Greatest = CustomFunction("GREATEST", ["left", "right"])
 
 
-def visible_calls():
+def scoped_calls():
     """Mirror agent.visible, plus the Inbox view preferences and native permissions."""
     call = frappe.qb.DocType(CALL)
     user = frappe.session.user
@@ -34,6 +34,12 @@ def visible_calls():
     condition &= (IfNull(call.queue_team, "") == "") | call.queue_team.isin(teams or [""])
     condition &= ((call.status != "Queued") | (IfNull(call.queue_user, "") == "") |
                   (call.queue_user == user))
+    return call, condition
+
+
+def visible_calls():
+    call, condition = scoped_calls()
+    user = frappe.session.user
     stamp = Coalesce(call.ended_at, call.started_at, call.creation)
     query = frappe.qb.from_(call)
     missed = ValueWrapper(0)
