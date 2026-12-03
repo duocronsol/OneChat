@@ -228,3 +228,7 @@ Follow docs/UNIFIED_FLOW_DESIGN.md for the revised development sequence.
 ## Transactional IVR handoff — B23
 
 - Persist the bounded validated published graph on the internal restricted call record in the same transaction as accepted status and after-commit IVR scheduling. Never persist SDP, digits or provider data in this snapshot. Claim under the call row lock, consume once, and clear on terminal/expiry paths. Duplicate or late jobs must not run or terminate an already claimed call. A crashed worker expires rather than replaying uncertain effects. Never rebuild from a newer publication. Do not expose the snapshot in call history/agent API. Deployment must drain existing live calls before changing the handoff contract.
+
+## Hash-locked neural staging — B24
+
+- Use the versioned platform-specific wheel lock, require SHA-256 checks and binary wheels, no implicit dependencies or source builds. Stage in a new private persistent owner-managed candidate directory, verify both model hashes, package pins, pip check, imports and an actual synthetic speech render before promotion. Do not mutate the active runtime or rely on a temporary directory as the production install. Full host-managed download, lifecycle and native publication integration remain required.
