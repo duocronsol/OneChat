@@ -8,6 +8,7 @@
  "field_order": [
   "record_key",
   "kind",
+  "channel_visibility",
   "title",
   "created_by_identity",
   "roster_signature",
@@ -28,6 +29,14 @@
    "fieldtype": "Select",
    "options": "DM\nGroup\nChannel",
    "reqd": 1
+  },
+  {
+   "fieldname": "channel_visibility",
+   "label": "Channel visibility",
+   "fieldtype": "Select",
+   "options": "Private\nPublic",
+   "default": "Private",
+   "search_index": 1
   },
   {
    "fieldname": "title",
