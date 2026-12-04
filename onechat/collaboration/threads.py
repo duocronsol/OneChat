@@ -176,7 +176,7 @@ def describe(doc, ident):
         title = next((r["name"] for r in members if not r["self"]), _("Direct message"))
     return {"name": doc.name, "kind": doc.kind, "title": title,
             "can_post": doc.kind!="DM" or len(members)==2,
-            "can_recover_owner": doc.kind!="DM" and not any(m["role"]=="Owner" for m in members) and any(m["self"] and m["role"]=="Moderator" for m in members),
+            "can_recover_owner": doc.kind!="DM" and not any(m.member_role=="Owner" for m in member_rows(doc.name)) and any(m["self"] and m["role"]=="Moderator" for m in members),
             "channel_visibility": doc.get("channel_visibility") or "Private",
             "channel_team": doc.get("channel_team"),
             "last_activity": doc.last_activity, "activity_seq": doc.activity_seq or 0,
