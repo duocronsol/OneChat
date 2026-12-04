@@ -12,9 +12,10 @@ PAGE = 40
 def status():
     from onechat.workspace.session import require_app_user
     require_app_user()
-    from onechat.collaboration import media
+    from onechat.collaboration import media, channels
     enabled=bool(t.enabled() and t.registered(frappe.session.user))
-    return {"enabled":enabled,"attachments":bool(enabled and media.ready())}
+    return {"enabled":enabled,"attachments":bool(enabled and media.ready()),
+            "public_channels":bool(enabled and channels.enabled())}
 
 
 @frappe.whitelist(methods=["POST"])
