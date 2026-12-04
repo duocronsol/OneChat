@@ -18,11 +18,16 @@
         icon="lucide-list-checks"
         :label="selecting ? __('Stop selecting') : __('Select conversations')"
         :tooltip="selecting ? __('Stop selecting') : __('Select conversations')"
-        :disabled="!inbox.rows.length && !selecting"
+        :disabled="(!inbox.rows.length || !showExternal) && !selecting"
         @click="toggleSelecting"
       />
     </div>
 
+    <div v-if="internalInbox.enabled" class="flex shrink-0 items-center gap-1 px-3 pb-2" role="group" :aria-label="__('Conversation type')">
+      <Button v-for="kind in types" :key="kind.value" size="sm" :variant="internalInbox.type===kind.value?'subtle':'ghost'" :label="__(kind.label)" :aria-pressed="internalInbox.type===kind.value" @click="chooseType(kind.value)" />
+      <span class="flex-1" />
+      <Button variant="ghost" size="sm" icon="lucide-plus" :label="__('New internal conversation')" @click="newConversation" />
+    </div>
     <div class="flex shrink-0 flex-wrap gap-1 px-3 pb-2" role="group" :aria-label="__('Conversation activity')">
       <Button v-for="filter in activityFilters" :key="filter.value" size="sm"
         :variant="inbox.activity === filter.value ? 'subtle' : 'ghost'"
@@ -31,15 +36,15 @@
     </div>
 
     <ScrollArea ref="scrollArea" class="min-h-0 flex-1" :viewport-class="compact ? 'px-1 pb-4' : 'px-1.5 pb-4'">
-      <ListSkeleton v-if="!inbox.loaded && inbox.loading" :rows="8" class="px-1.5" />
+      <ListSkeleton v-if="!combined.length && (inbox.loading || internalInbox.loading)" :rows="8" class="px-1.5" />
 
-      <div v-else-if="inbox.error && !inbox.rows.length" class="px-1.5 pt-2">
+      <div v-else-if="inbox.error && !combined.length && showExternal" class="px-1.5 pt-2">
         <EmptyState compact icon="lucide-cloud-off" :title="__('Could not load conversations')" :description="inbox.error">
           <Button variant="subtle" :label="__('Try again')" @click="loadConversations()" />
         </EmptyState>
       </div>
 
-      <div v-else-if="!inbox.rows.length" class="px-1.5 pt-2">
+      <div v-else-if="!combined.length" class="px-1.5 pt-2">
         <EmptyState compact :icon="empty.icon" :title="empty.title" :description="empty.description">
           <Button v-if="inbox.search" variant="subtle" :label="__('Clear search')" @click="query = ''" />
         </EmptyState>
@@ -47,23 +52,20 @@
 
       <template v-else>
         <nav class="flex flex-col gap-0.5" :aria-label="__('Conversations')">
-          <ConversationRow
-            v-for="row in inbox.rows"
-            :key="row.name"
-            :row="row"
-            :active="row.name === active"
-            :compact="compact"
-            :selectable="selecting"
-            :selected="picked.has(row.name)"
-            @toggle="pick(row.name)"
-          />
+          <template v-for="item in combined" :key="item.type+':'+item.row.name">
+            <InternalConversationRow v-if="item.type==='internal'" :row="item.row" :active="item.row.name===activeInternal"/>
+            <ConversationRow v-else :row="item.row" :active="item.row.name===active" :compact="compact"
+              :selectable="selecting" :selected="picked.has(item.row.name)" @toggle="pick(item.row.name)" />
+          </template>
         </nav>
 
         <div ref="sentinel" class="flex h-12 items-center justify-center">
           <Spinner v-if="inbox.loading" class="size-4 text-ink-gray-5" />
-          <Button v-else-if="inbox.hasMore" variant="ghost" size="sm" :label="__('Load more')" @click="loadMoreConversations" />
+          <Button v-else-if="showExternal&&inbox.hasMore" variant="ghost" size="sm" :label="__('Load more')" @click="loadMoreConversations" />
         </div>
+        <Button v-if="showInternal&&internalInbox.next" class="w-full" variant="ghost" size="sm" :label="__('Load more internal conversations')" :loading="internalInbox.loading" @click="loadInternal(inbox,true)" />
       </template>
+      <p v-if="showInternal&&internalInbox.error" class="p-2 text-xs text-ink-red-7">{{ internalInbox.error }}</p>
     </ScrollArea>
 
     <div v-if="selecting" class="flex shrink-0 items-center gap-1 border-t border-outline-gray-2 bg-surface-base px-2 py-1.5">
@@ -115,6 +117,10 @@
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { Button, Dropdown, FormControl, ScrollArea, Spinner, debounce, toast } from 'frappe-ui'
 import ConversationRow from './ConversationRow.vue'
+import InternalConversationRow from './InternalConversationRow.vue'
+import {useRoute,useRouter} from 'vue-router'
+import {internalInbox,checkInternal,loadInternal,internalAllowed,externalAllowed,compatibleScope,setConversationType,refreshInternalCounts} from '@/data/internalInbox'
+import {useSocket} from '@/data/socket'
 import EmptyState from '@/components/Common/EmptyState.vue'
 import ListSkeleton from '@/components/Common/ListSkeleton.vue'
 import ResolveDialog from './ResolveDialog.vue'
@@ -131,6 +137,7 @@ import {
   loadResolveRules,
   setFilters,
   setActivity,
+  setChannel,
 } from '@/data/inbox'
 import { session } from '@/data/session'
 import { errorMessage } from '@/utils/format'
@@ -139,11 +146,19 @@ import { translate as __ } from '@/translation'
 
 defineProps({
   active: { type: String, default: null },
+  activeInternal: { type: String, default: null },
   compact: { type: Boolean, default: false },
 })
 
 const activityFilters = [{value:'all',label:'All'}, {value:'chats',label:'Chats'}, {value:'calls',label:'Calls'}, {value:'active',label:'Active calls'}, {value:'missed',label:'Missed calls'}]
 const query = ref(inbox.search)
+const route=useRoute(),router=useRouter()
+const types=[{value:'all',label:'All'},{value:'internal',label:'Internal'},{value:'external',label:'External'}]
+const showInternal=computed(()=>internalAllowed(inbox)&&!selecting.value)
+const showExternal=computed(()=>externalAllowed(inbox))
+const combined=computed(()=>{const rows=[...(showExternal.value?inbox.rows.map(row=>({type:'external',row})):[]),...(showInternal.value?internalInbox.rows.map(row=>({type:'internal',row})):[])];return rows.sort((a,b)=>{const ap=a.type==='internal'&&a.row.pinned,bp=b.type==='internal'&&b.row.pinned;if(ap!==bp)return bp?1:-1;const x=String(a.row.last_activity||a.row.last_activity_at||a.row.last_message_at||''),y=String(b.row.last_activity||b.row.last_activity_at||b.row.last_message_at||'');return y.localeCompare(x)||a.type.localeCompare(b.type)||a.row.name.localeCompare(b.row.name)})})
+async function chooseType(value){if(selecting.value)toggleSelecting();if(value==='internal'&&!compatibleScope(inbox)){if(inbox.channel)setChannel(null);await router.push({name:'Inbox'})}setConversationType(value)}
+function newConversation(){internalInbox.newDialog++;if(route.name!=='InternalConversations')router.push({name:'InternalConversations',query:route.query})}
 const selecting = ref(false)
 const busy = ref(false)
 const picked = ref(new Set())
@@ -313,6 +328,7 @@ const empty = computed(() => {
   }
 
   if (inbox.activity !== 'all') return {icon:'lucide-filter',title:__('No matching conversations'),description:__('Try another activity filter or view.')}
+  if(internalInbox.type==='internal' && compatibleScope(inbox))return {icon:'lucide-users',title:__('No matching internal conversations'),description:__('Start a new conversation or change your filters.')}
   const base = EMPTY_STATUS[inbox.status] || EMPTY[inbox.view] || EMPTY.all
   if (inbox.label) {
     return {
@@ -338,7 +354,7 @@ watch(
 
     observer = new IntersectionObserver(
       (entries) => {
-        if (entries.some((entry) => entry.isIntersecting)) loadMoreConversations()
+        if (showExternal.value && entries.some((entry) => entry.isIntersecting)) loadMoreConversations()
       },
       { root: scrollArea.value?.viewportElement || null, rootMargin: '200px' },
     )
@@ -347,9 +363,9 @@ watch(
   { flush: 'post' },
 )
 
-onMounted(() => {
-  if (!agents.data) agents.fetch()
-})
-
-onBeforeUnmount(() => observer?.disconnect())
+let socket,timer,alive=true
+function refreshInternal(){if(document.visibilityState==='visible'){loadInternal(inbox);refreshInternalCounts()}}
+watch(()=>[inbox.view,inbox.status,inbox.link,inbox.label,inbox.channel,inbox.activity,inbox.search,internalInbox.type],()=>{if(!compatibleScope(inbox)&&internalInbox.type==='internal')setConversationType('all');loadInternal(inbox)})
+onMounted(async()=>{if(!agents.data)agents.fetch();if(await checkInternal()&&alive){refreshInternal();socket=useSocket();socket.on('onechat_internal_activity',refreshInternal);timer=setInterval(refreshInternal,15000)}})
+onBeforeUnmount(()=>{alive=false;observer?.disconnect();clearInterval(timer);socket?.off('onechat_internal_activity',refreshInternal)})
 </script>

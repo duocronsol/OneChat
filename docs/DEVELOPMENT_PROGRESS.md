@@ -882,3 +882,38 @@ ahead of file/voice upload and combined list to ship a coherent set of
 internal text features without weakening attachment access controls.
 Final Vite/PWA build passed (129 precache entries,
 job job_01M8ZSCW5J00BVMS3T1T6YEWNS); schema and site checks still gated.
+
+## B76 deployment follow-up
+PR #55 merged 4a5f2b32f8dfdf1333bed9c5498d121bed85cdc3. Portal schema
+and rollback-only productivity checks passed (job
+job_01M8ZSK2SM003GDQH24AF3K6H7); deployment and HTTP/assets/registered
+agent filter readiness passed (job job_01M8ZSN15600GEXWJ716K6KVBT).
+No real audio or browser UAT.
+
+## B77–B79 — unified softphone and Inbox UX
+User feedback supersedes separate internal menu and modal dialer.
+B77: persistent floating non-modal panel with explicit close/minimize,
+restore, native keypad, selected destination and directory icon. B78:
+same-panel sliding Internal/External phonebook, extensions and availability,
+permission-visible paged external contacts excluding explicit User/Employee
+links or exact agent email. No fuzzy matching or outbound call. Click row
+or phone icon to select, conversation navigation available. Call action
+disabled pending actual transport; existing inbound voice handling untouched.
+B79: one native conversation list on both detail routes, All/Internal/
+External filter, typed row icons, preview, internal Open/Unread/Mentions
+and activity filters, aggregate Open/Unread counts; old internal links
+remain usable. Internal data not persisted in customer list cache; customer
+bulk actions remain external-only. Independent source pages sorted together
+as loaded; full server-merged cursor, common composer, internal archive/
+status and other workflow parity remain pending. Roadmap UX-01–06 added and
+cross-linked. No schema changes. 402 Python and 24 Node checks passed
+(job job_01M8ZW54K1005Z66B0D71H2X42). Rollback-only actual Portal
+permission and activity integration passed in job job_01M8ZW91SZ005DHVK2EZNTBQYM.
+Final build, exact identity exclusion verification and asset rollout gated.
+Original B77+ files/voice notes/alerts deferred behind these requested UX
+increments, not removed. No Raven or provider configuration changes.
+Final Vite/PWA build (131 precache entries) passed in job
+job_01M8ZWABKC00WW4K2SWTMGSWT3. Expanded verified identity-link query
+and actual site rollback-only check passed in job
+job_01M8ZWCS3C00QR7RYFKMV7QNG3. No new schema. Browser visual/interaction
+acceptance still required.

@@ -1,7 +1,6 @@
 <template>
   <AppHeader v-if="!threadOnly" :tail="tail">
     <template #actions>
-      <Button v-if="internalAvailable" variant="ghost" icon-left="lucide-users" :label="__('Internal')" @click="router.push({name:'InternalConversations'})" />
       <Button
         variant="ghost"
         icon="lucide-refresh-cw"
@@ -63,8 +62,7 @@
 import EmptyStateIllustration from '@/components/Common/EmptyStateIllustration.vue'
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { BottomSheet, Button, call } from 'frappe-ui'
-import { embedded } from '@/data/embed'
+import { BottomSheet, Button } from 'frappe-ui'
 import AppHeader from '@/components/Layouts/AppHeader.vue'
 import ContactPanel from '@/components/Inbox/ContactPanel.vue'
 import ConversationList from '@/components/Inbox/ConversationList.vue'
@@ -84,8 +82,6 @@ const props = defineProps({
 const route = useRoute()
 const router = useRouter()
 const ui = useUI()
-const internalAvailable=ref(false)
-onMounted(async()=>{if(!embedded){try{internalAvailable.value=!!(await call('onechat.collaboration.api.status')).enabled}catch{}}})
 
 const panelOpen = ref(readPanel())
 const listOpen = ref(readList())

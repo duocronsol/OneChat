@@ -9,6 +9,9 @@ operational inbox. Prefer composable call/chat/activity filters.
 
 ## Design rules
 
+- Follow [Softphone and Inbox UX](SOFTPHONE_AND_INBOX_UX.md) (UX-01–06): persistent non-modal dialer, integrated internal/external phonebook, capability-gated outgoing calls and live controls, shared filtered Inbox with typed row icons. User direction 2026-12-04 supersedes separate internal navigation.
+
+
 - Conversation-first internal collaboration: see [Internal Collaboration
   Roadmap](INTERNAL_COLLABORATION_ROADMAP.md). Native direct messages, groups
   and channels share the Inbox and typed activity timeline with external

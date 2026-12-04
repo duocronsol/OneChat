@@ -15,7 +15,7 @@ const routes = [
     path: '/internal/:thread?',
     name: 'InternalConversations',
     component: () => import('@/pages/InternalConversations.vue'),
-    meta: { section: 'inbox', title: 'Internal conversations', fixed: true, internal: true },
+    meta: { section: 'inbox', title: 'Conversations', fixed: true, internal: true },
   },
   {
     path: '/calls',

@@ -33,6 +33,7 @@
             <ChannelIcon channel="Instagram" class="size-3.5" />
           </span>
         </Tooltip>
+        <span v-if="!isInstagram(row)" class="lucide-message-circle size-3.5 shrink-0 text-ink-gray-5" :title="__('External conversation')" />
         <LabelBadges v-if="row.labels?.length" :names="row.labels" :max="3" dots />
         <span class="flex-1" />
         <Tooltip
