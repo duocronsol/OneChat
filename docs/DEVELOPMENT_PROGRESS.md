@@ -1067,3 +1067,13 @@ Node tests passed (job job_01M90DEFNK0006DYBVG1AXGTSN).
 Combined unittest discovery is not valid for these stand-alone Frappe
 mock harnesses; isolated rerun resolved the discovery contamination.
 Draft PR #63 tracks B103–111. Live Portal remains on c1b79f0 (B102).
+
+
+### B111 continued — external search, account previews and delayed delivery
+- Candidate PR #63 now enforces account restrictions and native document permissions in external message/note search; unread queries and active channel discovery respect account restrictions.
+- Suppress aggregate last-message preview, unread count and activity timestamp when all known account history is hidden. Do not fall back to an aggregate from a different account.
+- Follow-up, SLA and payment alerts reauthorize recipients at delivery time. Payment tests include denied-recipient coverage.
+- New repeatable rollback-only check: tools/check_external_search_alert_security_site.py. On Portal's actual database using isolated candidate checkout a50a58e, external search/history, hidden aggregate preview/timestamp/unread scope, delayed follow-up recipient scope, payment recipient scope and synthetic fixture rollback passed (job job_01M90FCNM900NT4B805Z5FP0RX). No provider delivery. Initial payment test cache mock interfered with permission checks; corrected harness uses an isolated test key with cleanup.
+- Final candidate compile and 415/415 standalone Python regression checks passed. These are not the full Frappe integration suite. SLA delivery-specific acceptance, native REST contact aggregate/child-field privacy and separate HTTP/browser tests remain pending.
+- Previous internal revocation changes remain preserved in the separate Pilot development working tree (six modified files; prior commit/push was blocked). They are not yet incorporated in this PR. Do not treat separate candidate evidence as a combined release certification.
+- B111 stays open; B112 remains gated. No production migration or visibility-setting change.
