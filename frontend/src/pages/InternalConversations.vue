@@ -62,7 +62,10 @@
               <span class="lucide-phone size-5 text-ink-gray-6" aria-hidden="true"/>
               <div><p class="text-sm font-medium">{{ __('Internal call') }} · {{ __(row.call_status||'Unknown') }}</p><p class="text-xs text-ink-gray-5">{{ formatDateTime(row.creation) }}</p></div>
             </div>
-            <p v-else class="text-center text-xs text-ink-gray-5">{{ __(row.kind) }} · {{ formatDateTime(row.creation) }}</p>
+            <div v-else class="mx-auto max-w-lg text-center text-xs text-ink-gray-5">
+              <p>{{ membershipEventLabel(row) }} · {{ formatDateTime(row.creation) }}</p>
+              <p v-if="row.membership_audit?.previous_role||row.membership_audit?.new_role" class="mt-0.5">{{ [row.membership_audit.previous_role,row.membership_audit.new_role].filter(Boolean).map(r=>__(r)).join(' → ') }}</p>
+            </div>
           </div>
         </div>
       </div>
@@ -305,6 +308,12 @@ const policyKind=computed(()=>policyKinds[createKind.value]||null)
 const directoryKind=computed(()=>createKind.value==='Public'||!!policyKind.value)
 const teamOptions=computed(()=>[{label:__('Select restriction'),value:''},...channelTeams.value.map(t=>({label:t.title,value:t.name}))])
 let policyGeneration=0
+function membershipEventLabel(row){
+  const a=row.membership_audit
+  if(!a)return __(row.kind)
+  const reasons={created:'Initial membership',invited:'Member invited',self_join:'Member joined',removed:'Member removed',left:'Member left',offboard:'Employee offboarded',team_removed:'Team access revoked',policy_revoked:'Eligibility revoked',dm_reopened:'Direct conversation reopened',role_changed:'Role changed',ownership_transfer:'Ownership transferred',ownership_recovery:'Ownership recovered'}
+  return [__(reasons[a.reason]||row.kind),a.target,row.author].filter(Boolean).join(' · ')
+}
 function channelKindLabel(kind){return ({'Team restricted':'Team channel','Role restricted':'Role channel','Department restricted':'Department channel',Public:'Public channel',Private:'Private channel'})[kind]||'Private channel'}
 let channelGeneration=0
 const kindOptions=computed(()=>[{label:__('Direct message'),value:'DM'},{label:__('Private group'),value:'Group'},{label:__('Private channel'),value:'Channel'},...(publicChannels.value?[{label:__('Public channel'),value:'Public'}]:[]),...(restrictedChannels.value?[{label:__('Team-restricted channel'),value:'Restricted'}]:[]),...(roleChannels.value?[{label:__('Role-restricted channel'),value:'Role'}]:[]),...(departmentChannels.value?[{label:__('Department-restricted channel'),value:'Department'}]:[])])
