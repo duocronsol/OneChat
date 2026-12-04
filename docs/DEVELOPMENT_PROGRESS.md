@@ -1121,3 +1121,13 @@ These are implementation increments within the existing roadmap, not ten newly a
 - Public channel creation and browse/search/paginated join UI, stale-response invalidation (a06511e, ffc71de).
 - Isolated migrated DocTypes and six public channel acceptance checks (15cbceb); all six plus previous nineteen security checks passed (job job_01M90N94CX00AEARQHDM92CSNM). Fixture data rolled back.
 - Final regression/build job job_01M90NADVJ00QDZTYF7M76XJEF started at ffc71de; record terminal results separately. No production changes. Restricted team/role/department channels, full employee offboarding and authenticated browser/device acceptance remain pending. SEC-07 partial; B111/B112 remain gated. PR #63 remains the candidate.
+
+
+### SEC-07 — team-restricted channels (2026-12-04)
+- Previous public-channel production build and 415 Python / 26 frontend regressions confirmed passing (ffc71de).
+- Team restriction metadata and central policy service (e9c519d, 606b6f3).
+- Enforced team eligibility on thread access, membership, invitations, governance, native team saves and linked team deletion (b57744b, 245452a, b446a92, 9325d13).
+- Team-scoped directory, creation and explicit self-join; permission-scoped list/count/alert/mention paths (e74752d, 18093ad, d80e396, 240bb08).
+- Restricted channel creator UI with eligible-team selector (f3e69c7); isolated acceptance runner (bfb0053).
+- At bfb0053: all 31 isolated security checks passed (6 restricted, 6 public, 19 baseline), job job_01M90XS3NC008Z0JBP6Q9QMDY1. All 415 standalone Python checks, 26 frontend tests and Vite/PWA build passed, job job_01M90XTF5400SVY26FDP1CRFN2 (132 precache entries).
+- Updated security roadmap at 06a8bd4. SEC-07 partial: role/department eligibility, provisioning, owner recovery, low-level mutation and concurrency checks remain. Authenticated browser/device tests and B111/B112 release gate remain outstanding; no production change, merge or feature activation. Public/restricted directory remains opt-in.
