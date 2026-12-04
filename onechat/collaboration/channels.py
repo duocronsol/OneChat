@@ -17,10 +17,24 @@ def restricted_enabled():
     return bool(enabled() and channel_policy.ready())
 
 
+def capabilities():
+    return {"restricted_channels":restricted_enabled(),
+        "role_channels":bool(enabled() and channel_policy.role_ready()),
+        "department_channels":bool(enabled() and channel_policy.department_ready())}
+
+
 @frappe.whitelist(methods=["POST"])
 def eligible_teams():
     user=actor()
     return {"rows":channel_policy.teams(user) if restricted_enabled() else []}
+
+
+@frappe.whitelist(methods=["POST"])
+def eligible_targets(kind: str):
+    user=actor()
+    if kind not in channel_policy.RESTRICTIONS:
+        t.deny()
+    return {"rows":channel_policy.targets(kind,user)}
 
 
 def actor():
@@ -38,7 +52,8 @@ def discover(query="", after=None):
         frappe.throw(_("Invalid channel search."))
     ident = t.identity(user) or ""
     restriction, params = channel_policy.scope(user)
-    kinds = "(\'Public\',\'Team restricted\')" if restricted_enabled() else "(\'Public\')"
+    # Scope predicate denies unsupported/malformed restricted policies.
+    kinds = "(\'Public\',\'Team restricted\',\'Role restricted\',\'Department restricted\')"
     rows = frappe.db.sql("""
         select th.name, th.title, coalesce(m.active,0) as joined
         from `tabOneChat Thread` th
@@ -53,23 +68,30 @@ def discover(query="", after=None):
 
 
 @frappe.whitelist(methods=["POST"])
-def create(title: str, nonce: str, team=None):
+def create(title: str, nonce: str, team=None, role=None, department=None):
     user = actor()
     if (not isinstance(title,str) or not 1 <= len(title.strip()) <= 100 or
         any(c in title for c in "<>\x00") or not isinstance(nonce,str) or not keys.NONCE.fullmatch(nonce)):
         frappe.throw(_("Invalid channel details."))
-    if team is not None and (not isinstance(team,str) or not restricted_enabled() or not channel_policy.eligible_team(team,user)):
+    selected=[(kind,value) for kind,value in ((channel_policy.RESTRICTED,team),
+        (channel_policy.ROLE,role),(channel_policy.DEPARTMENT,department)) if value is not None]
+    if len(selected)>1:
         t.deny()
-    visibility = channel_policy.RESTRICTED if team is not None else "Public"
+    visibility,target=selected[0] if selected else ("Public",None)
+    if selected and not channel_policy.eligible_target(visibility,target,user):
+        t.deny()
+    policy={field:None for field in channel_policy.FIELDS.values()}
+    if selected:
+        policy[channel_policy.FIELDS[visibility]]=target
     ident = t.identity(user,create=True)
     name = keys.digest("onechat:public-channel:v1",ident,nonce)
     if frappe.db.get_value(t.THREAD,name,"name",for_update=True):
         doc,_,_ = t.access(name,user,lock=True)
-        if doc.kind!="Channel" or doc.channel_visibility!=visibility or (doc.get("channel_team") or None)!=team or doc.title!=title.strip():
+        if doc.kind!="Channel" or doc.channel_visibility!=visibility or any((doc.get(f) or None)!=v for f,v in policy.items()) or doc.title!=title.strip():
             t.deny()
         return t.describe(doc,ident)
     doc = frappe.get_doc({"doctype":t.THREAD,"record_key":name,"kind":"Channel",
-        "channel_visibility":visibility,"channel_team":team,"title":title.strip(),"created_by_identity":ident,
+        "channel_visibility":visibility,**policy,"title":title.strip(),"created_by_identity":ident,
         "last_activity":now_datetime()}).insert(ignore_permissions=True)
     t.add_member_row(name,ident,"Owner")
     activity.invalidate(doc)
@@ -81,7 +103,7 @@ def join(thread: str):
     user = actor()
     ident = t.identity(user,create=True)
     doc = t.lock_thread(thread)
-    if doc.kind!="Channel" or doc.channel_visibility not in ("Public",channel_policy.RESTRICTED) or not channel_policy.eligible(doc,user):
+    if doc.kind!="Channel" or doc.channel_visibility not in ("Public",*channel_policy.RESTRICTIONS) or not channel_policy.eligible(doc,user):
         t.deny()
     key = keys.member_key(thread,ident)
     old = frappe.db.get_value(t.MEMBER,key,["active","join_blocked"],as_dict=True,for_update=True)
