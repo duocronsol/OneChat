@@ -44,6 +44,7 @@
         @click="onboarding.show()"
       />
       <SidebarRailItem :label="__('Search')" variant="ghost" icon="lucide-search" @click="ui.openSearch" />
+      <SidebarRailItem :label="__('Dial pad')" variant="ghost" icon="lucide-grid-3x3" :active="ui.dialerDialog" @click="ui.dialerDialog = true" />
       <NotificationsBell rail />
       <SidebarRailItem
         :label="__('Settings')"

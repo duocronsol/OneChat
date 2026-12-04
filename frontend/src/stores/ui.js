@@ -4,6 +4,7 @@ import { ref } from 'vue'
 export const useUI = defineStore('ui', () => {
   const settingsDialog = ref(false)
   const searchDialog = ref(false)
+  const dialerDialog = ref(false)
   const settingsTab = ref('preferences')
   const settingsDirect = ref(false)
   const sidebarCollapsed = ref(false)
@@ -35,6 +36,7 @@ export const useUI = defineStore('ui', () => {
   return {
     settingsDialog,
     searchDialog,
+    dialerDialog,
     settingsTab,
     settingsDirect,
     sidebarCollapsed,
