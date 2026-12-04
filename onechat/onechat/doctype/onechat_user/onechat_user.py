@@ -1,5 +1,6 @@
 import frappe
 from frappe.model.document import Document
+from frappe.utils import cint
 
 AGENT = "OneChat User"
 APP_ROLES = ("OneChat Agent", "OneChat Admin", "OneChat Manager")
@@ -33,10 +34,13 @@ class OneChatUser(Document):
 
 	def on_update(self):
 		before = self.get_doc_before_save()
-		if before and bool(before.enabled) != bool(self.enabled):
-			if not self.enabled:
-				from onechat.collaboration.lifecycle import offboard
-				offboard(self.user)
+		if not cint(self.enabled):
+			# Idempotent on every disabled save; repair stale memberships even
+			# if a prior integration changed the enabled flag out of band.
+			from onechat.collaboration.lifecycle import offboard
+			offboard(self.user)
+			invalidate_agent_access(self.user)
+		elif before and not cint(before.enabled):
 			invalidate_agent_access(self.user)
 
 	def on_trash(self):
