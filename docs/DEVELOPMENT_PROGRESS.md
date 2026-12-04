@@ -1100,3 +1100,15 @@ These are implementation increments within the existing roadmap, not ten newly a
 - Conservative native field policy: ordinary agents use scoped OneChat projections rather than raw aggregate/child fields even when all accounts are permitted; native managers retain oversight. Check installed custom DocPerm overrides and real migrated native REST/list/Desk, including filter/order side channels and native Notification Log outside OneChat. Existing downloaded content cannot be recalled.
 - SEC-08/09 partial: targeted browser revocation implemented, but permanent membership intervals, explicit rejoin/ownership recovery, actual socket delivery/peer-device tests, group calling and media revocation are not certified. Public/restricted channels remain pending.
 - PR #63 remains draft, B111 remains open pending isolated migrated schema plus separate authenticated HTTP/browser sessions. B112 not executed. Portal continues at c1b79f0 (B102); no Meta or live configuration changes. Do not count these ten increments as ten closed roadmap milestones.
+
+
+### B111/B112 — release hardening and isolated acceptance (2026-12-04)
+- 9eb2d53: bind reply/reaction enrichment to exact account and contact; separate permission-aware interactive single-message reads from trusted webhook projection.
+- 93cc3aa / 0e60eb3: native Notification Log permission query and document checks protect linked OneChat conversations/messages/notes; unrelated log types remain outside this restriction.
+- 5c1846e / 5a74048: permission-scoped label counts, source-document authorization for realtime payloads, identifier-free refresh fallback.
+- 4b8ece9: clear inbox snapshots and cached count data on reconnect.
+- Created disposable isolated Frappe 16.61.0 + OneChat site on Pilot, separate MariaDB and Redis, scheduler disabled, no copied Portal records or provider setup. Actual installed field permlevels and governance Select metadata verified.
+- 89b19b5 / aa4824a: isolated schema acceptance runner with rollback-only non-login fixture users and corrected realtime fallback assertion. All 19 checks passed at aa4824a (job job_01M90JZRM100FQ6CYW2DMJ8K7A).
+- 415/415 standalone Python regression checks passed at 4b8ece9 (job job_01M90JWSE300A57G9Z5E8ZJ6WG); 26/26 Node tests and candidate Vite/PWA build completed, 132 precache entries. Later changes were test scripts only. The full Frappe integration suite and specific new enrichment/label/native log direct-resource cases still need coverage.
+- Separate authenticated HTTP/browser test provisioning was blocked by the execution environment. Production preflight was also blocked. No merge, backup, production migration, deployment or live configuration change this cycle. Portal observed at c1b79f0 / B102, HTTP 200 before changes. B111 partial, B112 pending. Do not count isolated database acceptance as live browser certification.
+- Eight code/test commits plus isolated provisioning and acceptance constitute ten work increments, not ten closed roadmap batches. Public/restricted channels, lifecycle and conference work remain on the roadmap.
