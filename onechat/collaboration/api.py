@@ -16,7 +16,7 @@ def status():
     enabled=bool(t.enabled() and t.registered(frappe.session.user))
     return {"enabled":enabled,"attachments":bool(enabled and media.ready()),
             "public_channels":bool(enabled and channels.enabled()),
-            "restricted_channels":bool(enabled and channels.restricted_enabled())}
+            **{k:bool(enabled and v) for k,v in channels.capabilities().items()}}
 
 
 @frappe.whitelist(methods=["POST"])
