@@ -64,3 +64,25 @@ def leave(thread:str):
     activity.append(doc,key,"Member removed",ident)
     activity.invalidate(doc,revoked=(user,))
     return {"ok":True}
+
+
+@frappe.whitelist(methods=["POST"])
+def recover_ownership(thread:str):
+    """An existing eligible moderator can explicitly recover orphan ownership.
+    No administrator override, no self-promotion while an active owner exists.
+    """
+    from onechat.collaboration import channel_policy
+    user=t.actor()
+    doc,ident,member=t.access(thread,user,lock=True)
+    if doc.kind=="DM" or member.member_role!="Moderator":
+        t.deny()
+    for row in t.member_rows(thread,lock=True):
+        if row.member_role=="Owner":
+            # Require lifecycle reconciliation of the old owner first; do not
+            # allow two active Owner rows even if one owner is disabled.
+            t.deny()
+    if not channel_policy.eligible(doc,user):
+        t.deny()
+    frappe.db.set_value(t.MEMBER,member.name,"member_role","Owner")
+    event(doc,ident,ident,"Ownership transferred")
+    return {"ok":True}
