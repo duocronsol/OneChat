@@ -28,6 +28,8 @@ const {incoming,active,busy,muted,remote,error,accept,reject,end,toggleMute}=api
 const audio=ref(null),expanded=ref(true)
 let socket,timer,ring,desktop,alive=true
 function refresh(){api.refresh()}
+function revoke(){void api.revoke()}
+async function recheck(){await api.status();if(!api.enabled.value)api.cleanup();else refresh()}
 watch(()=>incoming.value?.name,key=>{
  clearInterval(ring);desktop?.close();desktop=null
  if(key){const open=()=>router.push({name:'InternalConversations',params:{thread:incoming.value?.thread}})
@@ -35,6 +37,6 @@ watch(()=>incoming.value?.name,key=>{
 })
 watch([remote,audio],async()=>{await nextTick();if(audio.value){audio.value.srcObject=remote.value;if(remote.value)audio.value.play().catch(()=>{})}})
 function leaving(e){if(active.value||busy.value){e.preventDefault();e.returnValue=''}}
-onMounted(async()=>{await api.status();if(!alive||!api.enabled.value)return;socket=useSocket();socket.on('onechat_internal_call',refresh);socket.on('connect',refresh);window.addEventListener('focus',refresh);window.addEventListener('beforeunload',leaving);let n=0;timer=setInterval(()=>{if(active.value)api.tick();else if(++n%3===0)api.refresh()},1000);refresh()})
-onBeforeUnmount(()=>{alive=false;clearInterval(timer);clearInterval(ring);desktop?.close();socket?.off('onechat_internal_call',refresh);socket?.off('connect',refresh);window.removeEventListener('focus',refresh);window.removeEventListener('beforeunload',leaving);api.cleanup()})
+onMounted(async()=>{await api.status();if(!alive)return;socket=useSocket();socket.on('onechat_internal_call',refresh);socket.on('onechat_agent_access_changed',revoke);socket.on('connect',recheck);window.addEventListener('focus',refresh);window.addEventListener('beforeunload',leaving);let n=0;timer=setInterval(()=>{if(active.value)api.tick();else if(++n%3===0)api.refresh()},1000);refresh()})
+onBeforeUnmount(()=>{alive=false;clearInterval(timer);clearInterval(ring);desktop?.close();socket?.off('onechat_internal_call',refresh);socket?.off('onechat_agent_access_changed',revoke);socket?.off('connect',recheck);window.removeEventListener('focus',refresh);window.removeEventListener('beforeunload',leaving);api.cleanup()})
 </script>
