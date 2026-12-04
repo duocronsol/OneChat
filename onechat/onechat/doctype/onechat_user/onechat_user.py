@@ -31,6 +31,14 @@ class OneChatUser(Document):
 	def before_insert(self):
 		self.user_owner = frappe.session.user
 
+	def on_update(self):
+		before = self.get_doc_before_save()
+		if before and bool(before.enabled) != bool(self.enabled):
+			invalidate_agent_access(self.user)
+
+	def on_trash(self):
+		invalidate_agent_access(self.user)
+
 	def after_delete(self):
 		if self.user:
 			user = frappe.get_doc("User", self.user)
@@ -52,6 +60,16 @@ class OneChatUser(Document):
 					if part
 				]
 			)
+
+
+def invalidate_agent_access(user):
+	"""No content in permission-change notifications; delivery is post-commit."""
+	from onechat.inbox.visibility import invalidate_access
+	if not user or user == "Guest":
+		return
+	invalidate_access([user])
+	frappe.publish_realtime("onechat_internal_access_changed", {}, user=user, after_commit=True)
+	frappe.publish_realtime("onechat_agent_access_changed", {}, user=user, after_commit=True)
 
 
 def has_app_role(user_doc):
@@ -77,6 +95,7 @@ def activate(user):
 	name = frappe.db.get_value(AGENT, {"user": user})
 	if name:
 		frappe.db.set_value(AGENT, name, "enabled", 1)
+		invalidate_agent_access(user)
 	else:
 		create_agent(frappe.get_doc("User", user))
 
