@@ -103,9 +103,17 @@ def run():
             print("external_account_specific_message_history PASS")
             frappe.set_user(a)
             assert not v.allowed({"assigned_to": None, "team": None}, "Guest")
+            publish.reset_mock()
             v.broadcast("b111_probe", {"secret": tag}, assigned_a, "unused", removed={"removed": assigned_a})
-            calls = [call for call in publish.call_args_list if call.args and call.args[0] == "b111_probe"]
-            assert calls and all(call.kwargs.get("user") != c and not call.kwargs.get("room") for call in calls)
+            calls = publish.call_args_list
+            assert calls and all(not call.kwargs.get("room") for call in calls)
+            for user in (a,b):
+                assert any(call.kwargs.get("user")==user and call.args[0] in ("b111_probe","onechat_access_changed") for call in calls)
+            for call in calls:
+                if call.args[0]=="b111_probe":
+                    assert call.kwargs.get("user") != c
+                else:
+                    assert call.args == ("onechat_access_changed", {})
             print("external_realtime_recipient_scope PASS")
             thread = api.create_group([b, c], tag, "Channel", secrets.token_hex(16))["name"]
             invalid(lambda: governance.leave(thread))
