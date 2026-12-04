@@ -79,6 +79,9 @@ def access(thread, user, lock=False):
     doc = lock_thread(thread) if lock else frappe.get_doc(THREAD, thread) if frappe.db.exists(THREAD, thread) else None
     if not doc:
         deny()
+    from onechat.collaboration import channel_policy
+    if not channel_policy.eligible(doc,user):
+        deny()
     member = membership(thread, ident, lock)
     # No administrative bypass, even for a known thread identifier.
     return doc, ident, member
@@ -156,10 +159,11 @@ def member_rows(thread, active=True, lock=False):
 
 
 def describe(doc, ident):
+    from onechat.collaboration import channel_policy
     members = []
     for member in member_rows(doc.name):
         user = frappe.db.get_value(IDENTITY, member.identity, "user")
-        if user and registered(user):
+        if user and registered(user) and channel_policy.eligible(doc,user):
             label = frappe.db.get_value("OneChat User", {"user": user}, "full_name") or user
             members.append({"user": user, "name": label, "role": member.member_role,
                             "self": member.identity == ident})
@@ -168,6 +172,7 @@ def describe(doc, ident):
         title = next((r["name"] for r in members if not r["self"]), _("Direct message"))
     return {"name": doc.name, "kind": doc.kind, "title": title,
             "channel_visibility": doc.get("channel_visibility") or "Private",
+            "channel_team": doc.get("channel_team"),
             "last_activity": doc.last_activity, "activity_seq": doc.activity_seq or 0,
             "members": members}
 
