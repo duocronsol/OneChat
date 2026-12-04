@@ -1232,6 +1232,9 @@ browser allocation and separate-agent two-way audio UAT. Existing active
 Portal revision remains 9711b53; no relay provisioning or activation.
 419 standalone Python tests, 35 Node tests and Vite/PWA production build
 (132 precache entries) passed at 8ea4f11, job job_01M91ANX4X008TQ52C3AWS3S05.
-The new isolated acceptance job was rejected by the account's 4-concurrent-job
-limit and has not yet run. PR #67 remains a candidate; do not count this as
-24 closed roadmap milestones or real browser/audio certification.
+After an initial four-job concurrency limit, all 61 isolated DB checks passed
+at 8ea4f11, job job_01M91AWY7K00BZV733AWXHFHJ8 (51 prior + 5 grouped
+inbox + 5 internal readiness checks, including fixture rollback). No new
+code after the verified candidate; later commits are documentation.
+No real TURN allocation, authenticated browser UAT or two-device audio
+certification. These are implementation increments, not 24 closed milestones.
