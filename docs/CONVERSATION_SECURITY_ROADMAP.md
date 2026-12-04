@@ -121,3 +121,22 @@ team changes, authenticated browser/realtime and device acceptance
 remain unverified or pending. Owner removal revokes access without
 automatically elevating another user; use explicit ownership transfer
 before changing the owner's team. No production activation or deployment.
+
+
+## SEC-08/09 lifecycle increment — 2026-12-04
+
+PR #64 recovers post-merge PR #63 commits and adds native agent disable/delete
+membership closure, explicit own-DM reopening at the current sequence, read-only
+incomplete DMs, moderator-only explicit orphan ownership recovery and current
+membership-interval checks for one-to-one signaling. The scheduled sweep closes
+revoked sessions. No silent restoration of historical messages or privileges.
+An orphan with no active moderator still requires a deliberate recovery design;
+do not grant a manager/administrator membership bypass. No multiparty calls
+or Raven replacement certification yet.
+
+38 isolated DB checks and 415 Python / 26 frontend regressions passed at
+830bc43, with production build success. Earlier fixture failure was traced to
+OneChat User autoname inconsistency and corrected. Browser/HTTP authenticated
+multi-agent and separate-device media acceptance remain open. Any explicitly
+authorized code rollout must preserve live feature flags and provider account
+configuration, and be separately recorded; it does not certify the open gates.
