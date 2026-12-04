@@ -216,11 +216,12 @@ def mark_read(thread: str, sequence):
 def inbox_counts():
     user=t.actor()
     ident=t.identity(user)
+    totals={kind:{"open":0,"unread":0,"mentions":0} for kind in ("Channel","Group","DM")}
     if not ident:
-        return {"open":0,"unread":0,"mentions":0}
+        return {"open":0,"unread":0,"mentions":0,"by_kind":totals}
     restriction, scope_params = channel_policy.scope(user)
     result=frappe.db.sql("""
-      select count(*) as open_count,
+      select th.kind,count(*) as open_count,
         coalesce(sum(case when exists(select 1 from `tabOneChat Thread Activity` a
           where a.thread=m.thread and a.activity_seq>greatest(m.joined_seq,m.read_seq)
           and a.actor_identity!=m.identity and a.kind in ('Message','Call')) then 1 else 0 end),0) as unread,
@@ -228,5 +229,8 @@ def inbox_counts():
           where a.thread=m.thread and a.activity_seq>greatest(m.joined_seq,m.read_seq)
           and a.kind='Message' and locate(%s,a.mentions_json)>0) then 1 else 0 end),0) as mentions
       from `tabOneChat Thread Member` m join `tabOneChat Thread` th on th.name=m.thread where m.identity=%s and m.active=1
-      """+restriction,('"'+ident+'"',ident,*scope_params),as_dict=True)[0]
-    return {"open":int(result.open_count),"unread":int(result.unread),"mentions":int(result.mentions)}
+      """+restriction+" group by th.kind",('"'+ident+'"',ident,*scope_params),as_dict=True)
+    for row in result:
+        if row.kind in totals:
+            totals[row.kind]={"open":int(row.open_count),"unread":int(row.unread),"mentions":int(row.mentions)}
+    return {**{key:sum(row[key] for row in totals.values()) for key in ("open","unread","mentions")},"by_kind":totals}
