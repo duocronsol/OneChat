@@ -1,0 +1,150 @@
+"""Private site-local one-to-one call ledger service.
+
+Not a whitelisted API, not a media adapter. No production entrypoint until
+signaling, shared capacity, authenticated device claims and expiry scheduling
+are qualified. No SDP, ICE candidates or device credentials stored here.
+"""
+import hashlib
+import re
+
+import frappe
+from frappe import _
+from frappe.utils import get_datetime, now_datetime
+
+from onechat.calling import extensions, session_state as state
+
+DOCTYPE = "OneChat Call Session"
+NONCE = re.compile(r"[0-9a-f]{32}\Z")
+KEY = re.compile(r"[0-9a-f]{64}\Z")
+
+
+def _deny():
+    frappe.throw(_("Call is not available."), frappe.PermissionError)
+
+
+def _registered(user):
+    from onechat.calling.direct_agent import registered
+    return registered(user)
+
+
+def _lock(key):
+    if not isinstance(key, str) or not KEY.fullmatch(key):
+        _deny()
+    rows = frappe.db.sql("select name from `tabOneChat Call Session` where name=%s for update", (key,))
+    return frappe.get_doc(DOCTYPE, key, for_update=True) if rows else None
+
+
+def _role(doc, user):
+    if user == doc.caller:
+        return "caller"
+    if user == doc.callee:
+        return "callee"
+    _deny()
+
+
+def _capacity(user, now):
+    from onechat.calling.reservations import capacity_conflict
+    if capacity_conflict(user, "", now, locking=True):
+        return False
+    # Treat stale sessions as busy until explicitly expired under the call
+    # lock. This avoids accidentally creating two overlapping conversations.
+    for field in ("caller", "callee"):
+        if frappe.db.sql(
+            f"select name from `tabOneChat Call Session` where {field}=%s "
+            "and status in ('Ringing','Connecting','Connected') for update", (user,)
+        ):
+            return False
+    return True
+
+
+def public(doc):
+    return {field: doc.get(field) for field in (
+        "name", "transport", "caller", "callee", "caller_extension",
+        "callee_extension", "status", "deadline", "accepted_at",
+        "connected_at", "ended_at",
+    )}
+
+
+def create(caller, extension, nonce):
+    """Trusted caller identity supplied by the future authenticated adapter."""
+    from onechat.calling.reservations import lock_user, available_agent
+    extensions.validate_number(extension)
+    if not isinstance(nonce, str) or not NONCE.fullmatch(nonce) or not _registered(caller):
+        _deny()
+    key = hashlib.sha256(f"{caller}\n{nonce}".encode()).hexdigest()
+    existing = frappe.db.get_value(DOCTYPE, key, ["caller", "callee", "callee_extension"], as_dict=True)
+    if existing and (existing.caller != caller or existing.callee_extension != extension):
+        _deny()
+    callee = existing.callee if existing else frappe.db.get_value(extensions.DOCTYPE, {"extension": extension}, "user")
+    if not callee or callee == caller or not _registered(callee):
+        _deny()
+    # Same lock order as WhatsApp claims, deterministic for opposite dials.
+    for user in sorted((caller, callee)):
+        lock_user(user)
+    if not _registered(caller) or not _registered(callee):
+        _deny()
+    old = _lock(key)
+    if old:
+        if old.caller != caller or old.callee != callee or old.callee_extension != extension:
+            _deny()
+        return public(old)
+    # Snapshot and revalidate the mapping after locking the extension rows.
+    numbers = {u: frappe.db.get_value(extensions.DOCTYPE, u, "extension", for_update=True)
+               for u in sorted((caller, callee))}
+    if not numbers[caller] or numbers[callee] != extension:
+        _deny()
+    if not available_agent(caller) or not available_agent(callee):
+        frappe.throw(_("Agent is unavailable."))
+    now = now_datetime()
+    if not all(_capacity(u, now) for u in (caller, callee)):
+        frappe.throw(_("Agent is busy."))
+    doc = frappe.get_doc({"doctype": DOCTYPE, "session_key": key,
+        "transport": "Internal", "caller": caller, "callee": callee,
+        "caller_extension": numbers[caller], "callee_extension": extension,
+        "status": "Ringing", "deadline": state.phase_deadline("Ringing", now)})
+    doc.insert(ignore_permissions=True)
+    return public(doc)
+
+
+def get(key, user):
+    """Participant-scoped projection; no general document read access."""
+    if not _registered(user) or not isinstance(key, str) or not KEY.fullmatch(key):
+        _deny()
+    if not frappe.db.exists(DOCTYPE, key):
+        _deny()
+    doc = frappe.get_doc(DOCTYPE, key)
+    _role(doc, user)
+    return public(doc)
+
+
+def _apply(doc, action, role):
+    now = now_datetime()
+    try:
+        changes = state.advance(doc.status, action, role, now,
+                                get_datetime(doc.deadline) if doc.deadline else None)
+    except state.StateError:
+        frappe.throw(_("Call action is not available."))
+    if changes:
+        doc.update(changes)
+        doc.save(ignore_permissions=True)
+    return public(doc)
+
+
+def participant_action(key, user, action):
+    if action not in ("accept", "reject", "cancel", "hangup") or not _registered(user):
+        _deny()
+    doc = _lock(key)
+    if not doc:
+        _deny()
+    role = _role(doc, user)
+    return _apply(doc, action, role)
+
+
+def service_action(key, action):
+    """Trusted media adapter/expiry worker only; never expose this via RPC."""
+    if action not in ("media_connected", "media_failed", "expire"):
+        raise ValueError("Invalid service action")
+    doc = _lock(key)
+    if not doc:
+        return None
+    return _apply(doc, action, "service")

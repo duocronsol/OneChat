@@ -1,0 +1,106 @@
+{
+ "doctype": "DocType",
+ "name": "OneChat Call Session",
+ "module": "OneChat",
+ "engine": "InnoDB",
+ "autoname": "field:session_key",
+ "naming_rule": "By fieldname",
+ "field_order": [
+  "session_key",
+  "transport",
+  "caller",
+  "callee",
+  "caller_extension",
+  "callee_extension",
+  "status",
+  "deadline",
+  "accepted_at",
+  "connected_at",
+  "ended_at"
+ ],
+ "fields": [
+  {
+   "fieldname": "session_key",
+   "label": "Session key",
+   "fieldtype": "Data",
+   "reqd": 1,
+   "unique": 1
+  },
+  {
+   "fieldname": "transport",
+   "label": "Transport",
+   "fieldtype": "Select",
+   "options": "Internal",
+   "reqd": 1,
+   "default": "Internal"
+  },
+  {
+   "fieldname": "caller",
+   "label": "Caller",
+   "fieldtype": "Link",
+   "options": "User",
+   "reqd": 1,
+   "search_index": 1
+  },
+  {
+   "fieldname": "callee",
+   "label": "Callee",
+   "fieldtype": "Link",
+   "options": "User",
+   "reqd": 1,
+   "search_index": 1
+  },
+  {
+   "fieldname": "caller_extension",
+   "label": "Caller extension",
+   "fieldtype": "Data",
+   "reqd": 1
+  },
+  {
+   "fieldname": "callee_extension",
+   "label": "Callee extension",
+   "fieldtype": "Data",
+   "reqd": 1
+  },
+  {
+   "fieldname": "status",
+   "label": "Status",
+   "fieldtype": "Select",
+   "options": "Ringing\nConnecting\nConnected\nRejected\nCancelled\nMissed\nFailed\nCompleted",
+   "reqd": 1,
+   "default": "Ringing",
+   "search_index": 1
+  },
+  {
+   "fieldname": "deadline",
+   "label": "Phase deadline",
+   "fieldtype": "Datetime",
+   "search_index": 1
+  },
+  {
+   "fieldname": "accepted_at",
+   "label": "Accepted at",
+   "fieldtype": "Datetime"
+  },
+  {
+   "fieldname": "connected_at",
+   "label": "Connected at",
+   "fieldtype": "Datetime"
+  },
+  {
+   "fieldname": "ended_at",
+   "label": "Ended at",
+   "fieldtype": "Datetime"
+  }
+ ],
+ "permissions": [],
+ "track_changes": 0,
+ "allow_rename": 0,
+ "creation": "2026-12-04 00:00:00.000000",
+ "modified": "2026-12-04 00:00:00.000000",
+ "modified_by": "Administrator",
+ "owner": "Administrator",
+ "sort_field": "creation",
+ "sort_order": "DESC",
+ "index_web_pages_for_search": 0
+}
