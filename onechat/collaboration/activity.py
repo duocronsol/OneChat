@@ -129,7 +129,8 @@ def change_member(thread, user, target, adding):
         if old.member_role == "Owner" or (member.member_role=="Moderator" and old.member_role!="Member"):
             t.deny()
         values={"active":0,"removed_at":now_datetime()}
-        if doc.get("channel_visibility") in ("Public","Team restricted") and frappe.db.has_column(t.MEMBER,"join_blocked"):
+        from onechat.collaboration import channel_policy
+        if doc.get("channel_visibility") in ("Public",*channel_policy.RESTRICTIONS) and frappe.db.has_column(t.MEMBER,"join_blocked"):
             values["join_blocked"]=1
         frappe.db.set_value(t.MEMBER,key,values)
         kind = "Member removed"
