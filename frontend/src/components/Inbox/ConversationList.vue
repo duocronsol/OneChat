@@ -75,7 +75,7 @@
               <span :class="expanded(section.kind,section.rows,activeInternal)?'lucide-chevron-down':'lucide-chevron-right'" class="size-3.5 shrink-0" aria-hidden="true"/>
               <span :class="section.icon" class="size-4 shrink-0" aria-hidden="true"/>
               <span class="min-w-0 flex-1 truncate">{{ __(section.label) }}</span>
-              <span v-if="section.unread" class="rounded-full bg-surface-green-2 px-1.5 text-xs text-ink-green-3 tabular-nums" :title="__('Unread conversations loaded')">{{ section.unread }}</span>
+              <span v-if="section.unread" class="rounded-full bg-surface-green-2 px-1.5 text-xs text-ink-green-3 tabular-nums" :title="section.exactUnread?__('Unread conversations'):__('Unread conversations loaded')">{{ section.unread }}</span>
             </button>
             <Button size="sm" variant="ghost" icon="lucide-plus" :label="__('New conversation')+' — '+__(section.label)" @click="newConversation(section.createKind)"/>
           </div>
@@ -182,7 +182,11 @@ const types=[{value:'all',label:'All'},{value:'internal',label:'Internal'},{valu
 const showInternal=computed(()=>internalAllowed(inbox)&&!selecting.value)
 const showExternal=computed(()=>externalAllowed(inbox))
 const externalRows=computed(()=>showExternal.value?inbox.rows:[])
-const visibleSections=computed(()=>showInternal.value?INTERNAL_SECTIONS.map(section=>({...section,...internalInbox.sections[section.kind],unread:loadedUnread(internalInbox.sections[section.kind].rows)})):[])
+const visibleSections=computed(()=>showInternal.value?INTERNAL_SECTIONS.map(section=>{
+  const state=internalInbox.sections[section.kind],totals=internalInbox.counts.by_kind?.[section.kind]
+  const exactUnread=!!totals&&!inbox.search&&inbox.activity==='all'&&['all','unread'].includes(inbox.view)
+  return {...section,...state,exactUnread,unread:exactUnread?totals.unread:loadedUnread(state.rows)}
+}):[])
 const collapsed=ref({})
 function expanded(kind,rows,active){return sectionExpanded(collapsed.value,kind,active,rows,inbox.search)}
 function toggleSection(kind){collapsed.value={...collapsed.value,[kind]:!collapsed.value[kind]}}
