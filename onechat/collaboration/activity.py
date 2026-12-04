@@ -138,6 +138,8 @@ def change_member(thread, user, target, adding):
     signature = keys.roster([m.identity for m in members]) if len(members) >= 2 else None
     doc.roster_signature = signature
     event_key = keys.digest("onechat:membership-event:v1",thread,target_ident,str(int(doc.activity_seq or 0)+1))
-    append(doc,event_key,kind,ident)
+    from onechat.collaboration import audit
+    append(doc,event_key,kind,ident,**audit.fields(target_ident,"invited" if adding else "removed",
+        previous=None if adding else old.member_role,new="Member" if adding else None))
     invalidate(doc, extra=(target,), revoked=() if adding else (target,))
     return {"ok":True}
