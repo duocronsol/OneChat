@@ -65,6 +65,24 @@ class TestIVRStaging(TestCase):
 			self.assertEqual(send.call_count, 2)
 
 
+	def test_preparation_retries_snapshot_conflict_before_provider_action(self):
+		class Deadlock(Exception): pass
+		class Timeout(Exception): pass
+		doc=SimpleNamespace(status="Ringing",prepared=0,account="a")
+		with patch.object(ledger.frappe,"QueryDeadlockError",Deadlock,create=True), patch.object(ledger.frappe,"QueryTimeoutError",Timeout,create=True), patch.object(ledger,"enabled",return_value=True), patch.object(ledger,"lock",side_effect=[Deadlock(),doc]) as lock, patch.object(ledger,"account_enabled",return_value=True), patch.object(ledger.frappe.db,"rollback") as rollback, patch.object(ledger.time,"sleep"):
+			self.assertIs(ledger.preparation_lock("call"),doc)
+			self.assertEqual(lock.call_count,2)
+			rollback.assert_called_once_with()
+
+	def test_retry_does_not_reopen_terminal_call(self):
+		class Deadlock(Exception): pass
+		class Timeout(Exception): pass
+		doc=SimpleNamespace(status="Missed",prepared=0,account="a")
+		with patch.object(ledger.frappe,"QueryDeadlockError",Deadlock,create=True), patch.object(ledger.frappe,"QueryTimeoutError",Timeout,create=True), patch.object(ledger,"enabled",return_value=True), patch.object(ledger,"lock",side_effect=[Deadlock(),doc]), patch.object(ledger,"account_enabled",return_value=True), patch.object(ledger.frappe.db,"rollback"), patch.object(ledger.time,"sleep"), patch.object(ledger,"control") as media, patch("onechat.calling.meta.send") as send:
+			ledger.prepare("call")
+			media.assert_not_called()
+			send.assert_not_called()
+
 	def test_transfer_rejects_unavailable_team_before_media_change(self):
 		doc = SimpleNamespace(agent="agent", status="Connected", account="account", contact="C1")
 		with patch.object(agent, "guard"), patch.object(agent, "lock", return_value=doc), patch.object(agent, "require_visible"), patch.object(agent.frappe, "session", SimpleNamespace(user="agent")), patch.object(agent, "account_enabled", return_value=True), patch.object(ivr, "team_allowed", return_value=False), patch.object(agent.frappe, "throw", side_effect=PermissionError), patch.object(agent, "control") as control:

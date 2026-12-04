@@ -5,6 +5,7 @@ Only strict account+full-number matches are attached to conversations.
 """
 import hashlib
 import re
+import time
 
 import frappe
 from frappe.utils import now_datetime, cint, add_to_date, get_datetime
@@ -100,6 +101,8 @@ def record(account, event):
 		frappe.cache().delete_value("onechat:voice:answer:" + name)
 		frappe.cache().delete_value("onechat:voice:offer:" + name)
 		frappe.enqueue("onechat.calling.ledger.close_media", name=name, enqueue_after_commit=True, queue="short")
+		from onechat.calling.conversation_episode import schedule
+		schedule(doc, name)
 		return
 	if event.event == "connect" and event.sdp_type == "offer" and event.sdp and not doc.offer_received:
 		# Ephemeral SDP only; don't persist it in the ledger or pass it as job arguments.
@@ -118,8 +121,9 @@ def record(account, event):
 		# A signed inbound offer may enter public IVR even without a matched
 		# contact. Agent queues and customer-specific effects stay gated.
 		queues.enqueue_prepare(name)
-	# Queue Inbox bookkeeping after latency-sensitive preparation.
-	if event.event in ("ringing", "connect"):
+	# Do not race an unprepared call with an optional Inbox writer.
+	# The prepared/terminal ledger state schedules projection instead.
+	if event.event in ("ringing", "connect") and getattr(doc, "prepared", False):
 		from onechat.calling.conversation_episode import schedule
 		schedule(doc, name)
 
@@ -137,13 +141,33 @@ def close_media(name):
 		pass
 
 
+def preparation_lock(name):
+	"""Retry only the read/lock preflight, before any media/provider operation.
+
+	MariaDB snapshot conflicts (1020) are translated to QueryDeadlockError
+	by Frappe, but its worker does not retry that wrapper exception.
+	This dedicated job owns its transaction; a fresh transaction is required.
+	"""
+	for attempt in range(4):
+		try:
+			if not enabled():
+				return None
+			doc = lock(name)
+			if not doc or not account_enabled(doc.account) or doc.status != "Ringing" or doc.prepared:
+				return None
+			return doc
+		except (frappe.QueryDeadlockError, frappe.QueryTimeoutError):
+			frappe.db.rollback()
+			if attempt == 3:
+				raise
+			time.sleep(0.05 * (attempt + 1))
+
+
 def prepare(name):
 	from onechat.calling.meta import send
 
-	if not enabled():
-		return
-	doc = lock(name)
-	if not doc or not account_enabled(doc.account) or doc.status != "Ringing" or doc.prepared:
+	doc = preparation_lock(name)
+	if not doc:
 		return
 	offer = frappe.cache().get_value("onechat:voice:offer:" + name)
 	if not offer:
@@ -152,6 +176,8 @@ def prepare(name):
 		doc.ended_at = now_datetime()
 		clear_waiting(doc)
 		doc.save(ignore_permissions=True)
+		from onechat.calling.conversation_episode import schedule
+		schedule(doc, name)
 		return
 	stage = "routing"
 	try:
@@ -200,6 +226,8 @@ def prepare(name):
 	finally:
 		frappe.cache().delete_value("onechat:voice:offer:" + name)
 	doc.save(ignore_permissions=True)
+	from onechat.calling.conversation_episode import schedule
+	schedule(doc, name)
 	if doc.status == "Ringing" and doc.prepared:
 		from onechat.calling.notify import incoming
 		incoming(doc)
@@ -235,6 +263,8 @@ def expire_calls():
 			frappe.cache().delete_value("onechat:voice:offer:" + name)
 			frappe.cache().delete_value("onechat:voice:answer:" + name)
 			frappe.enqueue("onechat.calling.ledger.terminate_media", name=name, enqueue_after_commit=True, queue="short")
+			from onechat.calling.conversation_episode import schedule
+			schedule(doc, name)
 		frappe.db.commit()
 
 

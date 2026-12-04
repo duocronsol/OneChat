@@ -941,3 +941,16 @@ Portal predeployment database backup 146.8 MiB succeeded
 (job job_01M901Q7SS00QTQ7AGNQXN5708). Additive push delivery event_kind
 option reload required. No real alerts, external calls or messages generated
 by the integration test. Production rollout and real-device UAT separate.
+
+## Incoming call hotfix after B84
+Portal live call on 2026-12-04: signed offer received; preparation worker
+raised Frappe QueryDeadlockError (MariaDB 1020, stale snapshot) before
+media preparation/acceptance. Frappe's generic background retry path does
+not catch the translated exception. Bounded fresh-transaction retry of
+preparation preflight only, never replay provider operations. Defer
+optional conversation projection to prepared/terminal state and protect
+against older queued projections. Existing account routing and media
+configuration unchanged. 406 isolated Python tests passed, including
+snapshot retry, terminal-call preservation and projection ordering.
+Real inbound provider call retest still required. Separate message
+status webhook lost-savepoint errors observed; not part of this hotfix.
