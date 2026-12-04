@@ -305,3 +305,32 @@ Per-agent missed-call review receipts are independent of chat unread state and p
 
 - Native IVR Transfer call to team/agent has optional Conversation ownership: keep (default) or assign_unowned. Published policy is frozen per call; invalid values fail publication. Only record intent on a successfully queued IVR offer; clear on unqueue or subsequent manual transfer. Never assign while ringing or negotiating.
 - After-commit deduplicated short-worker check on answer/heartbeat requires sidecar agent peer connected and ICE connected/completed, then reacquires the call lock and verifies the same agent/handoff epoch. Lock contact and recheck account, registered/visible/write-authorized agent and existing team membership. Preserve any existing owner, team, resolved conversation and message state. Record bounded outcome; refresh native Inbox without customer send or external assignment webhook. No connection verification claim for live audio until UAT; very short calls may finish before the job confirms media.
+
+## Conversation-first internal collaboration — user decision 2026-12-04
+
+- Follow docs/INTERNAL_COLLABORATION_ROADMAP.md (COL-01–COL-16), which
+  extends and gates the telephony and unified Inbox roadmaps. OneChat is
+  intended to replace Raven for native internal collaboration; Raven is
+  optional interoperability/migration only, never a dependency.
+- Internal text, voice notes, files and calls belong to the same durable
+  conversation. Resolve/create canonical site-local two-person DM or explicit
+  authorized group/channel before publishing any internal call. A named
+  channel retains identity regardless of call subset or membership changes;
+  ambiguous exact-roster ad hoc groups require explicit selection. Never
+  create fake provider contacts or messages, alter customer SLA/windows, or
+  infer membership from an extension alone.
+- Invite nonmembers only through authorized conversation membership and
+  call-invitation transaction/outbox. Keep conversation membership, call
+  participant/device claims, media legs and customer assignment distinct.
+  DM expansion preserves original private history and continues the same call
+  in a linked authorized group; group expansion retains stable thread ID.
+  New private-group members see history from join by default; channel
+  history exceptions must be explicit/audited. Check membership at read,
+  file, search, notification and media access; revoke on removal/disable.
+- Public internal signaling/dialing is gated on COL-01/02/04/06 identity,
+  membership and call-to-thread activity; multiparty release also requires
+  COL-10/11 and TEL-16/17. Share native Inbox/Thread/Composer, Frappe UI and
+  global call controls. Existing customer messaging and IVR release gates
+  continue. Do not uninstall Raven or migrate its data without explicit
+  approval and acceptance testing. No deployment of code merely to record
+  this design.

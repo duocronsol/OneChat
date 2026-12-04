@@ -791,3 +791,30 @@ User flagged missing agent dial pad. Add native desktop rail and mobile header e
 ## B58–B60 — private internal call session foundation
 
 B58 adds a private additive OneChat Call Session ledger with explicit Internal transport and immutable two-party extension snapshots, independent of WhatsApp records. B59 adds bounded ring (35s) and negotiation (25s) phases, actor-scoped state transitions, truthful accepted versus media-connected timestamps, terminal idempotence and deadline handling. B60 adds trusted service-only create/read/action commands, nonce dedupe, sorted User locks, extension revalidation, registered-agent checks, self-dial rejection, participant scope and advisory/current WhatsApp capacity checks. No whitelisted mutation, SDP/ICE storage, notification, external provider request, scheduler activation or enabled Call button. This is a foundation, not complete TEL-03–05: browser authentication/device claims, reciprocal capacity across transports, real signaling/media, expiry scheduling, multi-leg model and real-device UAT remain pending. Bench-venv regression job job_01M8ZPD47K00YYE9WPAYAAFSG7 passed 395 Python and 21 Node checks; initial system-Python run lacked py_vapid, corrected by using the actual bench venv. Compile and diff checks passed. Schema reload and rollback-only database acceptance script required before deployment acceptance.
+
+## B58–B60 deployment follow-up
+
+PR #52 merged 48b76b187fa44a237355412b6e177b3360ed0217; Portal database
+backup 146.7 MiB and additive schema reload succeeded (job
+job_01M8ZPET4Z004SSFQ24MQCY1DT). The first integration launch used the
+wrong working directory; corrected job job_01M8ZPK05S00AV84DQ5CVBJS9H
+passed participant scope, idempotency, busy policy, actor transitions,
+media gate and expiry on the actual site, all synthetic rows rolled back,
+HTTP 200. No public call endpoint.
+
+## Roadmap revision — conversation-first internal collaboration
+
+2026-12-04 user direction: agent-to-agent and group calls must share the
+native conversation with text messaging; adding call participants must
+also grant conversation membership subject to permissions. Native DMs and
+channels should ultimately replace Raven. Added COL-01–COL-16 in
+[Internal Collaboration Roadmap](INTERNAL_COLLABORATION_ROADMAP.md);
+cross-linked TEL and INBOX roadmaps and AGENTS.md. Reorder delivery so
+thread identity, membership ACLs and call activity linkage gate public
+internal signaling; group membership and conference gates before multiparty.
+Proposed privacy default: expand a DM into linked group without copying
+private history, group membership changes keep group ID, newly added
+private-group members see history from join; named channel ID prevails over
+matching roster. Optional Raven interoperability deferred, no uninstall or
+data migration. Planning only; no additional implementation batches
+completed or live server/media/schema changes required.
