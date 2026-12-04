@@ -126,11 +126,11 @@ def run_graph(graph, transport, resolve_flow=None, *, clock=time.monotonic, slee
 			started = clock()
 			seconds = min(cfg.get("timeout", 30), max(0, deadline - started))
 			if kind == "transfer_user":
-				if not transport.queue_user(cfg["user"], seconds):
+				if not (transport.queue_user(cfg["user"], seconds, assign_on_connect=True) if cfg.get("assign_on_connect") == "assign_unowned" else transport.queue_user(cfg["user"], seconds)):
 					engine.advance("no_answer")
 					continue
 			else:
-				if transport.queue(cfg["team"], seconds) is False:
+				if (transport.queue(cfg["team"], seconds, assign_on_connect=True) if cfg.get("assign_on_connect") == "assign_unowned" else transport.queue(cfg["team"], seconds)) is False:
 					engine.advance("no_answer")
 					continue
 			result = wait(max(0, started + seconds - clock()), transport.claimed)

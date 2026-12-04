@@ -141,6 +141,8 @@ def answer(name: str, sdp: str, reservation_token: str | None = None):
 	if user_row:
 		frappe.db.set_value("OneChat User", user_row, "last_voice_assigned_at", doc.agent_seen_at, update_modified=False)
 	frappe.cache().delete_value("onechat:voice:answer:" + name)
+	from onechat.calling.flow_assignment import schedule
+	schedule(doc)
 	return {"sdp": agent_answer, "call": public(doc)}
 
 
@@ -195,6 +197,8 @@ def heartbeat(name: str):
 	if doc.status in ("Connected", "Held"):
 		doc.agent_seen_at = now_datetime()
 		doc.save(ignore_permissions=True)
+		from onechat.calling.flow_assignment import schedule
+		schedule(doc)
 	return public(doc)
 
 
@@ -240,6 +244,7 @@ def transfer(name: str, team: str):
 		frappe.throw(_("No other authorized agent in this team can access the conversation."))
 	control(doc, "detach_agent")
 	doc.last_transfer_agent = doc.agent
+	doc.assign_on_connect = 0
 	doc.agent = None
 	doc.agent_seen_at = None
 	doc.queue_team = team

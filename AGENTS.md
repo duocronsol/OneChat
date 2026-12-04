@@ -300,3 +300,8 @@ Call ledger remains authoritative. Derive visible call timestamp and active coun
 ## Missed-call reviews — B52
 
 Per-agent missed-call review receipts are independent of chat unread state and provider read receipts. Only authorized matched-contact Missed calls ended within the last 30 days count as outstanding; historical backlog in that window is intentionally visible. Explicit review is idempotent, does not acknowledge other agents' calls, and does not mutate message state. Include review state in Unread and Missed calls filter before pagination, prioritize outstanding calls in the timeline, clean receipts older than 60 days. Unknown caller identity and flow assignment remain separate pending work.
+
+## Flow-driven conversation ownership — B53
+
+- Native IVR Transfer call to team/agent has optional Conversation ownership: keep (default) or assign_unowned. Published policy is frozen per call; invalid values fail publication. Only record intent on a successfully queued IVR offer; clear on unqueue or subsequent manual transfer. Never assign while ringing or negotiating.
+- After-commit deduplicated short-worker check on answer/heartbeat requires sidecar agent peer connected and ICE connected/completed, then reacquires the call lock and verifies the same agent/handoff epoch. Lock contact and recheck account, registered/visible/write-authorized agent and existing team membership. Preserve any existing owner, team, resolved conversation and message state. Record bounded outcome; refresh native Inbox without customer send or external assignment webhook. No connection verification claim for live audio until UAT; very short calls may finish before the job confirms media.
