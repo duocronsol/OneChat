@@ -12,9 +12,10 @@ def before_install():
 
 
 def before_uninstall():
-	roles_to_delete = ["OneChat Agent", "OneChat Manager", "OneChat Admin"]
+	"""Let Frappe remove app-owned modules and DocTypes in dependency order.
 
-	for role_name in roles_to_delete:
-		if frappe.db.exists("Role", role_name):
-			frappe.delete_doc("Role", role_name)
-			frappe.db.commit()  # nosemgrep: frappe-manual-commit - persist role removal during bench uninstall
+	Role records are intentionally retained. They may still be referenced
+	by custom permissions, workflows or integrations outside the app.
+	This hook must not delete anything: Frappe also calls it on dry-run.
+	"""
+	return None
