@@ -10,6 +10,8 @@
   "kind",
   "channel_visibility",
   "channel_team",
+  "channel_department",
+  "channel_role",
   "title",
   "created_by_identity",
   "roster_signature",
@@ -35,7 +37,7 @@
    "fieldname": "channel_visibility",
    "label": "Channel visibility",
    "fieldtype": "Select",
-   "options": "Private\nPublic\nTeam restricted",
+   "options": "Private\nPublic\nTeam restricted\nRole restricted\nDepartment restricted",
    "default": "Private",
    "search_index": 1
   },
@@ -46,6 +48,22 @@
    "options": "OneChat Team",
    "search_index": 1,
    "depends_on": "eval:doc.channel_visibility=='Team restricted'"
+  },
+  {
+   "fieldname": "channel_department",
+   "label": "Eligible department",
+   "fieldtype": "Data",
+   "search_index": 1,
+   "depends_on": "eval:doc.channel_visibility=='Department restricted'",
+   "description": "Department name; validated by the internal channel policy."
+  },
+  {
+   "fieldname": "channel_role",
+   "label": "Eligible role",
+   "fieldtype": "Data",
+   "search_index": 1,
+   "depends_on": "eval:doc.channel_visibility=='Role restricted'",
+   "description": "Role name; validated by the internal channel policy."
   },
   {
    "fieldname": "title",
