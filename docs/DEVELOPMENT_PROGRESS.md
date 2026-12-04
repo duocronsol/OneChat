@@ -1040,3 +1040,7 @@ job_01M905PRJX00X1RXC6807H0D78); initial Vite/PWA build passed
 (job job_01M905NYNM00PQVPD3V1C3JB2T). Database backup completed 147.0 MiB
 (job job_01M905QKPE002ZCSJWAMVPWAXJ). Final build and actual site integration
 after additive private DocType reload required. No provider traffic.
+
+## B103–112 security reprioritization
+
+See [Conversation Security Roadmap](CONVERSATION_SECURITY_ROADMAP.md) SEC-01–10. B103–110 candidate implemented, 415 Python/26 frontend regressions and production build passed; actual multi-user integration blocked, no merge/deployment or live configuration change. B111–112 remain pending; B102 is the last verified deployment. Existing telephony packages retained.

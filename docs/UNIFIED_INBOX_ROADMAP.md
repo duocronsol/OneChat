@@ -71,3 +71,7 @@ Delivery priority: stabilize live calling, establish typed conversation call
 activity and permission rules, then durable receipt identity, projection,
 unread/assignment/list filters, and channel expansion. 12 planned packages;
 do not claim full integration merely because a timeline card is present.
+
+## Release-critical conversation visibility
+
+[Conversation Security Roadmap](CONVERSATION_SECURITY_ROADMAP.md) SEC-01–06 defines the external team/owner/unassigned policy and private internal membership rules. Apply identical authorization to direct access, list, search, counts, media, notifications and stale client data; do not rely on presentation filters.
