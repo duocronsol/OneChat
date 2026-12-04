@@ -1077,3 +1077,26 @@ Draft PR #63 tracks B103–111. Live Portal remains on c1b79f0 (B102).
 - Final candidate compile and 415/415 standalone Python regression checks passed. These are not the full Frappe integration suite. SLA delivery-specific acceptance, native REST contact aggregate/child-field privacy and separate HTTP/browser tests remain pending.
 - Previous internal revocation changes remain preserved in the separate Pilot development working tree (six modified files; prior commit/push was blocked). They are not yet incorporated in this PR. Do not treat separate candidate evidence as a combined release certification.
 - B111 stays open; B112 remains gated. No production migration or visibility-setting change.
+
+
+### B111 / SEC-02,03,08,09 — ten incremental work packages (2026-12-04)
+These are implementation increments within the existing roadmap, not ten newly accepted numbered milestones. Preserve B112 as the release gate.
+
+| Increment | Implementation | Evidence |
+|---|---|---|
+| 1 | Rebase and publish the six preserved private-revocation files | bc7410c; combined acceptance 11/11 |
+| 2 | Native contact aggregate fields use manager-only permlevel 1 | 8c53c4a; candidate metadata overlay |
+| 3 | Raw child account history fields use matching permlevel 1 | 865cb3c; candidate metadata overlay |
+| 4 | Native Message/Note queries and linked-document access deny disabled users | 04dde0c |
+| 5 | Explicit OneChat disable applies even to System Manager; admin/session endpoints guard access | fa91bf4 |
+| 6 | Timeline/detail/related-contact reads respect native document and account permissions | 925ee7d |
+| 7 | Native Desk team changes invalidate membership and account visibility | 7e03ba8 |
+| 8 | Agent disable/delete/reactivation publishes identifier-free targeted invalidation after commit | 46e287f |
+| 9 | Internal call browser revocation closes media and rejects stale incoming data; terminal signaling cleared | a2f1905, 028a1d3, 589324b |
+| 10 | Stored OneChat notification feed, unread count and mark-read recheck current document permission | a08a54c, 6413f5d |
+
+- Combined branch acceptance at bc7410c: 11/11 passed (job job_01M90H6RJJ00TTB1RFQDKVKC63). Repeated at 8c50895 before new tests. New native/lifecycle acceptance at ee4a48f: 6/6 passed (job job_01M90HQG1900CRH8WEY3CR9E7R). Includes native metadata overlay, notification query and count, SLA recipient denial, disabled-admin access and targeted events, team invalidation, rollback. No live metadata migration; notifications/realtime mocked for synthetic tests. Frappe v16 aggregate dict syntax fixed after initial test failure.
+- Combined Python standalone regression suite 415/415, frontend 26/26, Vite/PWA build passed (job job_01M90HNYHE00KH5G739F4KNQFB, frontend identical at ee4a48f; subsequent change only Python aggregate query and test). 132 precache entries.
+- Conservative native field policy: ordinary agents use scoped OneChat projections rather than raw aggregate/child fields even when all accounts are permitted; native managers retain oversight. Check installed custom DocPerm overrides and real migrated native REST/list/Desk, including filter/order side channels and native Notification Log outside OneChat. Existing downloaded content cannot be recalled.
+- SEC-08/09 partial: targeted browser revocation implemented, but permanent membership intervals, explicit rejoin/ownership recovery, actual socket delivery/peer-device tests, group calling and media revocation are not certified. Public/restricted channels remain pending.
+- PR #63 remains draft, B111 remains open pending isolated migrated schema plus separate authenticated HTTP/browser sessions. B112 not executed. Portal continues at c1b79f0 (B102); no Meta or live configuration changes. Do not count these ten increments as ten closed roadmap milestones.
