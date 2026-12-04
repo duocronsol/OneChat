@@ -75,12 +75,15 @@ def validate_publish(graph, team_exists, flow_exists, user_exists=lambda _: Fals
 			bounded_int(config, "retries", 0, 5, 2)
 		if kind == "gather":
 			bounded_int(config, "digits", 1, 12, 4)
+		if kind in ("transfer", "transfer_user"):
+			if type(config.get("assign_on_connect", False)) is not bool:
+				raise GraphError("Invalid assignment policy.")
 		if kind == "transfer":
 			if not team_exists(text_value(config, "team", 140)):
 				raise GraphError("Transfer team is unavailable.")
 			bounded_int(config, "timeout", 5, 120, 30)
 		if kind == "transfer_user":
-			if set(config) - {"user", "timeout"} or not user_exists(text_value(config, "user", 140)):
+			if set(config) - {"user", "timeout", "assign_on_connect"} or not user_exists(text_value(config, "user", 140)):
 				raise GraphError("Choose a registered and authorized OneChat agent.")
 			bounded_int(config, "timeout", 5, 120, 30)
 		if kind == "goto_flow" and not flow_exists(text_value(config, "flow", 140)):
