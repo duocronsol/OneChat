@@ -65,3 +65,29 @@ pending; the candidate is not merged or deployed and the live external
 visibility setting has not been changed. Further security coverage must
 be tested, not inferred from the candidate. Existing telephony, relay,
 conference, transfer and flow-composition work is resequenced, not removed.
+
+
+## SEC-07 public channel increment — 2026-12-04
+
+Candidate adds explicit Public/Private channel visibility, default Private, gated by
+`onechat_public_channels_enabled` plus internal collaboration and schema readiness.
+Public means discoverable by registered enabled OneChat employees only, not by
+guests or unregistered administrators. Discovery exposes channel name/title and
+the caller's membership status, never member lists or message previews.
+Creating a public channel starts with its owner; current cap is 32 members.
+Joining is explicit, transactional and starts at the current activity sequence.
+Voluntary leave permits a new join, with a new history boundary. Owner/moderator
+removal blocks self-join and discovery for the removed person until explicit
+reinvitation; reinvitation resets privilege to Member. No conversion of existing
+private channels to public. The browser uses native-style controls and rejects
+stale directory/creation responses. Public directory creation/join remain off
+by default in production. Turning off the public directory flag stops discovery,
+creation and self-join; existing members retain membership-based access.
+
+Six public-channel checks and the previous nineteen isolated-security checks
+passed on the disposable site with the two updated DocTypes installed
+(job job_01M90N94CX00AEARQHDM92CSNM, candidate 15cbceb).
+No authenticated browser or live socket certification. Restricted role/team/
+department eligibility, provisioning and membership revocation remain pending;
+do not advertise full SEC-07 or Raven replacement. B111/B112 release gates
+remain open. Portal remains on the last verified B102 release.
