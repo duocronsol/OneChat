@@ -1,424 +1,442 @@
 {
-  "doctype": "DocType",
-  "name": "OneChat Voice Call",
-  "module": "OneChat",
-  "engine": "InnoDB",
-  "autoname": "field:call_key",
-  "naming_rule": "By fieldname",
-  "field_order": [
-    "call_key",
-    "account",
-    "call_id",
-    "phone_id",
-    "peer",
-    "contact",
-    "conversation",
-    "status",
-    "agent",
-    "started_at",
-    "accepted_at",
-    "ended_at",
-    "offer_received",
-    "prepared",
-    "agent_seen_at",
-    "queue_team",
-    "queue_user",
-    "ivr_flow",
-    "ivr_revision",
-    "ivr_trace",
-    "provider_accepted",
-    "queue_since",
-    "first_agent_at",
-    "reservation_owner",
-    "reservation_until",
-    "reservation_digest",
-    "answer_deadline",
-    "queue_source",
-    "handoff_count",
-    "transfer_count",
-    "last_handoff_at",
-    "last_transfer_agent",
-    "unified_flow",
-    "call_invitation",
-    "chat_handoff_status",
-    "chat_handoff_text",
-    "chat_handoff_until",
-    "chat_handoff_message",
-    "invitation_routed",
-    "failure_stage",
-    "ivr_started_at",
-    "ivr_frozen_graph",
-    "ivr_first_prompt_at",
-    "caller_ice_state",
-    "caller_peer_state"
-  ],
-  "fields": [
-    {
-      "fieldname": "call_key",
-      "label": "Call key",
-      "fieldtype": "Data",
-      "read_only": 1,
-      "no_copy": 1,
-      "unique": 1,
-      "reqd": 1
-    },
-    {
-      "fieldname": "account",
-      "label": "Account",
-      "fieldtype": "Link",
-      "read_only": 1,
-      "no_copy": 1,
-      "options": "OneChat Account",
-      "reqd": 1
-    },
-    {
-      "fieldname": "call_id",
-      "label": "WhatsApp call ID",
-      "fieldtype": "Small Text",
-      "read_only": 1,
-      "no_copy": 1,
-      "reqd": 1
-    },
-    {
-      "fieldname": "phone_id",
-      "label": "Phone ID",
-      "fieldtype": "Data",
-      "read_only": 1,
-      "no_copy": 1,
-      "reqd": 1
-    },
-    {
-      "fieldname": "peer",
-      "label": "Remote identifier",
-      "fieldtype": "Data",
-      "read_only": 1,
-      "no_copy": 1,
-      "reqd": 1
-    },
-    {
-      "fieldname": "contact",
-      "label": "Conversation",
-      "fieldtype": "Link",
-      "read_only": 1,
-      "no_copy": 1,
-      "options": "OneChat Contact",
-      "search_index": 1
-    },
-    {
-      "fieldname": "conversation",
-      "label": "Conversation",
-      "fieldtype": "Link",
-      "options": "OneChat Conversation",
-      "read_only": 1,
-      "no_copy": 1,
-      "search_index": 1
-    },
-    {
-      "fieldname": "status",
-      "label": "Status",
-      "fieldtype": "Select",
-      "read_only": 1,
-      "no_copy": 1,
-      "options": "Ringing\nIVR\nQueued\nConnected\nHeld\nCompleted\nMissed\nRejected\nFailed",
-      "reqd": 1,
-      "in_list_view": 1,
-      "search_index": 1
-    },
-    {
-      "fieldname": "agent",
-      "label": "Agent",
-      "fieldtype": "Link",
-      "read_only": 1,
-      "no_copy": 1,
-      "options": "User",
-      "search_index": 1
-    },
-    {
-      "fieldname": "started_at",
-      "label": "Started",
-      "fieldtype": "Datetime",
-      "read_only": 1,
-      "no_copy": 1
-    },
-    {
-      "fieldname": "accepted_at",
-      "label": "Accepted",
-      "fieldtype": "Datetime",
-      "read_only": 1,
-      "no_copy": 1
-    },
-    {
-      "fieldname": "ended_at",
-      "label": "Ended",
-      "fieldtype": "Datetime",
-      "read_only": 1,
-      "no_copy": 1
-    },
-    {
-      "fieldname": "offer_received",
-      "label": "Offer received",
-      "fieldtype": "Check",
-      "read_only": 1,
-      "no_copy": 1
-    },
-    {
-      "fieldname": "prepared",
-      "label": "Media prepared",
-      "fieldtype": "Check",
-      "read_only": 1,
-      "no_copy": 1
-    },
-    {
-      "fieldname": "agent_seen_at",
-      "label": "Agent last seen",
-      "fieldtype": "Datetime",
-      "read_only": 1,
-      "no_copy": 1,
-      "search_index": 1
-    },
-    {
-      "fieldname": "queue_team",
-      "label": "Queue team",
-      "fieldtype": "Link",
-      "read_only": 1,
-      "no_copy": 1,
-      "options": "OneChat Team",
-      "search_index": 1
-    },
-    {
-      "fieldname": "ivr_flow",
-      "label": "IVR flow",
-      "fieldtype": "Link",
-      "read_only": 1,
-      "no_copy": 1,
-      "options": "OneChat IVR Flow"
-    },
-    {
-      "fieldname": "ivr_trace",
-      "label": "IVR node types",
-      "fieldtype": "Small Text",
-      "read_only": 1,
-      "no_copy": 1
-    },
-    {
-      "fieldname": "provider_accepted",
-      "label": "Provider accepted",
-      "fieldtype": "Check",
-      "read_only": 1,
-      "no_copy": 1
-    },
-    {
-      "fieldname": "queue_since",
-      "label": "Queue since",
-      "fieldtype": "Datetime",
-      "read_only": 1,
-      "no_copy": 1,
-      "search_index": 1
-    },
-    {
-      "fieldname": "first_agent_at",
-      "label": "First agent connected",
-      "fieldtype": "Datetime",
-      "read_only": 1,
-      "no_copy": 1
-    },
-    {
-      "fieldname": "ivr_revision",
-      "label": "IVR published revision",
-      "fieldtype": "Int",
-      "read_only": 1,
-      "no_copy": 1
-    },
-    {
-      "fieldname": "reservation_owner",
-      "label": "Reserved agent",
-      "fieldtype": "Link",
-      "read_only": 1,
-      "no_copy": 1,
-      "options": "User",
-      "search_index": 1
-    },
-    {
-      "fieldname": "reservation_until",
-      "label": "Reservation expires",
-      "fieldtype": "Datetime",
-      "read_only": 1,
-      "no_copy": 1,
-      "search_index": 1
-    },
-    {
-      "fieldname": "reservation_digest",
-      "label": "Reservation token digest",
-      "fieldtype": "Data",
-      "read_only": 1,
-      "no_copy": 1,
-      "hidden": 1
-    },
-    {
-      "fieldname": "answer_deadline",
-      "label": "Answer deadline",
-      "fieldtype": "Datetime",
-      "read_only": 1,
-      "no_copy": 1,
-      "search_index": 1
-    },
-    {
-      "fieldname": "queue_source",
-      "label": "Queue source",
-      "fieldtype": "Select",
-      "read_only": 1,
-      "no_copy": 1,
-      "options": "\nIVR\nTransfer"
-    },
-    {
-      "fieldname": "handoff_count",
-      "label": "Agent handoffs",
-      "fieldtype": "Int",
-      "read_only": 1,
-      "no_copy": 1,
-      "default": "0"
-    },
-    {
-      "fieldname": "transfer_count",
-      "label": "Blind transfers",
-      "fieldtype": "Int",
-      "read_only": 1,
-      "no_copy": 1,
-      "default": "0"
-    },
-    {
-      "fieldname": "last_handoff_at",
-      "label": "Last handoff",
-      "fieldtype": "Datetime",
-      "read_only": 1,
-      "no_copy": 1
-    },
-    {
-      "fieldname": "last_transfer_agent",
-      "label": "Last transferring agent",
-      "fieldtype": "Link",
-      "options": "User",
-      "read_only": 1,
-      "no_copy": 1
-    },
-    {
-      "fieldname": "unified_flow",
-      "label": "Unified automation flow",
-      "fieldtype": "Link",
-      "options": "OneChat Flow",
-      "read_only": 1,
-      "no_copy": 1
-    },
-    {
-      "fieldname": "call_invitation",
-      "label": "Correlated call invitation",
-      "fieldtype": "Link",
-      "options": "OneChat Call Invitation",
-      "read_only": 1,
-      "no_copy": 1
-    },
-    {
-      "fieldname": "chat_handoff_status",
-      "label": "Chat follow-up status",
-      "fieldtype": "Select",
-      "read_only": 1,
-      "no_copy": 1,
-      "options": "\nPending\nProcessing\nSent\nFailed\nUncertain\nExpired",
-      "search_index": 1
-    },
-    {
-      "fieldname": "chat_handoff_text",
-      "label": "Pending follow-up text",
-      "fieldtype": "Small Text",
-      "read_only": 1,
-      "no_copy": 1,
-      "hidden": 1
-    },
-    {
-      "fieldname": "chat_handoff_until",
-      "label": "Follow-up expiry",
-      "fieldtype": "Datetime",
-      "read_only": 1,
-      "no_copy": 1
-    },
-    {
-      "fieldname": "chat_handoff_message",
-      "label": "Follow-up message",
-      "fieldtype": "Link",
-      "read_only": 1,
-      "no_copy": 1,
-      "options": "OneChat Message"
-    },
-    {
-      "fieldname": "invitation_routed",
-      "label": "Routed by invitation",
-      "fieldtype": "Check",
-      "read_only": 1,
-      "no_copy": 1,
-      "default": "0"
-    },
-    {
-      "fieldname": "queue_user",
-      "label": "Direct agent target",
-      "fieldtype": "Link",
-      "options": "User",
-      "read_only": 1,
-      "no_copy": 1,
-      "search_index": 1
-    },
-    {
-      "fieldname": "failure_stage",
-      "label": "Call failure stage",
-      "fieldtype": "Select",
-      "read_only": 1,
-      "no_copy": 1,
-      "options": "\noffer_expired\nrouting\nmedia_negotiation\nprovider_pre_accept\nprovider_accept\nivr_enqueue\nivr_runtime\nivr_snapshot\nivr_media_connection\nivr_play_request\nivr_playback\nivr_media_control\nended_before_preparation\npreparation_timeout\nprovider_terminated_failed\nended_before_ivr_audio"
-    },
-    {
-      "fieldname": "ivr_started_at",
-      "label": "IVR Worker Started At",
-      "fieldtype": "Datetime",
-      "read_only": 1,
-      "no_copy": 1
-    },
-    {
-      "fieldname": "ivr_frozen_graph",
-      "label": "Internal Frozen IVR Graph",
-      "fieldtype": "Long Text",
-      "hidden": 1,
-      "read_only": 1,
-      "permlevel": 1,
-      "no_copy": 1
-    },
-    {
-      "fieldname": "ivr_first_prompt_at",
-      "label": "First IVR Prompt Completed At",
-      "fieldtype": "Datetime",
-      "read_only": 1,
-      "no_copy": 1
-    },
-    {
-      "fieldname": "caller_ice_state",
-      "label": "Last Caller ICE State",
-      "fieldtype": "Data",
-      "read_only": 1,
-      "no_copy": 1
-    },
-    {
-      "fieldname": "caller_peer_state",
-      "label": "Last Caller Peer State",
-      "fieldtype": "Data",
-      "read_only": 1,
-      "no_copy": 1
-    }
-  ],
-  "permissions": [
-    {
-      "role": "System Manager",
-      "read": 1
-    }
-  ],
-  "sort_field": "creation",
-  "sort_order": "DESC",
-  "track_changes": 0
+ "doctype": "DocType",
+ "name": "OneChat Voice Call",
+ "module": "OneChat",
+ "engine": "InnoDB",
+ "autoname": "field:call_key",
+ "naming_rule": "By fieldname",
+ "field_order": [
+  "call_key",
+  "account",
+  "call_id",
+  "phone_id",
+  "peer",
+  "contact",
+  "conversation",
+  "status",
+  "agent",
+  "started_at",
+  "accepted_at",
+  "ended_at",
+  "offer_received",
+  "prepared",
+  "agent_seen_at",
+  "queue_team",
+  "queue_user",
+  "ivr_flow",
+  "ivr_revision",
+  "ivr_trace",
+  "provider_accepted",
+  "queue_since",
+  "first_agent_at",
+  "reservation_owner",
+  "reservation_until",
+  "reservation_digest",
+  "answer_deadline",
+  "queue_source",
+  "handoff_count",
+  "transfer_count",
+  "last_handoff_at",
+  "last_transfer_agent",
+  "unified_flow",
+  "call_invitation",
+  "chat_handoff_status",
+  "chat_handoff_text",
+  "chat_handoff_until",
+  "chat_handoff_message",
+  "invitation_routed",
+  "failure_stage",
+  "ivr_started_at",
+  "ivr_frozen_graph",
+  "ivr_first_prompt_at",
+  "caller_ice_state",
+  "caller_peer_state",
+  "assign_on_connect",
+  "assignment_outcome"
+ ],
+ "fields": [
+  {
+   "fieldname": "call_key",
+   "label": "Call key",
+   "fieldtype": "Data",
+   "read_only": 1,
+   "no_copy": 1,
+   "unique": 1,
+   "reqd": 1
+  },
+  {
+   "fieldname": "account",
+   "label": "Account",
+   "fieldtype": "Link",
+   "read_only": 1,
+   "no_copy": 1,
+   "options": "OneChat Account",
+   "reqd": 1
+  },
+  {
+   "fieldname": "call_id",
+   "label": "WhatsApp call ID",
+   "fieldtype": "Small Text",
+   "read_only": 1,
+   "no_copy": 1,
+   "reqd": 1
+  },
+  {
+   "fieldname": "phone_id",
+   "label": "Phone ID",
+   "fieldtype": "Data",
+   "read_only": 1,
+   "no_copy": 1,
+   "reqd": 1
+  },
+  {
+   "fieldname": "peer",
+   "label": "Remote identifier",
+   "fieldtype": "Data",
+   "read_only": 1,
+   "no_copy": 1,
+   "reqd": 1
+  },
+  {
+   "fieldname": "contact",
+   "label": "Conversation",
+   "fieldtype": "Link",
+   "read_only": 1,
+   "no_copy": 1,
+   "options": "OneChat Contact",
+   "search_index": 1
+  },
+  {
+   "fieldname": "conversation",
+   "label": "Conversation",
+   "fieldtype": "Link",
+   "options": "OneChat Conversation",
+   "read_only": 1,
+   "no_copy": 1,
+   "search_index": 1
+  },
+  {
+   "fieldname": "status",
+   "label": "Status",
+   "fieldtype": "Select",
+   "read_only": 1,
+   "no_copy": 1,
+   "options": "Ringing\nIVR\nQueued\nConnected\nHeld\nCompleted\nMissed\nRejected\nFailed",
+   "reqd": 1,
+   "in_list_view": 1,
+   "search_index": 1
+  },
+  {
+   "fieldname": "agent",
+   "label": "Agent",
+   "fieldtype": "Link",
+   "read_only": 1,
+   "no_copy": 1,
+   "options": "User",
+   "search_index": 1
+  },
+  {
+   "fieldname": "started_at",
+   "label": "Started",
+   "fieldtype": "Datetime",
+   "read_only": 1,
+   "no_copy": 1
+  },
+  {
+   "fieldname": "accepted_at",
+   "label": "Accepted",
+   "fieldtype": "Datetime",
+   "read_only": 1,
+   "no_copy": 1
+  },
+  {
+   "fieldname": "ended_at",
+   "label": "Ended",
+   "fieldtype": "Datetime",
+   "read_only": 1,
+   "no_copy": 1
+  },
+  {
+   "fieldname": "offer_received",
+   "label": "Offer received",
+   "fieldtype": "Check",
+   "read_only": 1,
+   "no_copy": 1
+  },
+  {
+   "fieldname": "prepared",
+   "label": "Media prepared",
+   "fieldtype": "Check",
+   "read_only": 1,
+   "no_copy": 1
+  },
+  {
+   "fieldname": "agent_seen_at",
+   "label": "Agent last seen",
+   "fieldtype": "Datetime",
+   "read_only": 1,
+   "no_copy": 1,
+   "search_index": 1
+  },
+  {
+   "fieldname": "queue_team",
+   "label": "Queue team",
+   "fieldtype": "Link",
+   "read_only": 1,
+   "no_copy": 1,
+   "options": "OneChat Team",
+   "search_index": 1
+  },
+  {
+   "fieldname": "ivr_flow",
+   "label": "IVR flow",
+   "fieldtype": "Link",
+   "read_only": 1,
+   "no_copy": 1,
+   "options": "OneChat IVR Flow"
+  },
+  {
+   "fieldname": "ivr_trace",
+   "label": "IVR node types",
+   "fieldtype": "Small Text",
+   "read_only": 1,
+   "no_copy": 1
+  },
+  {
+   "fieldname": "provider_accepted",
+   "label": "Provider accepted",
+   "fieldtype": "Check",
+   "read_only": 1,
+   "no_copy": 1
+  },
+  {
+   "fieldname": "queue_since",
+   "label": "Queue since",
+   "fieldtype": "Datetime",
+   "read_only": 1,
+   "no_copy": 1,
+   "search_index": 1
+  },
+  {
+   "fieldname": "first_agent_at",
+   "label": "First agent connected",
+   "fieldtype": "Datetime",
+   "read_only": 1,
+   "no_copy": 1
+  },
+  {
+   "fieldname": "ivr_revision",
+   "label": "IVR published revision",
+   "fieldtype": "Int",
+   "read_only": 1,
+   "no_copy": 1
+  },
+  {
+   "fieldname": "reservation_owner",
+   "label": "Reserved agent",
+   "fieldtype": "Link",
+   "read_only": 1,
+   "no_copy": 1,
+   "options": "User",
+   "search_index": 1
+  },
+  {
+   "fieldname": "reservation_until",
+   "label": "Reservation expires",
+   "fieldtype": "Datetime",
+   "read_only": 1,
+   "no_copy": 1,
+   "search_index": 1
+  },
+  {
+   "fieldname": "reservation_digest",
+   "label": "Reservation token digest",
+   "fieldtype": "Data",
+   "read_only": 1,
+   "no_copy": 1,
+   "hidden": 1
+  },
+  {
+   "fieldname": "answer_deadline",
+   "label": "Answer deadline",
+   "fieldtype": "Datetime",
+   "read_only": 1,
+   "no_copy": 1,
+   "search_index": 1
+  },
+  {
+   "fieldname": "queue_source",
+   "label": "Queue source",
+   "fieldtype": "Select",
+   "read_only": 1,
+   "no_copy": 1,
+   "options": "\nIVR\nTransfer"
+  },
+  {
+   "fieldname": "handoff_count",
+   "label": "Agent handoffs",
+   "fieldtype": "Int",
+   "read_only": 1,
+   "no_copy": 1,
+   "default": "0"
+  },
+  {
+   "fieldname": "transfer_count",
+   "label": "Blind transfers",
+   "fieldtype": "Int",
+   "read_only": 1,
+   "no_copy": 1,
+   "default": "0"
+  },
+  {
+   "fieldname": "last_handoff_at",
+   "label": "Last handoff",
+   "fieldtype": "Datetime",
+   "read_only": 1,
+   "no_copy": 1
+  },
+  {
+   "fieldname": "last_transfer_agent",
+   "label": "Last transferring agent",
+   "fieldtype": "Link",
+   "options": "User",
+   "read_only": 1,
+   "no_copy": 1
+  },
+  {
+   "fieldname": "unified_flow",
+   "label": "Unified automation flow",
+   "fieldtype": "Link",
+   "options": "OneChat Flow",
+   "read_only": 1,
+   "no_copy": 1
+  },
+  {
+   "fieldname": "call_invitation",
+   "label": "Correlated call invitation",
+   "fieldtype": "Link",
+   "options": "OneChat Call Invitation",
+   "read_only": 1,
+   "no_copy": 1
+  },
+  {
+   "fieldname": "chat_handoff_status",
+   "label": "Chat follow-up status",
+   "fieldtype": "Select",
+   "read_only": 1,
+   "no_copy": 1,
+   "options": "\nPending\nProcessing\nSent\nFailed\nUncertain\nExpired",
+   "search_index": 1
+  },
+  {
+   "fieldname": "chat_handoff_text",
+   "label": "Pending follow-up text",
+   "fieldtype": "Small Text",
+   "read_only": 1,
+   "no_copy": 1,
+   "hidden": 1
+  },
+  {
+   "fieldname": "chat_handoff_until",
+   "label": "Follow-up expiry",
+   "fieldtype": "Datetime",
+   "read_only": 1,
+   "no_copy": 1
+  },
+  {
+   "fieldname": "chat_handoff_message",
+   "label": "Follow-up message",
+   "fieldtype": "Link",
+   "read_only": 1,
+   "no_copy": 1,
+   "options": "OneChat Message"
+  },
+  {
+   "fieldname": "invitation_routed",
+   "label": "Routed by invitation",
+   "fieldtype": "Check",
+   "read_only": 1,
+   "no_copy": 1,
+   "default": "0"
+  },
+  {
+   "fieldname": "queue_user",
+   "label": "Direct agent target",
+   "fieldtype": "Link",
+   "options": "User",
+   "read_only": 1,
+   "no_copy": 1,
+   "search_index": 1
+  },
+  {
+   "fieldname": "failure_stage",
+   "label": "Call failure stage",
+   "fieldtype": "Select",
+   "read_only": 1,
+   "no_copy": 1,
+   "options": "\noffer_expired\nrouting\nmedia_negotiation\nprovider_pre_accept\nprovider_accept\nivr_enqueue\nivr_runtime\nivr_snapshot\nivr_media_connection\nivr_play_request\nivr_playback\nivr_media_control\nended_before_preparation\npreparation_timeout\nprovider_terminated_failed\nended_before_ivr_audio"
+  },
+  {
+   "fieldname": "ivr_started_at",
+   "label": "IVR Worker Started At",
+   "fieldtype": "Datetime",
+   "read_only": 1,
+   "no_copy": 1
+  },
+  {
+   "fieldname": "ivr_frozen_graph",
+   "label": "Internal Frozen IVR Graph",
+   "fieldtype": "Long Text",
+   "hidden": 1,
+   "read_only": 1,
+   "permlevel": 1,
+   "no_copy": 1
+  },
+  {
+   "fieldname": "ivr_first_prompt_at",
+   "label": "First IVR Prompt Completed At",
+   "fieldtype": "Datetime",
+   "read_only": 1,
+   "no_copy": 1
+  },
+  {
+   "fieldname": "caller_ice_state",
+   "label": "Last Caller ICE State",
+   "fieldtype": "Data",
+   "read_only": 1,
+   "no_copy": 1
+  },
+  {
+   "fieldname": "caller_peer_state",
+   "label": "Last Caller Peer State",
+   "fieldtype": "Data",
+   "read_only": 1,
+   "no_copy": 1
+  },
+  {
+   "fieldname": "assign_on_connect",
+   "fieldtype": "Check",
+   "label": "Assign conversation on connection",
+   "default": "0",
+   "hidden": 1,
+   "read_only": 1
+  },
+  {
+   "fieldname": "assignment_outcome",
+   "fieldtype": "Select",
+   "label": "Call assignment outcome",
+   "options": "\nAssigned\nAlready assigned\nIneligible\nResolved",
+   "hidden": 1,
+   "read_only": 1
+  }
+ ],
+ "permissions": [
+  {
+   "role": "System Manager",
+   "read": 1
+  }
+ ],
+ "sort_field": "creation",
+ "sort_order": "DESC",
+ "track_changes": 0
 }
