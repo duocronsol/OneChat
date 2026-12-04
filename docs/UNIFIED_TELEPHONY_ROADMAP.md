@@ -117,3 +117,20 @@ media service or live call configuration is required to record this plan.
 ## Security dependency before multiparty activation
 
 [Conversation Security Roadmap](CONVERSATION_SECURITY_ROADMAP.md) SEC-04/05/06/08/09 gates native calling, group participant expansion, media/device grants and revocation; preserve existing WhatsApp routing. Pending PBX, relay, conference and flow features remain in the delivery plan.
+
+
+## Internal one-to-one activation priority — 2026-12-04
+
+Portal read-only readiness check at deployed 9711b53: internal collaboration
+enabled, internal call-session schema ready, 12 provisioned extension
+records, emergency stop off, internal voice opt-in off, TURN URLs and
+secret absent, no coturn/turnserver systemd unit found. The agent-to-agent
+call UI is intentionally gated, not forgotten. TEL-07/TEL-04–08 now take
+priority over transfer, conference and other advanced PBX features:
+managed authenticated relay provisioning, browser relay candidate test,
+two distinct eligible agent devices, ringing/answer/bidirectional audio,
+busy/reject/missed/cancel/mute/hangup, session/revocation cleanup. Separate
+relay setup from WhatsApp account flags; never expose the static secret
+or silently fall back to direct ICE. Configuration readiness and ICE
+allocation are not proof of real bidirectional audio. No activation
+until relay is reachable and actual device acceptance is recorded.
