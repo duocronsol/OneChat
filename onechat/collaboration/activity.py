@@ -48,6 +48,9 @@ def post(thread, user, body, nonce, reply_to=None, mentions=None, attachment=Non
     except ValueError:
         frappe.throw(_("Message must contain 1–4000 characters."))
     doc, ident, member = t.access(thread, user, lock=True)
+    from onechat.collaboration.lifecycle import dm_can_post
+    if not dm_can_post(doc):
+        frappe.throw(_("Both participants must reopen this direct conversation before sending."))
     try:
         key = keys.message_key(thread, ident, nonce)
     except ValueError:
