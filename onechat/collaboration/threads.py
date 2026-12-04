@@ -179,6 +179,8 @@ def describe(doc, ident):
             "can_recover_owner": doc.kind!="DM" and not any(m.member_role=="Owner" for m in member_rows(doc.name)) and any(m["self"] and m["role"]=="Moderator" for m in members),
             "channel_visibility": doc.get("channel_visibility") or "Private",
             "channel_team": doc.get("channel_team"),
+            "channel_role": doc.get("channel_role"),
+            "channel_department": doc.get("channel_department"),
             "last_activity": doc.last_activity, "activity_seq": doc.activity_seq or 0,
             "members": members}
 
