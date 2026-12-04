@@ -7,7 +7,7 @@ import frappe
 from onechat.collaboration import channel_policy as policy, threads as t, lifecycle
 
 
-def _rows(user=None,kind=None,target=None):
+def _rows(user=None,kind=None,target=None,after=None,limit=None):
     if not t.ready() or not policy.ready():
         return []
     clauses=["m.active=1","th.kind='Channel'","th.channel_visibility in (%s,%s,%s)"]
@@ -23,12 +23,18 @@ def _rows(user=None,kind=None,target=None):
             return []
         clauses.extend(["th.channel_visibility=%s","th."+field+"=%s"])
         params.extend([kind,target])
+    if after:
+        clauses.append("(th.name>%s or (th.name=%s and m.identity>%s))")
+        params.extend([after[0],after[0],after[1]])
+    suffix=" limit %s" if limit else ""
+    if limit:
+        params.append(int(limit))
     return frappe.db.sql("""
         select th.name as thread,m.identity,i.user
         from `tabOneChat Thread Member` m
         join `tabOneChat Thread` th on th.name=m.thread
         join `tabOneChat Participant Identity` i on i.name=m.identity
-        where """+" and ".join(clauses)+" order by th.name asc,m.identity asc",tuple(params),as_dict=True)
+        where """+" and ".join(clauses)+" order by th.name asc,m.identity asc"+suffix,tuple(params),as_dict=True)
 
 
 def reconcile(rows):
@@ -84,13 +90,22 @@ def sweep():
     Commit each thread separately through the normal scheduler transaction.
     A revoke/restore entirely between sweeps cannot be reconstructed.
     """
-    rows=_rows()
-    names=sorted({row.thread for row in rows})
-    for name in names:
-        try:
-            reconcile([row for row in rows if row.thread==name])
-            frappe.db.commit()
-        except Exception:
-            frappe.db.rollback()
-            frappe.log_error(title="OneChat restricted membership reconciliation",
-                message="A restricted channel could not be reconciled; retry on next sweep.")
+    cursor=None
+    while True:
+        rows=_rows(after=cursor,limit=200)
+        if not rows:
+            return
+        groups={}
+        for row in rows:
+            groups.setdefault(row.thread,[]).append(row)
+        for group in groups.values():
+            try:
+                reconcile(group)
+                frappe.db.commit()
+            except Exception:
+                frappe.db.rollback()
+                frappe.log_error(title="OneChat restricted membership reconciliation",
+                    message="A restricted channel could not be reconciled; retry on next sweep.")
+        cursor=(rows[-1].thread,rows[-1].identity)
+        if len(rows)<200:
+            return
