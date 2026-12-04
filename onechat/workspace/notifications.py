@@ -203,7 +203,7 @@ def feed(unread: bool | int | str = 0, start: int | str = 0, limit: int | str = 
 
 def unread_count():
 	rows = authorized_query(scoped({"for_user": frappe.session.user, "read": 0}),
-		["count(*) as total"], order_by="", limit_page_length=0).run(as_dict=True)
+		[{"COUNT":"*", "as":"total"}], order_by="", limit_page_length=0).run(as_dict=True)
 	return cint(rows[0].total) if rows else 0
 
 
