@@ -20,35 +20,41 @@
    "label": "Account",
    "options": "OneChat Account",
    "reqd": 1,
-   "search_index": 1
+   "search_index": 1,
+   "permlevel": 1
   },
   {
    "fieldname": "last_message_at",
    "fieldtype": "Datetime",
    "in_list_view": 1,
-   "label": "Last Message At"
+   "label": "Last Message At",
+   "permlevel": 1
   },
   {
    "fieldname": "last_message_type",
    "fieldtype": "Data",
-   "label": "Last Message Type"
+   "label": "Last Message Type",
+   "permlevel": 1
   },
   {
    "fieldname": "last_incoming_at",
    "fieldtype": "Datetime",
-   "label": "Last Incoming At"
+   "label": "Last Incoming At",
+   "permlevel": 1
   },
   {
    "default": "0",
    "fieldname": "unread_count",
    "fieldtype": "Int",
    "in_list_view": 1,
-   "label": "Unread Count"
+   "label": "Unread Count",
+   "permlevel": 1
   },
   {
    "fieldname": "last_message",
    "fieldtype": "Small Text",
-   "label": "Last Message"
+   "label": "Last Message",
+   "permlevel": 1
   }
  ],
  "istable": 1,
