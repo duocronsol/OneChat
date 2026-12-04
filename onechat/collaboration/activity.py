@@ -18,7 +18,8 @@ def invalidate(doc, extra=(), revoked=()):
             if user and t.registered(user) and channel_policy.eligible(doc,user):
                 users.add(user)
     except Exception:
-        return
+        # A failed roster projection must never suppress explicit revocation.
+        users = set(revoked)
     for user in users:
         try:
             frappe.publish_realtime("onechat_internal_access_changed" if user in revoked else "onechat_internal_activity", {}, user=user, after_commit=True)
