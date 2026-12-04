@@ -198,7 +198,7 @@ class Transport:
 			# persistence remains the fallback.
 			frappe.db.rollback()
 
-	def queue(self, team, seconds):
+	def queue(self, team, seconds, assign_on_connect=False):
 		doc = lock(self.name)
 		if not doc or doc.status != "IVR" or not doc.contact or not team_allowed(doc.account, team):
 			frappe.db.rollback()
@@ -207,6 +207,8 @@ class Transport:
 		doc.queue_team = team
 		doc.queue_user = None
 		doc.queue_since = now_datetime()
+		doc.assign_on_connect = int(assign_on_connect is True)
+		doc.assignment_outcome = None
 		reservations.set_deadline(doc, seconds, now=doc.queue_since, source="IVR")
 		doc.save(ignore_permissions=True)
 		from onechat.calling.notify import incoming
@@ -214,7 +216,7 @@ class Transport:
 		frappe.db.commit()
 		return True
 
-	def queue_user(self, user, seconds):
+	def queue_user(self, user, seconds, assign_on_connect=False):
 		from onechat.calling.direct_agent import eligible
 		doc = lock(self.name)
 		if not doc or doc.status != "IVR" or not eligible(doc, user):
@@ -224,6 +226,8 @@ class Transport:
 		doc.queue_team = None
 		doc.queue_user = user
 		doc.queue_since = now_datetime()
+		doc.assign_on_connect = int(assign_on_connect is True)
+		doc.assignment_outcome = None
 		reservations.set_deadline(doc, seconds, now=doc.queue_since, source="IVR")
 		doc.save(ignore_permissions=True)
 		from onechat.calling.notify import incoming
@@ -241,6 +245,7 @@ class Transport:
 			frappe.db.rollback()
 			return False
 		doc.status = "IVR"
+		doc.assign_on_connect = 0
 		doc.queue_team = None
 		doc.queue_user = None
 		doc.queue_since = None
