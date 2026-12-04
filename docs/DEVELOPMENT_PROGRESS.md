@@ -1192,3 +1192,46 @@ provisioning, moderator-less ownership recovery, conference media or
 retention policy certification. Browser/device and concurrency gates
 remain outstanding. Audit metadata is forward-only; legacy history is
 not reconstructed.
+
+
+### Grouped unified inbox and internal call readiness — PR #67
+User priorities: Raven-style Channels / Groups / Direct messages sections,
+and actual agent-to-agent calling. Portal read-only preflight at 9711b53:
+12 extension records, internal collaboration and session schema ready,
+emergency stop off, voice opt-in off, TURN URLs/secret absent, no
+coturn/turnserver service unit found. No production changes.
+
+Implemented 24 code/test increments:
+1. Permission-scoped server per-kind paging.
+2. Shared section/pagination helpers.
+3. Independent section loading/cursors and refresh/revocation epochs.
+4. Collapsible grouped list, independent states and create actions.
+5. Section-specific new-dialog route handoff.
+6. Central readiness reason and sanitized admin checks.
+7. TURN URL/port validation, separate short-lived probe credentials.
+8. Common readiness authorization for internal signaling.
+9. Admin-only rate-limited relay diagnostic.
+10. Shared call status labels and browser capability helpers.
+11. Call status epoch handling and relay-candidate validation.
+12. Dialer readiness reason and recheck action.
+13. DM call button readiness explanation.
+14. Recheck on reconnect/focus/membership changes.
+15. Browser relay-only allocation probe, no mic or call.
+16. Internal calling health settings panel.
+17. Settings integration independent of WhatsApp account.
+18. Exact authorized per-kind count aggregation.
+19. Section count display and filtered count distinction.
+20. Isolated grouped paging/count/revocation acceptance runner.
+21. Section helper frontend regressions.
+22. Relay-probe frontend regressions.
+23. TURN validation/credential lifetime regression tests.
+24. Isolated readiness/authorization/activation acceptance runner.
+
+Roadmaps updated, new INTERNAL_CALL_ACTIVATION.md documents managed relay,
+browser allocation and separate-agent two-way audio UAT. Existing active
+Portal revision remains 9711b53; no relay provisioning or activation.
+419 standalone Python tests, 35 Node tests and Vite/PWA production build
+(132 precache entries) passed at 8ea4f11, job job_01M91ANX4X008TQ52C3AWS3S05.
+The new isolated acceptance job was rejected by the account's 4-concurrent-job
+limit and has not yet run. PR #67 remains a candidate; do not count this as
+24 closed roadmap milestones or real browser/audio certification.
