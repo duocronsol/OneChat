@@ -81,7 +81,9 @@ class OneChatFlow(Document):
 		from onechat.calling.graph import GraphError
 		try:
 			validate_graph_invites(Graph(self.graph_json))
-		except GraphError as exc:
+			from onechat.automation.composition import validate_links
+			validate_links(Graph(self.graph_json),self.name)
+		except (GraphError,ValueError) as exc:
 			frappe.throw(str(exc))
 
 		problems = [

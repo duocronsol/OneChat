@@ -256,3 +256,40 @@ Expand the native Flow Builder with Internal Call and Website Call triggers alon
 ## Unified Inbox projection
 
 Call receipt creates or attaches to a conversation regardless of agent handoff. Flow actions explicitly control eligible conversation assignment; media ownership and resolution remain separate. Conversation timeline uses typed call activities and safe recorded journey, never synthetic WhatsApp messages. Native unread, mine, mentions and call/chat/active filters are the common operational surface. Global floating call controls remain independent of selected thread. See UNIFIED_INBOX_ROADMAP.md for staged identity, access, projection and lifecycle work.
+
+## B92–B94: reusable messaging entry and unified flow composition
+
+User feedback 2026-12-04: agents should be able to start eligible active
+published messaging journeys in an existing conversation; regular messaging
+flows should be reusable destinations, not just IVR flows. A flow's runtime
+is inferred from trigger/steps, not an IVR checkbox. The same native flow
+builder, publication and account visibility rules remain authoritative.
+
+- B92: conversation-specific Inbox Start flow query (no global cached list).
+  Eligible active published Manual and Customer sends a message entries;
+  verify exact contact/channel/account, agent read/create permission, active
+  account and published revision again on execution. Explicit confirmation
+  before replacing the current bot. Agent start does not synthesize an
+  inbound provider event or bypass WhatsApp service windows. Existing
+  message-triggered journeys default eligible, with an optional trigger
+  setting to disable agent launch (published configuration only).
+- B93: reusable messaging entry and Go to flow terminal handoff. Published
+  compatible destination selector and publish-time validation, runtime
+  cycle/self-link/12-handoff bound; preserve contact, account, variables,
+  answers and one durable session; pin destination version through a wait
+  and resume. Error port is available; no return to the source, no recursive
+  nested bot run. Manual entry can be linked-only by turning agent start off.
+- B94: precise compatible destination discovery, explicit entry-mode
+  language and cross-channel guidance in the designer. Existing voice
+  jump stays in the IVR interpreter; existing invitation and consented
+  continue-in-chat bridge remain. Do not reinterpret an IVR as a message
+  entry; real voice steps need live media ownership. In future unify
+  destination capability selection (message->message, voice->voice,
+  message->voice via consented invitation, voice->message via consented
+  durable continuation); add returnable subflows with bounded stack,
+  revision/variable contracts, multi-flow trace attribution and tests.
+  Same-canvas hybrid publish/runtime and arbitrary voice-to-chat flow
+  destination remain unimplemented.
+
+The next previously planned attachment/voice-note and group-call packages
+are not removed; user-visible flow issues took priority in this cycle.

@@ -132,7 +132,7 @@
         </template>
       </Button>
       <Dropdown v-if="!embedded" :options="flowMenu" align="end">
-        <Button variant="ghost" icon="lucide-workflow" :label="__('Start flow')" :tooltip="__('Start flow')" />
+        <Button variant="ghost" icon="lucide-workflow" :label="__('Start flow')" :tooltip="__('Start flow')" :loading="flowLoading||botBusy" @click="refreshFlowChoices" />
       </Dropdown>
       <Dropdown :options="statusMenu" align="end">
         <Button
@@ -439,7 +439,6 @@ import {
   Spinner,
   Tooltip,
   call,
-  createResource,
   dayjs,
   debounce,
   toast,
@@ -496,6 +495,7 @@ import { can, session } from '@/data/session'
 import { useChatTyper, useTypers, useViewers, watchTypers } from '@/data/typing'
 import { countLabel, dayLabel, errorMessage, formatDateTime } from '@/utils/format'
 import { translate as __ } from '@/translation'
+import { useUI } from '@/stores/ui'
 
 const props = defineProps({
   contactName: { type: String, required: true },
@@ -654,22 +654,45 @@ const messageActions = computed(() => {
 })
 
 const botBusy = ref(false)
-const manualFlows = createResource({ url: 'onechat.automation.flows.manual_flows', cache: 'onechat-manual-flows', auto: true })
+const flowChoices = ref([]), flowLoading = ref(false), flowError = ref('')
+let flowRequest = 0
+async function refreshFlowChoices() {
+  if (embedded) return
+  const key=props.contactName, request=++flowRequest
+  flowLoading.value=true;flowError.value='';flowChoices.value=[]
+  try {
+    const rows=await call('onechat.automation.flows.manual_flows',{contact:key})
+    if(request===flowRequest&&key===props.contactName)flowChoices.value=rows||[]
+  } catch(err) {
+    if(request===flowRequest)flowError.value=errorMessage(err)
+  } finally {if(request===flowRequest)flowLoading.value=false}
+}
+watch(()=>props.contactName,refreshFlowChoices,{immediate:true})
+const ui=useUI()
 
 const flowMenu = computed(() => {
-  const rows = manualFlows.data || []
-  if (!rows.length) return [{ label: __('No flows to start'), icon: 'lucide-info', disabled: true, onClick: () => {} }]
+  if(flowLoading.value)return [{label:__('Loading flows…'),icon:'lucide-loader',disabled:true,onClick:()=>{}}]
+  if(flowError.value)return [{label:__('Could not load flows — retry'),icon:'lucide-refresh-cw',onClick:refreshFlowChoices}]
+  const rows = flowChoices.value
+  if (!rows.length) return [{ label: __('No compatible published flows'), icon: 'lucide-info', disabled: true, onClick: () => {} }]
 
   return rows.map((row) => ({ label: row.flow_name || row.name, icon: 'lucide-play', onClick: () => startFlow(row) }))
 })
 
-async function startFlow(row) {
-  try {
-    await call('onechat.automation.flows.start_for_contact', { flow: row.name, contact: props.contactName })
-    toast.success(__('{0} started').format(row.flow_name || row.name))
-  } catch (err) {
-    toast.error(errorMessage(err))
-  }
+function startFlow(row) {
+  const key=props.contactName
+  ui.confirm({title:__('Start {0}?').format(row.flow_name||row.name),
+    message:__('This starts the published flow in this conversation and replaces any currently running bot.'),
+    action:__('Start flow'),onConfirm:async()=>{
+      if(key!==props.contactName||botBusy.value)return
+      botBusy.value=true
+      try{
+        await call('onechat.automation.flows.start_for_contact',{flow:row.name,contact:key,expected_version:row.version})
+        toast.success(__('{0} started').format(row.flow_name||row.name))
+        await loadDetails(key)
+      }catch(err){toast.error(errorMessage(err))}
+      finally{botBusy.value=false}
+    }})
 }
 
 async function stopBot() {

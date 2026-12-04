@@ -90,6 +90,13 @@
     @update:model-value="update"
   />
 
+  <div v-else-if="field.type === 'chat_flow'" class="flex flex-col gap-1">
+    <FormLabel :label="__(field.label)" :required="field.required" />
+    <Combobox :model-value="modelValue || ''" :options="linkedOptions" :loading="linked.loading" :placeholder="__('Select published conversation flow')" @update:model-value="update" />
+    <p v-if="linked.error" class="text-xs text-ink-red-4">{{ __('Could not load published flows. Reopen the step to retry.') }}</p>
+    <p v-else class="text-xs text-ink-gray-5">{{ __('Only compatible published messaging entries are listed.') }}</p>
+  </div>
+
   <LinkField
     v-else-if="LINKS[field.type]"
     :model-value="modelValue"
@@ -203,7 +210,7 @@
 
   <Switch
     v-else-if="field.type === 'switch'"
-    :model-value="!!modelValue"
+    :model-value="!!(modelValue ?? field.default)"
     :label="__(field.label)"
     :description="description"
     @update:model-value="update"
@@ -235,7 +242,7 @@
 
 <script setup>
 import { computed, inject, ref, watch } from 'vue'
-import { Button, FormControl, Select, Switch } from 'frappe-ui'
+import { Button, Combobox, FormControl, FormLabel, Select, Switch, createResource } from 'frappe-ui'
 import AgentSelect from './AgentSelect.vue'
 import ChoiceEditor from './ChoiceEditor.vue'
 import ExpressionField from './ExpressionField.vue'
@@ -259,6 +266,14 @@ const props = defineProps({
 
 const emit = defineEmits(['update:modelValue'])
 
+const linked = createResource({url:'onechat.automation.flows.linked_conversation_flows'})
+watch(()=>props.field.type,type=>{if(type==='chat_flow')linked.fetch()},{immediate:true})
+const linkedOptions=computed(()=>{
+  const rows=(linked.data||[]).map(row=>({label:row.flow_name||row.name,value:row.name,description:__('Published v{0}').format(row.version)}))
+  if(props.modelValue&&!rows.some(r=>r.value===props.modelValue))rows.unshift({label:String(props.modelValue),value:props.modelValue,description:__('Unavailable — choose another published flow')})
+  return rows
+})
+
 const voiceDays = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']
 const LINKS = {
   voice_flow: 'OneChat Flow',
@@ -272,7 +287,7 @@ const LINKS = {
 }
 
 const LINK_FILTERS = {
-  voice_flow: { trigger_type: 'WhatsApp Call', is_active: 1 },
+  voice_flow: { trigger_type: 'WhatsApp Call', is_active: 1, published_version: ['>', 0] },
   legacy_ivr: { published_version: ['>', 0] },
   ai_model: { enabled: 1 },
 }
