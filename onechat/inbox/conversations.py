@@ -64,6 +64,7 @@ BULK_ACTIONS = ("assign", "status", "add_label", "remove_label", "read")
 
 MESSAGE_FIELDS = [
 	"name",
+	"whatsapp_contact",
 	"type",
 	"whatsapp_account",
 	"status",
@@ -660,29 +661,35 @@ def note_deleted(doc, method=None):
 MEDIA_HEADERS = ("IMAGE", "VIDEO", "DOCUMENT")
 
 
-def enrich(rows):
+def enrich(rows, trusted=False):
+	# Provider message IDs are not a cross-account or cross-contact capability.
+	# Even in trusted webhook projections, a reply/reaction must share scope.
+	query = frappe.get_all if trusted else frappe.get_list
+	def scope(row, field):
+		return (row.get("whatsapp_contact") or "", row.get("whatsapp_account") or "", row.get(field))
+
 	ids = [row.message_id for row in rows if row.message_id]
+	contacts = list({row.whatsapp_contact for row in rows if row.whatsapp_contact})
 	reactions = {}
-	if ids:
-		for reaction in frappe.get_all(
+	if ids and contacts:
+		for reaction in query(
 			MESSAGE,
-			filters={"content_type": "reaction", "reply_to_message_id": ["in", ids]},
-			fields=["reply_to_message_id", "message", "type"],
-			order_by="creation asc",
+			filters={"whatsapp_contact": ["in", contacts], "content_type": "reaction", "reply_to_message_id": ["in", ids]},
+			fields=["whatsapp_contact", "whatsapp_account", "reply_to_message_id", "message", "type"],
+			order_by="creation asc", limit_page_length=0,
 		):
-			reactions.setdefault(reaction.reply_to_message_id, {})[reaction.type or "Outgoing"] = (
-				reaction.message
-			)
+			reactions.setdefault(scope(reaction, "reply_to_message_id"), {})[reaction.type or "Outgoing"] = reaction.message
 
 	reply_ids = [row.reply_to_message_id for row in rows if row.is_reply and row.reply_to_message_id]
 	replies = {}
-	if reply_ids:
-		for reply in frappe.get_all(
+	if reply_ids and contacts:
+		for reply in query(
 			MESSAGE,
-			filters={"message_id": ["in", reply_ids]},
-			fields=["name", "message_id", "type", "content_type", "message", "message_type", "template"],
+			filters={"whatsapp_contact": ["in", contacts], "message_id": ["in", reply_ids]},
+			fields=["whatsapp_contact", "whatsapp_account", "name", "message_id", "type", "content_type", "message", "message_type", "template"],
+			limit_page_length=0,
 		):
-			replies[reply.message_id] = {
+			replies[scope(reply, "message_id")] = {
 				"name": reply.name,
 				"type": reply.type,
 				"content_type": reply.content_type,
@@ -692,8 +699,8 @@ def enrich(rows):
 	templates = {}
 	for row in rows:
 		row.kind = "message"
-		row.reactions = [emoji for emoji in reactions.get(row.message_id, {}).values() if emoji]
-		row.reply = replies.get(row.reply_to_message_id) if row.is_reply else None
+		row.reactions = [emoji for emoji in reactions.get(scope(row, "message_id"), {}).values() if emoji]
+		row.reply = replies.get(scope(row, "reply_to_message_id")) if row.is_reply else None
 		if row.message_type == "Template" and row.template:
 			if row.template not in templates:
 				templates[row.template] = frappe.db.get_value(
@@ -1113,9 +1120,10 @@ def templates(search: str | None = None, account: str | None = None):
 	return query.run(as_dict=True)
 
 
-def single(name):
-	row = frappe.get_all(MESSAGE, filters={"name": name}, fields=MESSAGE_FIELDS)
-	return enrich(row)[0] if row else None
+def single(name, trusted=False):
+	query = frappe.get_all if trusted else frappe.get_list
+	row = query(MESSAGE, filters={"name": name}, fields=MESSAGE_FIELDS)
+	return enrich(row, trusted=trusted)[0] if row else None
 
 
 def find_contact(number):
@@ -1336,7 +1344,7 @@ def publish(contact, message=None, **event):
 		with_links([row])
 	payload = {"contact": row, **event}
 	if message:
-		payload["message"] = single(message)
+		payload["message"] = single(message, trusted=True)
 
 	visibility.broadcast("onechat_inbox", payload, contact, ROOM, removed={"removed": contact},account=(payload.get("message") or {}).get("whatsapp_account"))
 	if row and event.get("assigned"):
