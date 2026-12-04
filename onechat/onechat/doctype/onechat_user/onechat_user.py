@@ -34,9 +34,14 @@ class OneChatUser(Document):
 	def on_update(self):
 		before = self.get_doc_before_save()
 		if before and bool(before.enabled) != bool(self.enabled):
+			if not self.enabled:
+				from onechat.collaboration.lifecycle import offboard
+				offboard(self.user)
 			invalidate_agent_access(self.user)
 
 	def on_trash(self):
+		from onechat.collaboration.lifecycle import offboard
+		offboard(self.user)
 		invalidate_agent_access(self.user)
 
 	def after_delete(self):
