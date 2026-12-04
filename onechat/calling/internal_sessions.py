@@ -153,3 +153,18 @@ def service_action(key, action):
     if not doc:
         return None
     return _apply(doc, action, "service")
+
+def expire_pending():
+    """Bounded scheduler sweep; commit each isolated transition, never revive."""
+    if not frappe.db.table_exists(DOCTYPE):
+        return
+    now=now_datetime()
+    names=frappe.get_all(DOCTYPE,filters={"status":["in",["Ringing","Connecting"]],
+        "deadline":["<=",now]},pluck="name",order_by="deadline asc",limit_page_length=100)
+    for name in names:
+        try:
+            service_action(name,"expire")
+            frappe.db.commit()
+        except Exception:
+            frappe.db.rollback()
+            frappe.log_error(title="OneChat internal call expiry",message="Internal call expiry failed; retry on next sweep.")

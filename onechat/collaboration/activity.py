@@ -65,6 +65,8 @@ def post(thread, user, body, nonce, reply_to=None, mentions=None):
         return {"name": old.name, "activity_seq": old.activity_seq}
     row = append(doc, key, "Message", ident, body=body, source_nonce=nonce, reply_to=reply_to, mentions_json=encoded_mentions)
     invalidate(doc)
+    from onechat.collaboration import alerts
+    alerts.publish(doc,row)
     return {"name": row.name, "activity_seq": row.activity_seq}
 
 
