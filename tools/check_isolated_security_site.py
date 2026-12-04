@@ -32,7 +32,8 @@ def fixture_agents():
                send_welcome_email=0)
         insert("Has Role", tag+f"-role-{index}", parent=user, parenttype="User",
                parentfield="roles", idx=1, role="OneChat Agent")
-        insert("OneChat User", tag+f"-agent-{index}", user=user,
+        # OneChat User uses autoname field:user; native save normalizes it.
+        insert("OneChat User", user, user=user,
                first_name="Test", full_name=f"Test Agent {index}", enabled=1, availability="Available")
         assert threads.registered(user) and not session.is_admin(user)
     assert len(visibility.app_users()) >= 3
