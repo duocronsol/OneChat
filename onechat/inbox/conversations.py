@@ -354,15 +354,16 @@ def conversation(contact: str):
 	data=contact_accounts.overlay([frappe._dict(data)],hidden)[0]
 	data["accounts"] = [row for row in contact_accounts.rows_of(contact) if row.account not in hidden]
 	data["also_on"] = same_person(doc)
+	from onechat.workspace.session import can_read
 	data["notes"] = note_rows(
-		frappe.get_all(
+		frappe.get_list(
 			NOTE,
 			filters={"reference_doctype": CONTACT, "reference_docname": contact},
 			fields=NOTE_FIELDS,
 			order_by="creation desc",
 			limit_page_length=0,
 		)
-	)
+	) if can_read(NOTE) else []
 	data["cards"] = integrations.cards(doc)
 	data["actions"] = integrations.actions(doc)
 	data["links"] = links.public(doc)
@@ -395,7 +396,7 @@ def same_person(doc):
 		],
 		order_by="last_message_at desc",
 	)
-	rows = [row for row in rows if row.whatsapp_account not in hidden and visibility.allowed(row)]
+	rows = [row for row in rows if row.whatsapp_account not in hidden and visibility.recipient(row.name, frappe.session.user)]
 	labels = {
 		row.name: row.account_name or row.name
 		for row in frappe.get_all(
@@ -439,7 +440,7 @@ def messages(contact: str, before: str | None = None, limit: int | str = 40):
 		else None
 	)
 
-	rows = frappe.get_all(
+	rows = frappe.get_list(
 		MESSAGE,
 		filters=filters,
 		or_filters=or_filters,
@@ -458,7 +459,7 @@ def messages(contact: str, before: str | None = None, limit: int | str = 40):
 
 	notes = (
 		note_rows(
-			frappe.get_all(
+			frappe.get_list(
 				NOTE, filters=note_filters, fields=NOTE_FIELDS, order_by="creation asc", limit_page_length=0
 			)
 		)
@@ -804,7 +805,7 @@ def send(
 	if not (message or attach):
 		frappe.throw(_("Write a message or attach a file."))
 
-	account = accounts.pick(contact, account or contact_accounts.reply_account(contact, numbers.hidden()))
+	account = accounts.pick(contact, account or contact_accounts.reply_account(contact, sorted(set(numbers.hidden()) | accounts.blocked())))
 	contact_accounts.require_window(contact, account)
 	doc = frappe.get_doc(CONTACT, contact)
 	reopen(doc)
