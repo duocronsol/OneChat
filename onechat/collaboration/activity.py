@@ -129,7 +129,8 @@ def change_member(thread, user, target, adding):
         if old.member_role == "Owner" or (member.member_role=="Moderator" and old.member_role!="Member"):
             t.deny()
         values={"active":0,"removed_at":now_datetime()}
-        if doc.get("channel_visibility") in ("Public","Team restricted") and frappe.db.has_column(t.MEMBER,"join_blocked"):
+        from onechat.collaboration import channel_policy
+        if doc.get("channel_visibility") in ("Public",*channel_policy.RESTRICTIONS) and frappe.db.has_column(t.MEMBER,"join_blocked"):
             values["join_blocked"]=1
         frappe.db.set_value(t.MEMBER,key,values)
         kind = "Member removed"
@@ -137,6 +138,8 @@ def change_member(thread, user, target, adding):
     signature = keys.roster([m.identity for m in members]) if len(members) >= 2 else None
     doc.roster_signature = signature
     event_key = keys.digest("onechat:membership-event:v1",thread,target_ident,str(int(doc.activity_seq or 0)+1))
-    append(doc,event_key,kind,ident)
+    from onechat.collaboration import audit
+    append(doc,event_key,kind,ident,**audit.fields(target_ident,"invited" if adding else "removed",
+        previous=None if adding else old.member_role,new="Member" if adding else None))
     invalidate(doc, extra=(target,), revoked=() if adding else (target,))
     return {"ok":True}

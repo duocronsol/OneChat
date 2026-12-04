@@ -1154,3 +1154,41 @@ These are implementation increments within the existing roadmap, not ten newly a
 - Demo database/config/public/private file backup and Portal database/config backup succeeded, both database gzip integrity checks passed (job job_01M917S94A00GQ61YF4DRV1R0P). Only the uninstall fix was temporarily cherry-picked onto old live code (a1476e4); Demo preview and actual native uninstall succeeded (jobs job_01M917XJF300JJWYYDWQ1N8GMD, job_01M917YDR200YGVW9EAJ44B365).
 - Demo no longer has OneChat installed; Portal retains OneChat. Production version-1 fast-forwarded from c1b79f0 to 9711b53, source tree identical to built candidate except uninstall hook and documentation. Old frontend rollback copy /home/frappe/onechat-portal-release-rollback.iz6Z2j, database backup retained. Portal full migration and verified candidate asset sync succeeded (job job_01M91839RQ00GP60PB9Q7Z2W8X).
 - Actual bench runs systemd, not Supervisor. Restarted six explicitly authorized regular-bench services, all active; Portal maintenance off; Portal and Demo login and Portal OneChat HTTP 200, Demo absence reconfirmed, live Git working tree clean (job job_01M918BQ0V00KSJWYJ1VZQG591). No provider/account settings or optional feature flags changed. Dedicated OneChat voice processes not restarted (no voice engine changes in this release). Authenticated browser and separate-device media certification remain open.
+
+
+### Post-Portal rollout — SEC-07/08/10 policy and audit (PR #66)
+Twenty-two implementation increments, not twenty-two closed roadmap milestones:
+1. Additive role/department policy metadata.
+2. Unified server eligibility checks.
+3. Parameterized SQL eligibility for list/count/alerts.
+4. Eligible policy target directory.
+5. Validated role/department creation and joining.
+6. Capability projection.
+7. Restricted-channel moderator removal/self-join ban parity.
+8. Native User role-change reconciliation.
+9. Optional Employee/Department lifecycle and linked-target protection.
+10. Native role/department selector with stale-response guard.
+11. Role policy acceptance suite.
+12. Membership audit metadata schema.
+13. Typed immutable audit projection helper.
+14. New DM/group initial membership audit.
+15. Public/restricted channel creation/join audit.
+16. Invitation/removal audit.
+17. Role/ownership/voluntary leave audit.
+18. Offboarding/policy revocation/DM reopen audit.
+19. History-scoped timeline API projection.
+20. Separate opt-in gate for unverified department integration.
+21. Keyset-paginated periodic membership reconciliation.
+22. Timeline audit UI and real-schema audit acceptance.
+
+All 51 isolated checks passed at 7bf60c9 (38 prior, 7 role policy, 6 audit),
+job job_01M918TN8X003WN8VZF2PBAPD9. 415 Python checks, 26 frontend
+tests, compile/diff checks and Vite/PWA build with 132 precache entries
+passed (job job_01M918WZ190080FJR38Y03CYN2). No production changes after
+the successful 9711b53 Portal rollout. Optional department channels
+remain disabled pending real ERPNext/HRMS verification; lack of optional
+tables was tested, not actual HRMS employee mapping. No automatic
+provisioning, moderator-less ownership recovery, conference media or
+retention policy certification. Browser/device and concurrency gates
+remain outstanding. Audit metadata is forward-only; legacy history is
+not reconstructed.

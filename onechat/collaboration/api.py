@@ -16,7 +16,7 @@ def status():
     enabled=bool(t.enabled() and t.registered(frappe.session.user))
     return {"enabled":enabled,"attachments":bool(enabled and media.ready()),
             "public_channels":bool(enabled and channels.enabled()),
-            "restricted_channels":bool(enabled and channels.restricted_enabled())}
+            **{k:bool(enabled and v) for k,v in channels.capabilities().items()}}
 
 
 @frappe.whitelist(methods=["POST"])
@@ -166,8 +166,10 @@ def timeline(thread: str, before=None):
     if before is not None:
         cursor=_cursor_int(before)
         filters=[["thread","=",thread],["activity_seq",">",member.joined_seq or 0],["activity_seq","<",cursor]]
+    from onechat.collaboration import audit
+    audit_fields=list(audit.FIELDS) if audit.ready() else []
     rows=frappe.get_all(t.ACTIVITY,filters=filters,
-        fields=["name","activity_seq","kind","body","actor_identity","call_status","creation","reply_to","mentions_json"],
+        fields=["name","activity_seq","kind","body","actor_identity","call_status","creation","reply_to","mentions_json",*audit_fields],
         order_by="activity_seq desc",limit_page_length=PAGE+1)
     out=[]
     labels={}
@@ -183,7 +185,8 @@ def timeline(thread: str, before=None):
             "body":keys.decode_body(row.body) if row.kind=="Message" else None,
             "call_status":row.call_status if row.kind=="Call" else None,
             "author":labels.get(actor_id) or _("System"),"self":actor_id==ident,"creation":row.creation,
-            **prod.message_extras(row,thread,member,ident),"reactions":reactions.get(row.name,[]),"attachment":attachments.get(row.name)})
+            **prod.message_extras(row,thread,member,ident),"reactions":reactions.get(row.name,[]),"attachment":attachments.get(row.name),
+            "membership_audit":audit.projection(row)})
     next_page=out[-1]["sequence"] if len(rows)>PAGE else None
     return {"thread":t.describe(doc,ident),"rows":list(reversed(out)),"next":next_page,
             "joined_seq":member.joined_seq or 0,"read_seq":member.read_seq or 0,

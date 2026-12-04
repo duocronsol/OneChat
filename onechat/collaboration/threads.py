@@ -123,6 +123,8 @@ def get_or_create_dm(a, b, reopen=False):
         "last_activity": now_datetime()}).insert(ignore_permissions=True)
     for ident in identities.values():
         add_member_row(doc.name, ident)
+    from onechat.collaboration import audit
+    audit.seed_initial(doc,identities[a],[(i,"Member") for i in identities.values()])
     return doc.name
 
 
@@ -147,8 +149,11 @@ def create_group(user, participants, title, kind, nonce):
     doc = frappe.get_doc({"doctype": THREAD, "record_key": thread, "kind": kind,
         "title": title.strip(), "created_by_identity": ident, "roster_signature": signature,
         "last_activity": now_datetime()}).insert(ignore_permissions=True)
-    for member in identities.values():
-        add_member_row(doc.name, member, "Owner" if member == ident else "Member")
+    roster=[(member,"Owner" if member==ident else "Member") for member in identities.values()]
+    for member,role in roster:
+        add_member_row(doc.name,member,role)
+    from onechat.collaboration import audit
+    audit.seed_initial(doc,ident,roster)
     return doc.name
 
 
@@ -179,6 +184,8 @@ def describe(doc, ident):
             "can_recover_owner": doc.kind!="DM" and not any(m.member_role=="Owner" for m in member_rows(doc.name)) and any(m["self"] and m["role"]=="Moderator" for m in members),
             "channel_visibility": doc.get("channel_visibility") or "Private",
             "channel_team": doc.get("channel_team"),
+            "channel_role": doc.get("channel_role"),
+            "channel_department": doc.get("channel_department"),
             "last_activity": doc.last_activity, "activity_seq": doc.activity_seq or 0,
             "members": members}
 

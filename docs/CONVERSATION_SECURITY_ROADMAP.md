@@ -140,3 +140,42 @@ OneChat User autoname inconsistency and corrected. Browser/HTTP authenticated
 multi-agent and separate-device media acceptance remain open. Any explicitly
 authorized code rollout must preserve live feature flags and provider account
 configuration, and be separately recorded; it does not certify the open gates.
+
+
+## SEC-07/08/10 policy and audit increment — 2026-12-04/05
+
+Portal rollout of the prior tested candidate succeeded at 9711b53. Demo
+OneChat was explicitly uninstalled with backups, so shared-bench app/schema
+scope no longer blocks Portal-only OneChat deployment.
+
+PR #66 adds explicit role-restricted channels based on directly assigned,
+enabled Frappe roles and optional department-restricted channels based on
+active Employee records and enabled Department records. Eligibility is
+an additional condition on discovery, joining, invitation, current member
+access, inbox, alerts and all existing history-scoped RPCs; unknown policy
+values fail closed. Native User/Role/Employee/Department hooks reconcile
+lost eligibility, and linked target rename/deletion is guarded. Periodic
+keyset-paged reconciliation repairs currently invalid memberships. It
+cannot reconstruct a revoke-and-restore entirely between sweeps.
+
+New optional department channel creation/discovery/join also requires
+onechat_department_channels_enabled, which stays off until actual
+ERPNext/HRMS integration acceptance. Isolated site lacks those modules;
+only absence/fail-closed behavior has been tested. No broad admin bypass,
+automatic provisioning, implicit historical access or automatic ownership
+elevation has been added.
+
+Append-only membership timeline metadata records initial memberships,
+invitations, self-joins, removals, voluntary leaves, offboarding, eligibility
+revocation, DM reopen, role changes and ownership changes. UI shows
+sanitized target label, actor, reason and previous/new role only inside the
+caller's authorized membership interval. Existing legacy events remain
+untouched; historical data is not fabricated. Retention, export and
+orphan ownership without moderators are not complete.
+
+All 51 isolated security acceptance checks passed at 7bf60c9 (38 prior,
+7 role policy, 6 audit), job job_01M918TN8X003WN8VZF2PBAPD9. Native User role
+removal/restoration and disabled role denial verified; actual HRMS,
+concurrent writes, linked-target native rename, browser/HTTP multi-agent
+and separate-device media acceptance still open. Portal remains on the
+prior verified deployment pending separately authorized release.

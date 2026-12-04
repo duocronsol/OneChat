@@ -16,7 +16,11 @@
   "call_session",
   "source_nonce",
   "reply_to",
-  "mentions_json"
+  "mentions_json",
+  "membership_target",
+  "membership_reason",
+  "previous_role",
+  "new_role"
  ],
  "fields": [
   {
@@ -85,6 +89,29 @@
    "fieldname": "mentions_json",
    "label": "Mention identities",
    "fieldtype": "Small Text"
+  },
+  {
+   "fieldname": "membership_target",
+   "label": "Affected participant",
+   "fieldtype": "Link",
+   "options": "OneChat Participant Identity"
+  },
+  {
+   "fieldname": "membership_reason",
+   "label": "Membership event reason",
+   "fieldtype": "Data"
+  },
+  {
+   "fieldname": "previous_role",
+   "label": "Previous role",
+   "fieldtype": "Select",
+   "options": "\nOwner\nModerator\nMember"
+  },
+  {
+   "fieldname": "new_role",
+   "label": "New role",
+   "fieldtype": "Select",
+   "options": "\nOwner\nModerator\nMember"
   }
  ],
  "permissions": [],
