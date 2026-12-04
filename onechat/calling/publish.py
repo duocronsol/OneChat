@@ -76,7 +76,7 @@ def validate_publish(graph, team_exists, flow_exists, user_exists=lambda _: Fals
 		if kind == "gather":
 			bounded_int(config, "digits", 1, 12, 4)
 		if kind in ("transfer", "transfer_user"):
-			if type(config.get("assign_on_connect", False)) is not bool:
+			if config.get("assign_on_connect", "keep") not in ("keep", "assign_unowned"):
 				raise GraphError("Invalid assignment policy.")
 		if kind == "transfer":
 			if not team_exists(text_value(config, "team", 140)):
