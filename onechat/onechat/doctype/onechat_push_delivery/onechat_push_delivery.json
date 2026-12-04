@@ -39,7 +39,7 @@
    "fieldname": "event_kind",
    "fieldtype": "Select",
    "label": "event kind",
-   "options": "call\nmessage"
+   "options": "call\nmessage\ninternal_message"
   },
   {
    "fieldname": "source_name",

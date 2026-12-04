@@ -917,3 +917,27 @@ job_01M8ZWABKC00WW4K2SWTMGSWT3. Expanded verified identity-link query
 and actual site rollback-only check passed in job
 job_01M8ZWCS3C00QR7RYFKMV7QNG3. No new schema. Browser visual/interaction
 acceptance still required.
+
+## B79 deployment follow-up
+PR #56 merged ea792767362cfa1ac4453e5233f2d3906fe6e831.
+Portal rollout job job_01M8ZWEW7F00HAFSC26TTNJM9M verified HTTP 200,
+assets and registered-agent phonebook/Inbox APIs.
+
+## B80–B84 — internal notifications and call capacity
+B80 generic member-scoped internal message invalidation, settings and
+sound; B81 ten-second unread snapshot reminders (internal read acknowledgement
+is distinct from external unanswered-reply semantics); B82 existing durable
+push outbox with internal message policy, mute/read/membership checks and
+generic existing message payload; B83 reciprocal capacity check under the
+shared User row lock across WhatsApp and internal session claims; B84 bounded
+private ring/connect expiry sweep through existing reservation scheduler.
+No public internal call origination, media, SDP, device claim or live
+delivery certification yet. Attachments and voice notes remain pending.
+403 Python/24 Node tests and rollback-only site integration passed
+(job job_01M901T5K400070QT03ZYTSPT0); initial mocked reservation fixtures
+updated to exercise new table checks without changing old policy.
+Production build passed (job job_01M901Q17600S9FHCFVR7EK68Z).
+Portal predeployment database backup 146.8 MiB succeeded
+(job job_01M901Q7SS00QTQ7AGNQXN5708). Additive push delivery event_kind
+option reload required. No real alerts, external calls or messages generated
+by the integration test. Production rollout and real-device UAT separate.

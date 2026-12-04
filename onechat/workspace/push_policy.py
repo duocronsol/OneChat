@@ -53,6 +53,9 @@ def eligible(kind, source, user):
         return bool(events.get("incoming_calls") and shown(user,doc.account,doc.queue_team)
                     and account_enabled(doc.account) and visible(doc,user)
                     and may_answer(doc,user) and not capacity_conflict(user,doc.name,now_datetime()))
+    if kind == "internal_message":
+        from onechat.collaboration.alerts import eligible as internal_eligible
+        return bool(events.get("internal_messages") and internal_eligible(source,user))
     if kind != "message":
         return False
     from onechat.inbox import service

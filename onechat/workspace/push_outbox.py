@@ -22,6 +22,8 @@ def enabled():
 
 def enqueue(kind, source):
     try:
+        if kind=="internal_message" and "internal_message" not in (frappe.get_meta(DELIVERY).get_field("event_kind").options or "").splitlines():
+            return
         if not enabled() or not frappe.db.exists(DEVICE, {"automatic_alerts":1,"expires_at":[">",now_datetime()]}):
             return
         frappe.enqueue("onechat.workspace.push_outbox.fanout",kind=kind,source=source,
@@ -39,8 +41,9 @@ def event_window(kind, source):
         until=add_to_date(start,seconds=45)
         if row.answer_deadline:until=min(until,get_datetime(row.answer_deadline))
         return str(start),until
-    if kind=="message":
-        start=frappe.db.get_value("OneChat Message",source,"creation")
+    if kind in ("message","internal_message"):
+        dt="OneChat Thread Activity" if kind=="internal_message" else "OneChat Message"
+        start=frappe.db.get_value(dt,source,"creation")
         return (str(start),add_to_date(start,seconds=300)) if start else (None,None)
     return None,None
 
@@ -107,7 +110,7 @@ def deliver(name):
         ttl=int((min(row.expires_at,until)-now_datetime()).total_seconds())
         if ttl<1:
             finish(name,"Expired");return
-        result=push_delivery.send(subscription,row.event_kind,min(ttl,300))
+        result=push_delivery.send(subscription,"message" if row.event_kind=="internal_message" else row.event_kind,min(ttl,300))
         if result=="expired":
             # Compare owner and ciphertext so renewal during a send is safe.
             frappe.db.delete(DEVICE,{"name":row.device,"user":row.user,

@@ -15,6 +15,8 @@ export const TONES = [
 ]
 
 export const EVENTS = [
+  { key: 'internal_messages', label: 'Internal messages', description: 'New direct messages and channel messages outside muted conversations' },
+  { key: 'internal_unread_reminders', label: 'Internal unread reminders', description: 'Repeat every 10 seconds while internal messages remain unread' },
   { key: 'unanswered_messages', label: 'Unanswered message reminders', description: 'Repeat every 10 seconds until the conversation is answered, resolved or snoozed' },
   { key: 'incoming_calls', label: 'Incoming calls', description: 'Repeat the ringtone while a call is waiting for you' },
   {
@@ -57,7 +59,7 @@ export const notifications = reactive({
   audioReady: false,
   settings: {
     desktop: 1,
-    events: { unanswered_messages: 1, incoming_calls: 1, new_chat: 1, my_messages: 1, mentions: 1, assigned: 1, reminders: 1, payments: 1, all_messages: 0 },
+    events: { internal_messages: 1, internal_unread_reminders: 1, unanswered_messages: 1, incoming_calls: 1, new_chat: 1, my_messages: 1, mentions: 1, assigned: 1, reminders: 1, payments: 1, all_messages: 0 },
     sound: 1,
     tone: 'chime',
     volume: 70,
@@ -315,4 +317,44 @@ export function startReplyReminders(onOpen) {
   replyTimer = setInterval(tick, 10000)
   window.addEventListener('online', tick)
   window.addEventListener('focus', tick)
+}
+
+// Site-authorized snapshot, generic alerts only. Do not ring from stale
+// cached thread data. A visible thread marks itself read through its API.
+let internalTimer, internalBusy=false, internalPopup
+let internalPrevious=new Map(), internalInitialized=false
+export function startInternalAlerts(onOpen,enabled){
+  if(internalTimer)return
+  async function tick(){
+    if(internalBusy||!notifications.loaded||!enabled())return
+    const settings=notifications.settings
+    if(!settings.events.internal_messages||inQuietHours(settings)){
+      internalPopup?.close();internalPopup=undefined;internalPrevious.clear();internalInitialized=false;return
+    }
+    internalBusy=true
+    try{
+      const result=await call('onechat.collaboration.alerts.pending')
+      const rows=result.rows||[]
+      if(!notifications.settings.events.internal_messages||inQuietHours()||!enabled())return
+      const fresh=rows.some(r=>!internalPrevious.has(r.thread)||internalPrevious.get(r.thread)<r.sequence)
+      internalPrevious=new Map(rows.map(r=>[r.thread,r.sequence]))
+      const initial=!internalInitialized;internalInitialized=true
+      if(!rows.length){internalPopup?.close();internalPopup=undefined;return}
+      const repeating=!!settings.events.internal_unread_reminders
+      if(!repeating&&(!fresh||initial))return
+      if(!claim('internal-unread-'+session.user.name+'-'+Math.floor(Date.now()/10000)))return
+      if(settings.sound&&notifications.audioReady)playTone()
+      if(settings.desktop){
+        internalPopup?.close()
+        internalPopup=showDesktop({key:'onechat-internal-unread',title:__('Internal messages'),
+          body:__('{0} conversation(s) with unread messages.').replace('{0}',result.limited?'100+':String(rows.length)),
+          persistent:repeating,repeat:repeating,onOpen:()=>onOpen(rows[0].thread)})
+      }
+    }catch{internalPopup?.close();internalPopup=undefined;internalPrevious.clear();internalInitialized=false}
+    finally{internalBusy=false}
+  }
+  internalTimer=setInterval(tick,10000)
+  window.addEventListener('online',tick)
+  window.addEventListener('focus',tick)
+  return tick
 }

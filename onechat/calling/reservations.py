@@ -76,7 +76,14 @@ def capacity_conflict(user, name, now, locking=False):
 	leased = frappe.db.sql("""select name from `tabOneChat Voice Call`
 		where reservation_owner=%s and reservation_until>%s and status in ('Ringing','Queued')
 		and (answer_deadline is null or answer_deadline>%s) and name!=%s""" + suffix, (user, now, now, name))
-	return "leased" if leased else None
+	if leased:
+		return "leased"
+	if frappe.db.table_exists("OneChat Call Session"):
+		# Same User row lock serializes both transports on claim.
+		for field in ("caller","callee"):
+			if frappe.db.sql(f"select name from `tabOneChat Call Session` where {field}=%s and status in ('Ringing','Connecting','Connected')" + suffix,(user,)):
+				return "active"
+	return None
 
 
 def ensure_capacity(user, name):
@@ -185,3 +192,6 @@ def expire():
 				incoming(doc)
 		# Release each row lock before processing another call.
 		frappe.db.commit()
+
+	from onechat.calling.internal_sessions import expire_pending
+	expire_pending()

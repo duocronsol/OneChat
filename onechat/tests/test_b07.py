@@ -109,12 +109,18 @@ class TestReservations(TestCase):
 		self.assertEqual(r.public_state(row(status="Completed"), USER, NOW), "inactive")
 
 	def test_capacity_uses_current_locking_reads(self):
-		with patch.object(r.frappe.db, "sql", side_effect=[[("user",)], [], []]) as sql:
+		with patch.object(r.frappe.db, "table_exists", return_value=False), patch.object(r.frappe.db, "sql", side_effect=[[("user",)], [], []]) as sql:
 			r.ensure_capacity(USER, "call")
 			self.assertEqual(sql.call_count, 3)
 			self.assertTrue(all("for update" in arg.args[0] for arg in sql.call_args_list))
 			self.assertIn("tabUser", sql.call_args_list[0].args[0])
 			self.assertEqual(sql.call_args_list[2].args[1], (USER,NOW,NOW,"call"))
+
+	def test_capacity_blocks_internal_session_under_same_user_lock(self):
+		with patch.object(r.frappe.db, "table_exists", return_value=True), patch.object(r.frappe.db, "sql", side_effect=[[("user",)], [], [], [], [("internal",)]]) as sql, self.assertRaises(PermissionError):
+			r.ensure_capacity(USER, "call")
+		self.assertEqual(sql.call_count, 5)
+		self.assertTrue(all("for update" in arg.args[0] for arg in sql.call_args_list))
 
 	def test_capacity_blocks_active_call_and_other_lease(self):
 		for results in ([[("user",)],[("active",)]], [[("user",)],[],[("other",)]]):
@@ -172,13 +178,14 @@ class TestReservations(TestCase):
 	def test_expiry_cleanup_does_not_clear_newer_lease(self):
 		old = leased(reservation_until=NOW-timedelta(seconds=1))
 		new = leased(reservation_until=NOW+timedelta(seconds=20))
-		with patch.object(ledger,"enabled",return_value=True), patch.object(r.frappe,"get_all",return_value=["old","new"]), patch.object(ledger,"lock",side_effect=[old,new]), patch("onechat.calling.notify.incoming") as notify, patch.object(r.frappe.db,"commit") as commit:
+		with patch.object(ledger,"enabled",return_value=True), patch.object(r.frappe,"get_all",return_value=["old","new"]), patch.object(ledger,"lock",side_effect=[old,new]), patch("onechat.calling.notify.incoming") as notify, patch.object(r.frappe.db,"commit") as commit, patch("onechat.calling.internal_sessions.expire_pending") as expire_internal:
 			r.expire()
 			self.assertIsNone(old.reservation_owner)
 			new.save.assert_not_called()
 			self.assertEqual(new.reservation_owner,USER)
 			notify.assert_called_once_with(old)
 			self.assertEqual(commit.call_count,2)
+			expire_internal.assert_called_once_with()
 
 	def test_offer_honors_lease_even_without_rotation(self):
 		doc = leased()
