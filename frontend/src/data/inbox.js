@@ -86,7 +86,6 @@ export const inbox = reactive({
 export const counts = createResource({
   url: 'onechat.inbox.conversations.counts',
   makeParams: () => ({ channel: inbox.channel || null }),
-  cache: ['onechat-inbox-counts', session.user.name],
   onSuccess: (data) => {
     if (inbox.channel && (data?.channels || []).length <= 1) setChannel(null)
   },
@@ -241,6 +240,7 @@ function accessChanged(){
   // successful request; a failed connection must not restore old content.
   ++request;const epoch=++accessEpoch
   inbox.rows=[];inbox.details={};inbox.threads={};inbox.loaded=false;inbox.loading=false
+  counts.setData({unread:0,mine:0,mine_unread:0,open:0,pending:0});refreshCounts()
   const contact=inbox.active
   loadConversations()
   if(contact)call('onechat.inbox.visibility.visible_contacts',{names:[contact]}).then(r=>{
@@ -834,7 +834,8 @@ async function recoverInbox(force = false) {
 
 function onReconnect() {
   inbox.connected = true
-  void recoverInbox(true)
+  accessChanged()
+  invalidateInternal(inbox)
 }
 
 function openConversation(contact) {
