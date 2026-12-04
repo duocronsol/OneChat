@@ -20,14 +20,16 @@ def mode():
 	if value is None:
 		if frappe.get_meta(SETTINGS).has_field("agent_visibility"):
 			value = frappe.db.get_single_value(SETTINGS, "agent_visibility")
-		value = value if value in MODES else ALL
+		value = value if value in MODES else TEAM
 		frappe.local.onechat_visibility_mode = value
 	return value
 
 
 def restricted(user=None, teams=None):
 	user = user or frappe.session.user
-	if user in ("Administrator", "Guest") or is_admin(user):
+	if user == "Guest":
+		return True
+	if user == "Administrator" or is_admin(user):
 		return False
 	return mode() != ALL or bool(accounts.blocked(user, teams))
 
@@ -40,7 +42,9 @@ def teams_of(user):
 
 def rule(user=None, teams=None):
 	user = user or frappe.session.user
-	if user in ("Administrator", "Guest") or is_admin(user):
+	if user == "Guest" or not can_use_app(user):
+		return {"denied": True}
+	if user == "Administrator" or is_admin(user):
 		return None
 	teams = teams_of(user) if teams is None else teams
 	if not restricted(user, teams):
@@ -58,6 +62,8 @@ def criterion(table, user=None):
 	scope = rule(user)
 	if not scope:
 		return None
+	if scope.get("denied"):
+		return table.name == ""
 	condition = None
 	if not scope["everyone"]:
 		teams = scope["teams"]
@@ -86,10 +92,12 @@ def shown(table, user=None):
 
 def allowed(row, user=None, teams=None):
 	scope = rule(user, teams)
-	if not scope:
-		return True
+	if scope and scope.get("denied"):
+		return False
 	if not row:
 		return False
+	if not scope:
+		return True
 	if row.get("whatsapp_account") in scope["blocked"]:
 		return False
 	if scope["everyone"]:
@@ -103,8 +111,6 @@ def allowed(row, user=None, teams=None):
 
 
 def can_see(contact, user=None):
-	if not rule(user):
-		return True
 	row = frappe.db.get_value(CONTACT, contact, ["assigned_to", "team", "whatsapp_account"], as_dict=True)
 	return allowed(row, user)
 
@@ -122,6 +128,8 @@ def sql_condition(user):
 	scope = rule(user)
 	if not scope:
 		return ""
+	if scope.get("denied"):
+		return "1=0"
 	table = f"`tab{CONTACT}`"
 	conditions = []
 	if not scope["everyone"]:
@@ -152,10 +160,15 @@ def contact_query(user=None):
 
 
 def message_query(user=None):
+	user = user or frappe.session.user
 	condition = contact_query(user)
-	if not condition:
-		return ""
-	return f"`tabOneChat Message`.whatsapp_contact in (select `tab{CONTACT}`.name from `tab{CONTACT}` where {condition})"
+	parts = []
+	if condition:
+		parts.append(f"`tabOneChat Message`.whatsapp_contact in (select `tab{CONTACT}`.name from `tab{CONTACT}` where {condition})")
+	blocked = accounts.blocked(user)
+	if blocked:
+		parts.append(numbers.excluded_sql("OneChat Message","whatsapp_account",sorted(blocked)))
+	return " and ".join(parts)
 
 
 def note_query(user=None):
@@ -169,19 +182,24 @@ def note_query(user=None):
 
 
 def contact_permission(doc, ptype=None, user=None, debug=False):
-	return not (restricted(user) and not allowed(doc, user))
+	return allowed(doc,user)
 
 
 def message_permission(doc, ptype=None, user=None, debug=False):
-	return not (restricted(user) and doc.get("whatsapp_contact") and not can_see(doc.whatsapp_contact, user))
+	user = user or frappe.session.user
+	return bool(can_use_app(user) and accounts.can_use(doc.get("whatsapp_account"),user)
+		and (not doc.get("whatsapp_contact") or can_see(doc.whatsapp_contact,user)))
 
 
 def note_permission(doc, ptype=None, user=None, debug=False):
-	return not (
-		restricted(user)
-		and doc.get("reference_doctype") == CONTACT
-		and not can_see(doc.reference_docname, user)
-	)
+	return bool(can_use_app(user) and (doc.get("reference_doctype") != CONTACT
+		or can_see(doc.reference_docname,user)))
+
+
+def recipient(contact,user):
+	"""Actual access, not a caller-provided team or a browser preference."""
+	from onechat.workspace.session import can_read
+	return bool(user and can_use_app(user) and can_see(contact,user) and can_read(CONTACT,contact,user))
 
 
 def app_users():
@@ -189,9 +207,8 @@ def app_users():
 
 
 def audience(contact):
+	from onechat.workspace.session import can_read
 	row = frappe.db.get_value(CONTACT, contact, ["assigned_to", "team", "whatsapp_account"], as_dict=True)
-	if mode() == ALL and not accounts.teams_for((row or {}).get("whatsapp_account")):
-		return None, []
 	memberships = {}
 	for member in frappe.get_all(MEMBER, filters={"parenttype": "OneChat Team"}, fields=["user", "parent"]):
 		memberships.setdefault(member.user, []).append(member.parent)
@@ -199,17 +216,43 @@ def audience(contact):
 	for user in app_users():
 		if not can_use_app(user):
 			continue
-		(seeing if allowed(row, user, memberships.get(user, [])) else hidden).append(user)
+		(seeing if allowed(row,user,memberships.get(user,[])) and can_read(CONTACT,contact,user) else hidden).append(user)
 	return seeing, hidden
 
 
-def broadcast(event, payload, contact, room, removed=None, after_commit=True):
+def broadcast(event, payload, contact, room, removed=None, after_commit=True, account=None):
+	"""Never publish private contact content to a shared room or hidden users.
+
+	For restricted multi-account contacts, use an identifier-free refresh
+	instead of forwarding a snapshot containing a different account's data.
+	"""
 	seeing, hidden = audience(contact)
-	if seeing is None:
-		frappe.publish_realtime(event, payload, room=room, after_commit=after_commit)
-		return
 	for user in seeing:
+		blocked=accounts.blocked(user)
+		if account and account in blocked:
+			continue
+		if blocked:
+			frappe.publish_realtime("onechat_access_changed",{},user=user,after_commit=after_commit)
+			continue
 		frappe.publish_realtime(event, payload, user=user, after_commit=after_commit)
 	if removed is not None:
 		for user in hidden:
-			frappe.publish_realtime(event, removed, user=user, after_commit=after_commit)
+			frappe.publish_realtime("onechat_access_changed",{},user=user,after_commit=after_commit)
+
+
+@frappe.whitelist(methods=["POST"])
+def visible_contacts(names):
+	from onechat.workspace.session import require_app_user
+	require_app_user()
+	if isinstance(names,str):
+		names=frappe.parse_json(names)
+	if not isinstance(names,list) or len(names)>200 or not all(isinstance(n,str) and 0<len(n)<=140 for n in names):
+		frappe.throw(_("Invalid conversation list."))
+	return {"names":[name for name in dict.fromkeys(names) if recipient(name,frappe.session.user)]}
+
+
+def invalidate_access(users=None):
+	"""Identifier-free invalidation after permission changes."""
+	for user in set(users if users is not None else app_users()):
+		if user and user!="Guest":
+			frappe.publish_realtime("onechat_access_changed",{},user=user,after_commit=True)

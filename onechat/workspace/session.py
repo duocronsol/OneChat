@@ -11,6 +11,8 @@ def can_use_app(user=None):
 	user = user or frappe.session.user
 	if user == "Administrator":
 		return True
+	if user == "Guest" or not cint(frappe.db.get_value("User", user, "enabled")):
+		return False
 
 	roles = set(frappe.get_roles(user))
 	if "System Manager" in roles:

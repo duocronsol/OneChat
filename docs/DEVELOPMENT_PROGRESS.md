@@ -1044,3 +1044,20 @@ after additive private DocType reload required. No provider traffic.
 ## B103–112 security reprioritization
 
 See [Conversation Security Roadmap](CONVERSATION_SECURITY_ROADMAP.md) SEC-01–10. B103–110 candidate implemented, 415 Python/26 frontend regressions and production build passed; actual multi-user integration blocked, no merge/deployment or live configuration change. B111–112 remain pending; B102 is the last verified deployment. Existing telephony packages retained.
+
+## B103–B111 — security candidate and rollback-only acceptance (2026-12-04)
+B103–110 local candidate recovered from prior session. Added enabled User
+check for app access, reset moderator privileges when rejoining, and a
+repeatable rollback-only multi-agent DB/RPC test in
+tools/check_conversation_security_site.py. On actual Portal DB, using
+candidate Python and request-local Select option overlay (no migration):
+team/owner/global pool, unrelated-team denial, native list and document
+permissions, account-specific message list/history, recipient-scoped
+realtime (transport mocked), private channel moderator escalation denial,
+ownership transfer, voluntary leave, administrator nonmember denial and
+synthetic fixture rollback all passed (job job_01M90DAGXZ00H4CVD01KPFGE05).
+No provider traffic and no changes to production visibility or schema.
+B111 remains partial: actual migrated schema, separate HTTP/browser
+sessions, push/attachment/revocation race coverage and full regression
+checks required. B112 rollout and the team visibility setting remain
+blocked until SEC-06 acceptance. Not Raven replacement certification.

@@ -218,39 +218,40 @@ export function findRow(contact) {
   return inbox.rows.find((row) => row.name === contact) || null
 }
 
-function listKey() {
-  if (inbox.search) return null
-  return `onechat:inbox:${session.user.name}:${['activity-v2', inbox.view, inbox.link, inbox.status, inbox.label, inbox.channel, inbox.activity].join('|')}`
+// Contact previews are private. Do not render persisted snapshots before a
+// fresh authorization check. Remove legacy caches from this browser.
+function clearLegacyInboxCache(){
+  try{for(let i=sessionStorage.length-1;i>=0;i--){const key=sessionStorage.key(i);if(key?.startsWith('onechat:inbox:'))sessionStorage.removeItem(key)}}catch{}
 }
-
-function readList(key) {
-  try {
-    const value = key && sessionStorage.getItem(key)
-    return value ? JSON.parse(value) : null
-  } catch {
-    return null
+let accessEpoch=0
+async function recheckAccess(){
+  const epoch=++accessEpoch
+  const names=[...new Set([...inbox.rows.map(r=>r.name),...Object.keys(inbox.details),...Object.keys(inbox.threads),inbox.active].filter(Boolean))]
+  for(let i=0;i<names.length;i+=200){
+    const batch=names.slice(i,i+200)
+    const result=await call('onechat.inbox.visibility.visible_contacts',{names:batch})
+    if(epoch!==accessEpoch)return
+    const allowed=new Set(result.names)
+    for(const name of batch)if(!allowed.has(name))forget(name)
   }
 }
-
-function writeList(key, rows) {
-  try {
-    if (key) sessionStorage.setItem(key, JSON.stringify(rows))
-  } catch {
-    return
-  }
+function accessChanged(){
+  clearLegacyInboxCache()
+  // Revoke the currently displayed data immediately, not only after a
+  // successful request; a failed connection must not restore old content.
+  ++request;++accessEpoch
+  inbox.rows=[];inbox.details={};inbox.threads={};inbox.loaded=false;inbox.loading=false
+  const contact=inbox.active
+  loadConversations()
+  if(contact)call('onechat.inbox.visibility.visible_contacts',{names:[contact]}).then(r=>{
+    if(!r.names.includes(contact))forget(contact)
+    else if(inbox.active===contact){loadDetails(contact).catch(()=>{});loadThread(contact).catch(()=>{})}
+  }).catch(()=>{})
 }
-
 export async function loadConversations(reset = true) {
   const token = ++request
-  const key = reset ? listKey() : null
   inbox.loading = true
   inbox.error = ''
-
-  const cached = readList(key)
-  if (cached?.length) {
-    inbox.rows = cached
-    inbox.loaded = true
-  }
 
   try {
     const rows = await call(`${METHOD}conversations`, {
@@ -268,7 +269,6 @@ export async function loadConversations(reset = true) {
 
     if (reset) {
       inbox.rows = rows
-      writeList(key, rows)
     } else {
       const known = new Set(inbox.rows.map((row) => row.name))
       inbox.rows.push(...rows.filter((row) => !known.has(row.name)))
@@ -389,7 +389,9 @@ export async function loadOlder(contact) {
 }
 
 export async function loadDetails(contact) {
+  const epoch=accessEpoch
   const data = await call(`${METHOD}conversation`, { contact })
+  if(epoch!==accessEpoch)return null
   inbox.details[contact] = data
 
   const row = findRow(contact)
@@ -666,7 +668,7 @@ function forget(contact) {
   delete inbox.threads[contact]
   refreshCounts()
   if (inbox.active !== contact) return
-  toast(__('This conversation is now assigned to someone else'), { description: __('You no longer have access to it.') })
+  toast(__('Conversation access changed'), { description: __('You no longer have access to it.') })
   import('@/router').then(({ default: router }) => router.replace({ name: 'Inbox' }))
 }
 
@@ -811,6 +813,7 @@ async function recoverInbox(force = false) {
   try {
     refreshCounts()
     refreshInternalCounts()
+    await recheckAccess()
     if (inbox.loaded && !inbox.loading) await loadConversations()
     const contact = inbox.active
     const state = contact && inbox.threads[contact]
@@ -945,6 +948,8 @@ export function startInbox() {
   subscribeDoctype('OneChat Contact')
   const socket = useSocket()
   inbox.connected = socket.connected
+  clearLegacyInboxCache()
+  socket.on('onechat_access_changed', accessChanged)
   socket.on('onechat_inbox', onInbox)
   socket.on('onechat_internal_activity', refreshInternalCounts)
   checkInternal().then(enabled=>{if(enabled){refreshInternalCounts();const tick=startInternalAlerts(thread=>import('@/router').then(({default:router})=>router.push({name:'InternalConversations',params:{thread}})),()=>internalInbox.enabled);if(tick){socket.on('onechat_internal_message',tick);socket.on('connect',tick)}}})

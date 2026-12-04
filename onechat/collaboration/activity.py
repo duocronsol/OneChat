@@ -94,7 +94,7 @@ def change_member(thread, user, target, adding):
     # User lock before thread lock; no operations acquire these in reverse.
     target_ident = t.identity(target, create=True) if adding else frappe.db.get_value(t.IDENTITY, {"user": target}, "name")
     doc, ident, member = t.access(thread, user, lock=True)
-    if doc.kind == "DM" or member.member_role != "Owner" or target == user or not target_ident:
+    if doc.kind == "DM" or member.member_role not in ("Owner","Moderator") or target == user or not target_ident:
         t.deny()
     key = keys.member_key(thread, target_ident)
     old = frappe.db.get_value(t.MEMBER, key, ["name","active","member_role"], as_dict=True, for_update=True)
@@ -108,14 +108,14 @@ def change_member(thread, user, target, adding):
         joined = int(doc.activity_seq or 0)
         if old:
             frappe.db.set_value(t.MEMBER, key, {"active":1,"joined_seq":joined,
-                "read_seq":joined,"joined_at":now_datetime(),"removed_at":None,"pinned":0,"muted":0})
+                "read_seq":joined,"joined_at":now_datetime(),"removed_at":None,"pinned":0,"muted":0,"member_role":"Member"})
         else:
             t.add_member_row(thread,target_ident,joined=joined)
         kind = "Member added"
     else:
         if not old or not old.active:
             return {"ok": True}
-        if old.member_role == "Owner":
+        if old.member_role == "Owner" or (member.member_role=="Moderator" and old.member_role!="Member"):
             t.deny()
         frappe.db.set_value(t.MEMBER,key,{"active":0,"removed_at":now_datetime()})
         kind = "Member removed"

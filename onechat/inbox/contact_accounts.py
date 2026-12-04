@@ -34,8 +34,8 @@ def require_window(contact, account):
 		frappe.throw(_("The 24-hour reply window on {0} is closed. Send a template instead.").format(account))
 
 
-def attach(rows):
-	grouped = rows_for([row.name for row in rows])
+def attach(rows,exclude=None):
+	grouped = rows_for([row.name for row in rows],exclude=exclude)
 	for row in rows:
 		row.accounts = grouped.get(row.name, [])
 	return rows
@@ -136,6 +136,8 @@ def overlay(rows, hidden):
 	for row in rows:
 		shown = grouped.get(row.name)
 		if not shown:
+			if row.get("whatsapp_account") in hidden:
+				row.update({"last_message":None,"last_message_at":None,"last_message_type":None,"unread_count":0})
 			continue
 		newest = shown[0]
 		row.update(

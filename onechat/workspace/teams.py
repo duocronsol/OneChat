@@ -173,6 +173,8 @@ def save_team(
 			frappe.throw(_("These accounts don't exist: {0}").format(", ".join(missing)))
 		doc.set("accounts", [{"whatsapp_account": account} for account in numbers])
 	doc.save(ignore_permissions=True)
+	from onechat.inbox.visibility import invalidate_access
+	invalidate_access()
 	return teams()
 
 
@@ -225,4 +227,6 @@ def delete_team(name: str):
 	):
 		frappe.db.set_single_value("OneChat Settings", "assign_team", None)
 	frappe.delete_doc(TEAM, name, ignore_permissions=True, force=True)
+	from onechat.inbox.visibility import invalidate_access
+	invalidate_access()
 	return teams()

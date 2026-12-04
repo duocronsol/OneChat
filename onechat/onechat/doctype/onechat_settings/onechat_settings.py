@@ -11,6 +11,11 @@ class OneChatSettings(Document):
 		run_as.check_user(self.get("automation_user"))
 		self.validate_retention()
 
+	def on_update(self):
+		if self.has_value_changed("agent_visibility"):
+			from onechat.inbox.visibility import invalidate_access
+			invalidate_access()
+
 	def validate_retention(self):
 		from onechat.workspace.retention import MIN_MEDIA_DAYS, MIN_MESSAGE_DAYS
 
