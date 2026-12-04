@@ -2,10 +2,19 @@
 
 Status: extension foundation and dial pad lookup delivered in increments; internal calling remains unimplemented. User direction: every agent gets an
 extension; OneChat is the central tool for messaging and calling, including
-internal calls, conferences, transfer and handover. Optional future Raven
-person/channel calling and website click-to-call into a native flow.
+internal calls, conferences, transfer and handover. Native direct and group conversations are the primary internal collaboration
+model; Raven replacement is the goal, optional interoperability only. Website
+click-to-call remains planned. See [Internal Collaboration Roadmap](INTERNAL_COLLABORATION_ROADMAP.md).
 
 ## Architecture and scope
+
+- Conversation-first constraint (2026-12-04): internal calls resolve/create
+  their authorized native conversation before publication. Canonical DMs,
+  named channels and ad hoc groups have distinct identity rules; joining
+  media is not membership. A new call member requires permission-checked
+  conversation membership. DM expansion preserves private history in the
+  original thread and continues in a linked group. COL-01/02/04/06 gate
+  public internal dialing; COL-10/11 gate multiparty activation.
 
 - OneChat User remains the agent identity. Allocate a unique extension per
   site/dial-plan namespace with a database uniqueness constraint and locked
@@ -71,8 +80,8 @@ person/channel calling and website click-to-call into a native flow.
 | TEL-19 | Native call-flow triggers and extension routing | Internal call and website call triggers, extension/queue targets, typed reusable subflows and published revision pinning | Pending |
 | TEL-20 | Unified call history, diagnostics and supervision | Internal/external history, scoped call outcome and QoS, no covert monitoring | Pending |
 | TEL-21 | Recording, retention and access governance | Off by default, notice/consent policy, authorized recording, audit and deletion; no raw media in logs | Pending |
-| TEL-22 | Optional Raven integration adapter | Detect compatible installed app, permission-checked user/channel launch, no edits to Raven core | Pending |
-| TEL-23 | Raven channel call rooms and presence integration | Membership checked at join, explicit invite, revoke on membership change, no auto-call to entire channel | Pending |
+| TEL-22 | Optional Raven interoperability adapter | Detect compatible installed app, permission-checked user/channel launch, no edits to Raven core | Deferred; native collaboration first |
+| TEL-23 | Optional Raven channel interoperability | Membership checked at join, explicit invite, revoke on membership change, no auto-call to entire channel | Deferred; native COL-10/11 first |
 | TEL-24 | Embeddable website call widget | Microphone on explicit click, origin allowlist, short-lived guest session, abuse/rate/concurrency limits | Pending |
 | TEL-25 | Website guest routing into published flows | Public-safe IVR trigger, bounded queue, validated identity handoff; no guest access to internal directories or ERP data | Pending |
 | TEL-26 | Deployment lifecycle and extensibility contracts | Managed dependencies, safe upgrades/rollback, provider/adapter capability interfaces; clean-host install | Pending |
@@ -83,13 +92,16 @@ person/channel calling and website click-to-call into a native flow.
 1. Stabilize actual WhatsApp answering and both audio directions, qualify
    prompt quality under load and configure managed relay readiness. These
    are existing release blockers, not deferred by this roadmap.
-2. Internal extension directory, signaling, one-to-one calls and shared
-   softphone (TEL-01 through TEL-08).
+2. Native thread identity, DM reuse, membership and call activity linkage
+   (COL-01/02/04/06), then authenticated signaling, internal messaging,
+   one-to-one calls and shared softphone (TEL-01 through TEL-08; COL-05/07/08).
 3. Core PBX-style features: hold, waiting, transfer, queues, parking,
    forwarding, voicemail (TEL-09 through TEL-15).
-4. Conference and multi-agent media features (TEL-16 through TEL-18).
+4. Native groups/channels, membership and conference media (COL-03/10/11;
+   TEL-16 through TEL-18); preserve DM privacy on expansion.
 5. Shared native flow integration, history, privacy and optional Raven/
-   website adapters (TEL-19 through TEL-25).
+   website adapters (TEL-19 through TEL-25), native collaboration
+   productivity and Raven replacement readiness (COL-09/12–16).
 6. Full lifecycle, migration, performance, security and real-device
    acceptance (TEL-26 through TEL-27). Deployment and security gates apply
    throughout, not just at the final stage.

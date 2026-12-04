@@ -9,6 +9,16 @@ operational inbox. Prefer composable call/chat/activity filters.
 
 ## Design rules
 
+- Conversation-first internal collaboration: see [Internal Collaboration
+  Roadmap](INTERNAL_COLLABORATION_ROADMAP.md). Native direct messages, groups
+  and channels share the Inbox and typed activity timeline with external
+  threads while preserving external account/contact/SLA permissions. Internal
+  calls create/reuse a canonical DM or authorized group/channel before
+  publication; new call members gain membership through explicit authorization.
+  Expanding a private DM continues in a linked group without exposing its
+  previous history. Do not represent staff as fake external contacts or
+  require Raven. COL-01/02/04/06 gate public internal calling.
+
 - Preserve OneChat Contact and existing Conversation episode/history semantics
   during migration. Introduce transport-aware participant identities and
   typed activities with durable source IDs. No fabricated OneChat Message,
@@ -48,7 +58,7 @@ operational inbox. Prefer composable call/chat/activity filters.
 | INBOX-05 | Unified unread and read state | Call activity participates in existing unread rules; no duplicate unread on retries; preserve message receipt semantics. | Pending |
 | INBOX-06 | Flow-driven assignment and routing | Explicit assignment to agent/team on flow or handover, reconcile call ownership and contact permissions without silently stealing existing work. | Pending |
 | INBOX-07 | Conversation list channel and activity filters | All, Calls, Chats, Active calls; standard unread/mine/mentions and status filters compose; accurate counts before pagination. | Pending |
-| INBOX-08 | Internal and guest conversation identities | Extend same Inbox to internal extensions, Raven and website calls with participant-scoped access. | Pending |
+| INBOX-08 | Internal and guest conversation identities | Extend same Inbox to native internal DMs/channels and website calls with participant-scoped access; optional Raven interoperability only. | Pending |
 | INBOX-09 | Unified call conversation search and history | Search safe metadata and activity; retain dedicated call history as optional filtered analytics view. | Pending |
 | INBOX-10 | Floating call controls and conversation navigation | Global dialer/ring popup, mute/hold/transfer/add participants; open associated thread without interrupting media. | Pending |
 | INBOX-11 | Assignment and lifecycle policy | IVR-only outcomes, missed calls, resolution policy, notes/mentions, SLA and followups; distinguish call completion from conversation resolution. | Pending |
