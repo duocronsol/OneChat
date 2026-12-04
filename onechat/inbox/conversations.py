@@ -624,7 +624,8 @@ def delete_note(name: str):
 
 def publish_note(contact, note, deleted=False):
 	visibility.broadcast(
-		"onechat_note", {"contact": contact, "note": note, "deleted": deleted}, contact, ROOM
+		"onechat_note", {"contact": contact, "note": note, "deleted": deleted}, contact, ROOM,
+		source_doctype=NOTE, source_name=None if deleted else note.get("name"),
 	)
 
 
@@ -1332,7 +1333,7 @@ def on_status(doc, method=None):
 		{"contact": contact, "message": doc.name, "status": doc.status, "error_message": doc.error_message},
 		contact,
 		ROOM,
-		account=doc.whatsapp_account,
+		account=doc.whatsapp_account, source_doctype=MESSAGE, source_name=doc.name,
 	)
 
 
@@ -1346,7 +1347,8 @@ def publish(contact, message=None, **event):
 	if message:
 		payload["message"] = single(message, trusted=True)
 
-	visibility.broadcast("onechat_inbox", payload, contact, ROOM, removed={"removed": contact},account=(payload.get("message") or {}).get("whatsapp_account"))
+	visibility.broadcast("onechat_inbox", payload, contact, ROOM, removed={"removed": contact},account=(payload.get("message") or {}).get("whatsapp_account"),
+		source_doctype=MESSAGE if message else None, source_name=message)
 	if row and event.get("assigned"):
 		from onechat.workspace.notifications import notify
 		from onechat.workspace.webhooks import fire
@@ -1370,10 +1372,11 @@ def ensure_admin():
 
 def label_counts():
 	child = frappe.qb.DocType(CONTACT_LABEL)
+	permitted = frappe.get_list(CONTACT, fields=["name"], order_by="name asc", limit_page_length=0, run=False)
 	rows = (
 		frappe.qb.from_(child)
 		.select(child.label, Count("*").as_("count"))
-		.where((child.parenttype == CONTACT) & (child.parentfield == "labels"))
+		.where((child.parenttype == CONTACT) & (child.parentfield == "labels") & child.parent.isin(permitted))
 		.groupby(child.label)
 		.run(as_dict=True)
 	)
