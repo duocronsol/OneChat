@@ -52,8 +52,8 @@ def run():
             assert emit.call_args.kwargs["user"] == a
             print("delayed_reminder_recipient_scope PASS")
         frappe.db.set_value(v.CONTACT, contact, {"assigned_to": None})
-        with patch.object(frappe, "cache") as cache, patch.object(notifications, "stored", return_value={}), patch.object(notifications, "notify") as notify, patch.object(frappe, "publish_realtime") as emit:
-            cache.return_value.get_value.return_value = None
+        assert v.recipient(contact, a) and not v.recipient(contact, b)
+        with patch.object(notifications, "stored", return_value={}), patch.object(notifications, "notify") as notify, patch.object(frappe, "publish_realtime") as emit:
             told = notifications.payment_alert(tag, contact, "100", tag, [a, b])
             assert told == [a]
             assert notify.call_args.args[0] == a
@@ -61,6 +61,7 @@ def run():
             print("payment_alert_recipient_scope PASS")
     finally:
         frappe.set_user("Administrator")
+        frappe.cache().delete_value(notifications.PAYMENT_ALERT.format(tag))
         frappe.db.rollback()
     assert all(frappe.db.count(dt) == n for dt, n in counts.items())
     print("synthetic_fixtures_rolled_back PASS")
