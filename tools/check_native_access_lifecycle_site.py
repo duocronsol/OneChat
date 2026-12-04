@@ -86,7 +86,7 @@ def run():
         filters = {"for_user":a,"name":["in",[visible_log,hidden_log]],"read":0}
         rows = notifications.authorized_query(filters,["name"],limit_page_length=0).run(as_dict=True)
         assert {row.name for row in rows} == {visible_log}
-        total = notifications.authorized_query(filters,["count(*) as total"],order_by="",limit_page_length=0).run(as_dict=True)
+        total = notifications.authorized_query(filters,[{"COUNT":"*", "as":"total"}],order_by="",limit_page_length=0).run(as_dict=True)
         assert int(total[0].total) == 1
         print("notification_feed_and_count_current_access PASS")
 
