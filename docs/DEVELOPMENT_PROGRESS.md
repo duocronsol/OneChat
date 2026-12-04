@@ -1061,3 +1061,9 @@ B111 remains partial: actual migrated schema, separate HTTP/browser
 sessions, push/attachment/revocation race coverage and full regression
 checks required. B112 rollout and the team visibility setting remain
 blocked until SEC-06 acceptance. Not Raven replacement certification.
+Post-rebase checks on candidate 5f218a8: Python compileall passed; 415/415
+standalone Python tests (each tools/test_*.py in a fresh process) and 26/26
+Node tests passed (job job_01M90DEFNK0006DYBVG1AXGTSN).
+Combined unittest discovery is not valid for these stand-alone Frappe
+mock harnesses; isolated rerun resolved the discovery contamination.
+Draft PR #63 tracks B103–111. Live Portal remains on c1b79f0 (B102).
