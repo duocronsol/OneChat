@@ -850,3 +850,35 @@ job_01M8ZQF34B00R54P2M6FQMKQB2. Frappe sanitization inspection prompted
 plain-text JSON storage encoding (no XSS bypass) and a seventh key test;
 402 Python tests now pass. Actual site acceptance required. Portal predeployment backup 146.7 MiB in job
 job_01M8ZQ2R8S0049QP5ZBGD64X7E.
+
+## B70 deployment follow-up
+
+PR #54 merged d47a33f9a65cab7907c800f9511bf9a356af9a28. Site schema and
+rollback-only integration passed in job job_01M8ZQPSKE00KBDSB5G6WFF0ZT;
+deployment job job_01M8ZQSP0P00SYDPBDWS601ZGB verified Portal HTTP 200,
+new main and internal route assets, service worker, registered-agent API,
+and feature flag enabled. No real browser/audio UAT.
+
+## B71–B76 — internal collaboration productivity
+
+B71 adds server-side authorized literal conversation-title/DM-participant
+search before pagination, with native debounced search and quick navigation
+between internal and external Inbox views (combined list still pending).
+B72 adds server-side unread and unread-mention views; B73 adds authorized
+reply references with per-viewer history cutoff and nonce-bound metadata;
+B74 adds explicit member-selected mentions (no freeform arbitrary-user
+routing); B75 adds per-member idempotent allowlisted reactions with
+membership-gated aggregation; B76 adds personal pin/mute preferences and
+pin-aware keyset ordering. Muting is a stored preference for future
+internal alert dispatch, not an assertion of working internal notifications.
+No provider changes, calls, attachments, or media changes. Private
+reaction DocType and additive activity/member fields require targeted
+schema reload. Existing internal feature flag preserved; no Raven changes.
+402 Python regression checks passed (job job_01M8ZSDTBF00Q2JD7DRM8E0KRS),
+24 Node tests passed; production build and rollback-only actual database
+test required. Portal database backup 146.7 MiB passed
+(job job_01M8ZS7M7B00BEN7CQRPN29AG4). Reordered these six increments
+ahead of file/voice upload and combined list to ship a coherent set of
+internal text features without weakening attachment access controls.
+Final Vite/PWA build passed (129 precache entries,
+job job_01M8ZSCW5J00BVMS3T1T6YEWNS); schema and site checks still gated.

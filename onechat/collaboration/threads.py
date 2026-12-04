@@ -66,7 +66,7 @@ def membership(thread, ident, lock=False):
     if not ident:
         deny()
     row = frappe.db.get_value(MEMBER, keys.member_key(thread, ident),
-        ["name", "active", "joined_seq", "read_seq", "member_role"], as_dict=True, for_update=lock)
+        ["name", "active", "joined_seq", "read_seq", "member_role", "pinned", "muted"], as_dict=True, for_update=lock)
     if not row or not row.active:
         deny()
     return row

@@ -14,7 +14,9 @@
   "body",
   "call_status",
   "call_session",
-  "source_nonce"
+  "source_nonce",
+  "reply_to",
+  "mentions_json"
  ],
  "fields": [
   {
@@ -72,6 +74,17 @@
    "fieldname": "source_nonce",
    "label": "Source nonce",
    "fieldtype": "Data"
+  },
+  {
+   "fieldname": "reply_to",
+   "label": "Reply to",
+   "fieldtype": "Link",
+   "options": "OneChat Thread Activity"
+  },
+  {
+   "fieldname": "mentions_json",
+   "label": "Mention identities",
+   "fieldtype": "Small Text"
   }
  ],
  "permissions": [],

@@ -14,7 +14,9 @@
   "joined_seq",
   "read_seq",
   "joined_at",
-  "removed_at"
+  "removed_at",
+  "pinned",
+  "muted"
  ],
  "fields": [
   {
@@ -75,6 +77,18 @@
    "fieldname": "removed_at",
    "label": "Removed at",
    "fieldtype": "Datetime"
+  },
+  {
+   "fieldname": "pinned",
+   "label": "Pinned",
+   "fieldtype": "Check",
+   "default": "0"
+  },
+  {
+   "fieldname": "muted",
+   "label": "Muted",
+   "fieldtype": "Check",
+   "default": "0"
   }
  ],
  "permissions": [],
