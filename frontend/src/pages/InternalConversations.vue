@@ -19,7 +19,7 @@
         <span v-else class="lucide-users size-5 text-ink-gray-6" aria-hidden="true"/>
         <div class="min-w-0 flex-1">
           <p class="truncate text-base font-medium">{{ detail?.title||__('Conversation') }}</p>
-          <p v-if="detail" class="text-xs text-ink-gray-5">{{ detail.members.length }} {{ __('members') }} · {{ __(detail.kind==='Channel'?(detail.channel_visibility==='Team restricted'?'Team channel':detail.channel_visibility==='Public'?'Public channel':'Private channel'):detail.kind) }}</p>
+          <p v-if="detail" class="text-xs text-ink-gray-5">{{ detail.members.length }} {{ __('members') }} · {{ __(detail.kind==='Channel'?(channelKindLabel(detail.channel_visibility)):detail.kind) }}</p>
         </div>
         <Dropdown v-if="detail" :options="preferenceOptions" align="end">
           <Button icon="lucide-ellipsis" variant="ghost" :label="__('Conversation preferences')" />
@@ -127,7 +127,9 @@
     <div class="flex flex-col gap-3">
       <FormControl type="select" v-model="createKind" :label="__('Type')" :options="kindOptions" />
       <FormControl v-if="createKind!=='DM'" v-model="groupTitle" :label="__('Name')" type="text" />
-      <FormControl v-if="createKind==='Restricted'" type="select" v-model="channelTeam" :label="__('Eligible team')" :options="teamOptions" />
+      <FormControl v-if="policyKind" type="select" v-model="channelTeam" :label="__(policyLabels[policyKind])" :options="teamOptions" :disabled="policyBusy" />
+      <p v-if="policyKind&&policyBusy" class="text-xs text-ink-gray-5">{{ __('Loading eligible options…') }}</p>
+      <p v-else-if="policyKind&&!channelTeams.length" class="text-xs text-ink-gray-5">{{ __('No eligible options are available.') }}</p>
       <FormControl v-if="!directoryKind" v-model="agentQuery" type="text" :placeholder="__('Search agents')" />
       <ErrorMessage :message="dialogError" />
       <div v-if="!directoryKind" class="max-h-64 overflow-auto">
@@ -138,12 +140,12 @@
           <span v-if="chosen.includes(agent.user)" class="lucide-check size-4 text-ink-green-7" aria-hidden="true"/>
         </button>
       </div>
-      <p v-if="createKind==='Restricted'" class="text-xs text-ink-gray-5">{{ __('Only eligible team members may discover and join. Leaving the team revokes membership.') }}</p>
+      <p v-if="policyKind" class="text-xs text-ink-gray-5">{{ __('Only employees meeting this restriction may discover and join. Losing eligibility revokes membership.') }}</p>
       <p v-else-if="createKind==='Public'" class="text-xs text-ink-gray-5">{{ __('Eligible employees can discover and join. Messages before joining remain private.') }}</p>
       <p v-else-if="createKind!=='DM'" class="text-xs text-ink-gray-5">{{ __('Only invited members can see this conversation.') }}</p>
     </div>
     <template #actions>
-      <Button variant="solid" :label="__('Open conversation')" :loading="dialogBusy" :disabled="(!directoryKind&&!chosen.length) || (createKind==='Restricted'&&!channelTeam) || (createKind!=='DM'&&!groupTitle.trim())" @click="createConversation"/>
+      <Button variant="solid" :label="__('Open conversation')" :loading="dialogBusy" :disabled="(!directoryKind&&!chosen.length) || (policyKind&&(!channelTeam||policyBusy)) || (createKind!=='DM'&&!groupTitle.trim())" @click="createConversation"/>
     </template>
   </ResponsiveDialog>
   <ResponsiveDialog v-model:open="channelsOpen" :title="__('Browse channels')" size="md">
@@ -295,11 +297,17 @@ async function expandConversation(existing){
 }
 watch(expansionOpen,v=>{if(!v){++expansionGeneration;expansionBusy.value=false;expansionChoices.value=[]}})
 const publicChannels=ref(false),channelsOpen=ref(false),channelQuery=ref(''),channelRows=ref([]),channelNext=ref(null),channelBusy=ref(false),channelError=ref('')
-const restrictedChannels=ref(false),channelTeam=ref(''),channelTeams=ref([])
-const directoryKind=computed(()=>['Public','Restricted'].includes(createKind.value))
-const teamOptions=computed(()=>[{label:__('Select team'),value:''},...channelTeams.value.map(t=>({label:t.title,value:t.name}))])
+const restrictedChannels=ref(false),roleChannels=ref(false),departmentChannels=ref(false),channelTeam=ref(''),channelTeams=ref([]),policyBusy=ref(false)
+const policyKinds={Restricted:'Team restricted',Role:'Role restricted',Department:'Department restricted'}
+const policyLabels={'Team restricted':'Eligible team','Role restricted':'Eligible role','Department restricted':'Eligible department'}
+const policyArgs={Restricted:'team',Role:'role',Department:'department'}
+const policyKind=computed(()=>policyKinds[createKind.value]||null)
+const directoryKind=computed(()=>createKind.value==='Public'||!!policyKind.value)
+const teamOptions=computed(()=>[{label:__('Select restriction'),value:''},...channelTeams.value.map(t=>({label:t.title,value:t.name}))])
+let policyGeneration=0
+function channelKindLabel(kind){return ({'Team restricted':'Team channel','Role restricted':'Role channel','Department restricted':'Department channel',Public:'Public channel',Private:'Private channel'})[kind]||'Private channel'}
 let channelGeneration=0
-const kindOptions=computed(()=>[{label:__('Direct message'),value:'DM'},{label:__('Private group'),value:'Group'},{label:__('Private channel'),value:'Channel'},...(publicChannels.value?[{label:__('Public channel'),value:'Public'}]:[]),...(restrictedChannels.value?[{label:__('Team-restricted channel'),value:'Restricted'}]:[])])
+const kindOptions=computed(()=>[{label:__('Direct message'),value:'DM'},{label:__('Private group'),value:'Group'},{label:__('Private channel'),value:'Channel'},...(publicChannels.value?[{label:__('Public channel'),value:'Public'}]:[]),...(restrictedChannels.value?[{label:__('Team-restricted channel'),value:'Restricted'}]:[]),...(roleChannels.value?[{label:__('Role-restricted channel'),value:'Role'}]:[]),...(departmentChannels.value?[{label:__('Department-restricted channel'),value:'Department'}]:[])])
 function resetChannels(){++channelGeneration;channelRows.value=[];channelNext.value=null;channelBusy.value=false;channelError.value=''}
 watch(channelQuery,resetChannels,{flush:'sync'})
 watch(channelsOpen,v=>{if(!v)resetChannels()})
@@ -389,7 +397,7 @@ function refresh(){if(document.visibilityState==='visible')loadThread()}
 // private state synchronously and invalidate outstanding timeline/search/media
 // requests; only a fresh authorized timeline may populate it again.
 function revokeAccess(){
-  ++generation;++expansionGeneration;channelsOpen.value=false;resetChannels()
+  ++generation;++expansionGeneration;++policyGeneration;creating.value=false;policyBusy.value=false;channelTeam.value='';channelTeams.value=[];channelsOpen.value=false;resetChannels()
   detail.value=null;timeline.value=[];threadNext.value=null;joined=null;marked=0
   threadBusy.value=false;sending.value=false;sendAttempt=null;draft.value=''
   replyTo.value=null;mentionUsers.value=[];membersOpen.value=false
@@ -424,9 +432,19 @@ async function directory(){
 }
 function showCreate(){internalInbox.newDialog=0;creating.value=true;createKind.value='DM';chosen.value=[];groupTitle.value='';agentQuery.value='';dialogError.value='';createAttempt=null;directory()}
 function selectAgent(user){if(createKind.value==='DM')chosen.value=[user];else if(chosen.value.includes(user))chosen.value=chosen.value.filter(u=>u!==user);else if(chosen.value.length<31)chosen.value=[...chosen.value,user]}
-watch(createKind,async kind=>{chosen.value=[];createAttempt=null;channelTeam.value='';channelTeams.value=[];if(kind!=='Restricted')return;const g=generation;try{const r=await call('onechat.collaboration.channels.eligible_teams');if(alive&&g===generation&&createKind.value==='Restricted')channelTeams.value=r.rows||[]}catch(e){if(g===generation)dialogError.value=errorMessage(e)}})
+watch(createKind,async kind=>{
+  const request=++policyGeneration
+  chosen.value=[];createAttempt=null;channelTeam.value='';channelTeams.value=[];policyBusy.value=false
+  if(!policyKinds[kind])return
+  const g=generation;policyBusy.value=true
+  try{const r=await call('onechat.collaboration.channels.eligible_targets',{kind:policyKinds[kind]})
+    if(alive&&g===generation&&request===policyGeneration&&creating.value&&createKind.value===kind)channelTeams.value=r.rows||[]
+  }catch(e){if(g===generation&&request===policyGeneration)dialogError.value=errorMessage(e)}
+  finally{if(request===policyGeneration)policyBusy.value=false}
+})
+watch(creating,v=>{if(!v){++policyGeneration;policyBusy.value=false;channelTeam.value='';channelTeams.value=[]}})
 async function createConversation(){
-  if(dialogBusy.value||(!directoryKind.value&&!chosen.value.length)||(createKind.value==='Restricted'&&!channelTeam.value))return
+  if(dialogBusy.value||(!directoryKind.value&&!chosen.value.length)||(policyKind.value&&(!channelTeam.value||policyBusy.value)))return
   const g=generation
   dialogBusy.value=true;dialogError.value=''
   try{
@@ -436,7 +454,7 @@ async function createConversation(){
       const request={participants:[...chosen.value].sort(),title:groupTitle.value.trim(),kind:createKind.value}
       const fingerprint=JSON.stringify({...request,team:channelTeam.value})
       if(!createAttempt||createAttempt.fingerprint!==fingerprint)createAttempt={fingerprint,nonce:nonce()}
-      row=directoryKind.value?await call('onechat.collaboration.channels.create',{title:request.title,nonce:createAttempt.nonce,...(createKind.value==='Restricted'?{team:channelTeam.value}:{})}):await rpc('create_group',{...request,nonce:createAttempt.nonce})
+      row=directoryKind.value?await call('onechat.collaboration.channels.create',{title:request.title,nonce:createAttempt.nonce,...(policyKind.value?{[policyArgs[createKind.value]]:channelTeam.value}:{})}):await rpc('create_group',{...request,nonce:createAttempt.nonce})
     }
     if(!alive||g!==generation)return
     creating.value=false;await router.push({name:'InternalConversations',params:{thread:row.name},query:route.query});loadInternal(inbox)
@@ -456,8 +474,8 @@ watch(selected,()=>{++generation;expansionOpen.value=false;searchOpen.value=fals
 watch(()=>internalInbox.newDialog,v=>{if(v&&enabled.value)showCreate()})
 onMounted(async()=>{
   startInbox();setActive(null)
-  try{const r=await rpc('status');if(!alive)return;enabled.value=r.enabled;attachmentsEnabled.value=!!r.attachments;publicChannels.value=!!r.public_channels;restrictedChannels.value=!!r.restricted_channels;if(enabled.value){if(!selected.value&&internalInbox.newDialog)showCreate();if(!alive)return;loadThread();socket=useSocket();socket.on('onechat_internal_activity',refresh);socket.on('onechat_internal_access_changed',revokeAccess);socket.on('connect',revokeAccess);timer=setInterval(refresh,10000);document.addEventListener('visibilitychange',refresh)}}
+  try{const r=await rpc('status');if(!alive)return;enabled.value=r.enabled;attachmentsEnabled.value=!!r.attachments;publicChannels.value=!!r.public_channels;restrictedChannels.value=!!r.restricted_channels;roleChannels.value=!!r.role_channels;departmentChannels.value=!!r.department_channels;if(enabled.value){if(!selected.value&&internalInbox.newDialog)showCreate();if(!alive)return;loadThread();socket=useSocket();socket.on('onechat_internal_activity',refresh);socket.on('onechat_internal_access_changed',revokeAccess);socket.on('connect',revokeAccess);timer=setInterval(refresh,10000);document.addEventListener('visibilitychange',refresh)}}
   catch(e){error.value=errorMessage(e)}finally{checking.value=false}
 })
-onBeforeUnmount(()=>{alive=false;++generation;++channelGeneration;clearFile();recorder.cancel();clearInterval(timer);socket?.off('onechat_internal_activity',refresh);socket?.off('onechat_internal_access_changed',revokeAccess);socket?.off('connect',revokeAccess);document.removeEventListener('visibilitychange',refresh)})
+onBeforeUnmount(()=>{alive=false;++generation;++channelGeneration;++policyGeneration;clearFile();recorder.cancel();clearInterval(timer);socket?.off('onechat_internal_activity',refresh);socket?.off('onechat_internal_access_changed',revokeAccess);socket?.off('connect',revokeAccess);document.removeEventListener('visibilitychange',refresh)})
 </script>
