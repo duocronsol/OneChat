@@ -28,6 +28,10 @@ def contact_title(contact):
 
 
 def alert(user, contact, kind, text, reminder=None):
+	from onechat.inbox.visibility import recipient
+
+	if not recipient(contact, user):
+		return
 	title = contact_title(contact)
 	subject = _("{0}: {1}").format(title, text)
 	frappe.get_doc(
