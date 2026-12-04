@@ -5,7 +5,7 @@ from unittest.mock import patch
 
 import frappe
 from frappe.utils import now_datetime
-from onechat.collaboration import api, governance, alerts, search, threads as t, keys
+from onechat.collaboration import api, governance, alerts, search, threads as t, keys, lifecycle
 from onechat.calling import internal_sessions as calls, internal_signal, session_state
 from onechat.inbox import visibility
 from onechat.workspace import push_outbox
@@ -43,7 +43,11 @@ def run():
             assert agent.user==a and agent.enabled, "Fixture agent mismatch"
             agent.enabled=0
             emit.reset_mock()
-            agent.save(ignore_permissions=True)
+            assert t.ready(), "Lifecycle schema not ready before native save"
+            with patch.object(lifecycle,"offboard",wraps=lifecycle.offboard) as cleanup:
+                agent.save(ignore_permissions=True)
+                cleanup.assert_called_once_with(a)
+            assert agent.user==a, "Agent link changed on save"
             assert not frappe.db.get_value("OneChat User",agent.name,"enabled"), "Disabled flag was not persisted"
             ident=frappe.db.get_value(t.IDENTITY,{"user":a},"name")
             assert not frappe.db.get_value(t.MEMBER,keys.member_key(group,ident),"active"), ("Membership remains active", type(agent).__module__, bool(agent.enabled), bool(agent.get_doc_before_save()), [x.args[0] for x in emit.call_args_list if x.args])
