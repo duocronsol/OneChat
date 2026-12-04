@@ -283,7 +283,8 @@
    "fieldname": "unread_count",
    "fieldtype": "Int",
    "label": "Unread Count",
-   "read_only": 1
+   "read_only": 1,
+   "permlevel": 1
   },
   {
    "fieldname": "last_message_section",
@@ -295,13 +296,15 @@
    "fieldtype": "Datetime",
    "label": "Last Message At",
    "read_only": 1,
-   "search_index": 1
+   "search_index": 1,
+   "permlevel": 1
   },
   {
    "fieldname": "last_message_type",
    "fieldtype": "Data",
    "label": "Last Message Type",
-   "read_only": 1
+   "read_only": 1,
+   "permlevel": 1
   },
   {
    "fieldname": "last_message_column_1",
@@ -311,7 +314,8 @@
    "fieldname": "last_message",
    "fieldtype": "Small Text",
    "label": "Last Message",
-   "read_only": 1
+   "read_only": 1,
+   "permlevel": 1
   },
   {
    "collapsible": 1,
@@ -324,7 +328,8 @@
    "fieldtype": "Table",
    "label": "Accounts",
    "options": "OneChat Contact Account",
-   "read_only": 1
+   "read_only": 1,
+   "permlevel": 1
   },
   {
    "fieldname": "response_section",
@@ -335,20 +340,23 @@
    "fieldname": "first_response_at",
    "fieldtype": "Datetime",
    "label": "First Response At",
-   "read_only": 1
+   "read_only": 1,
+   "permlevel": 1
   },
   {
    "fieldname": "sla_due_at",
    "fieldtype": "Datetime",
    "label": "First Response Due",
-   "read_only": 1
+   "read_only": 1,
+   "permlevel": 1
   },
   {
    "default": "0",
    "fieldname": "sla_breached",
    "fieldtype": "Check",
    "label": "Reply Overdue",
-   "read_only": 1
+   "read_only": 1,
+   "permlevel": 1
   },
   {
    "fieldname": "response_column_1",
@@ -378,7 +386,8 @@
    "label": "Bot flow",
    "no_copy": 1,
    "options": "OneChat Flow",
-   "read_only": 1
+   "read_only": 1,
+   "permlevel": 1
   },
   {
    "fieldname": "bot_column_1",
@@ -390,7 +399,8 @@
    "label": "Bot session",
    "no_copy": 1,
    "options": "OneChat Flow Session",
-   "read_only": 1
+   "read_only": 1,
+   "permlevel": 1
   },
   {
    "fieldname": "scores_tab",
@@ -423,7 +433,8 @@
    "fieldname": "last_reply_at",
    "fieldtype": "Datetime",
    "label": "Last Reply At",
-   "read_only": 1
+   "read_only": 1,
+   "permlevel": 1
   },
   {
    "fieldname": "scores_0_column_1",
@@ -520,6 +531,21 @@
    "read": 1,
    "role": "OneChat Agent",
    "write": 1
+  },
+  {
+   "permlevel": 1,
+   "read": 1,
+   "role": "System Manager"
+  },
+  {
+   "permlevel": 1,
+   "read": 1,
+   "role": "OneChat Admin"
+  },
+  {
+   "permlevel": 1,
+   "read": 1,
+   "role": "OneChat Manager"
   }
  ],
  "row_format": "Dynamic",
