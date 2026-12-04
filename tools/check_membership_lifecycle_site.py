@@ -43,11 +43,11 @@ def run():
             agent.enabled=0
             emit.reset_mock()
             agent.save(ignore_permissions=True)
-            assert any(x.args==("onechat_internal_access_changed",{}) and x.kwargs.get("user")==a for x in emit.call_args_list)
             ident=frappe.db.get_value(t.IDENTITY,{"user":a},"name")
             assert not frappe.db.get_value(t.MEMBER,keys.member_key(group,ident),"active")
             assert not frappe.db.get_value(t.MEMBER,keys.member_key(dm,ident),"active")
             assert not internal_signal.current_membership(call)
+            assert any(x.args==("onechat_internal_access_changed",{}) and x.kwargs.get("user")==a for x in emit.call_args_list), "Missing targeted revocation after disabled save"
             print("native_disable_closes_all_memberships_and_call_interval PASS")
             frappe.set_user(a)
             deny(lambda:api.timeline(group))
