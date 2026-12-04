@@ -15,6 +15,9 @@ def owner_target(thread,user,target):
     doc,ident,member=t.access(thread,user,lock=True)
     if doc.kind=="DM" or member.member_role!="Owner":
         t.deny()
+    from onechat.collaboration import channel_policy
+    if not channel_policy.eligible(doc,target):
+        t.deny()
     other=t.identity(target)
     target_member=t.membership(thread,other,True)
     return doc,ident,member,other,target_member
