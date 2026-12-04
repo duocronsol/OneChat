@@ -4,6 +4,7 @@ const next = [out('default', 'Next')]
 const retry = out('max_retries', 'No valid input', true)
 const prompt = (required = true) => ({ key: 'prompt', label: 'Spoken prompt', type: 'textarea', required, default: '' })
 const number = (key, label, value) => ({ key, label, type: 'number', default: value, half: true })
+const assignment = { key: 'assign_on_connect', label: 'Conversation ownership', type: 'select', default: false, options: [{ label: 'Keep existing ownership', value: false }, { label: 'Assign if unowned after connection', value: true }], description: 'Assign only after verified agent media connection. Never replace an existing owner or team.' }
 const common = { category: 'voice', color: 'blue', whatsappOnly: true, voiceOnly: true }
 export const VOICE_CATALOG = [
   { type: 'voice_call_trigger', category: 'trigger', color: 'blue', whatsappOnly: true,
@@ -29,7 +30,7 @@ export const VOICE_CATALOG = [
     outputs: [out('in_hours', 'Open'), out('out_of_hours', 'Closed'), out('default','Fallback',true)] },
   { ...common, type: 'voice_transfer', label: 'Transfer call to team', description: 'Queue for an authorized agent', icon: 'lucide-phone-forwarded',
     hint: 'A successful agent claim ends IVR execution. Connect No answer to a fallback.',
-    fields: [{ key: 'team', label: 'Team', type: 'team', required: true }, number('timeout', 'Wait (seconds)', 30)],
+    fields: [{ key: 'team', label: 'Team', type: 'team', required: true }, number('timeout', 'Wait (seconds)', 30), assignment],
     outputs: [out('no_answer', 'No answer', true), out('default','Fallback',true)] },
   { ...common, type: 'voice_transfer_user', label: 'Transfer call to agent', description: 'Ring one specific OneChat user',
     icon: 'lucide-user-round', fields: [{ key: 'user', label: 'Agent', type: 'agent', required: true }, number('timeout', 'Wait (seconds)', 30)],
