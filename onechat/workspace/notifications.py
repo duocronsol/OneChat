@@ -165,21 +165,46 @@ def scoped(filters):
 	return filters
 
 
-def authorized_query(filters, fields, **kwargs):
-	"""Recheck access to OneChat-linked alerts before pagination or counting."""
-	from frappe.query_builder.functions import IfNull
-	from onechat.workspace.session import can_read
+PROTECTED_LINKS = ("OneChat Contact", "OneChat Message", "OneChat Note")
 
+
+def notification_scope(user=None):
+	"""Native Frappe list/Desk and OneChat feed share this row condition."""
+	from frappe.query_builder.functions import IfNull
+	from onechat.workspace.session import can_read, can_use_app
+
+	user = user or frappe.session.user
+	if user == "Administrator":
+		return None
 	table = frappe.qb.DocType(LOG)
-	query = frappe.get_list(LOG, filters=filters, fields=fields, run=False, **kwargs)
-	for dt in ("OneChat Contact", "OneChat Message", "OneChat Note"):
+	scope = None
+	for dt in PROTECTED_LINKS:
 		condition = IfNull(table.document_type, "") != dt
-		if can_read(dt):
+		if can_use_app(user) and can_read(dt, user=user):
 			permitted = frappe.get_list(dt, fields=["name"], order_by="name asc",
-				limit_page_length=0, run=False)
+				limit_page_length=0, run=False, user=user)
 			condition |= table.document_name.isin(permitted)
-		query = query.where(condition)
-	return query
+		scope = condition if scope is None else scope & condition
+	return scope
+
+
+def notification_query(user=None):
+	return notification_scope(user)
+
+
+def notification_permission(doc, ptype=None, user=None, debug=False):
+	from onechat.workspace.session import can_use_app, can_read
+
+	user = user or frappe.session.user
+	if user == "Administrator" or doc.document_type not in PROTECTED_LINKS:
+		return True
+	return bool(doc.document_name and can_use_app(user)
+		and can_read(doc.document_type, doc.document_name, user))
+
+
+def authorized_query(filters, fields, **kwargs):
+	# The native query hook applies the same protection to other Frappe clients.
+	return frappe.get_list(LOG, filters=filters, fields=fields, run=False, **kwargs)
 
 
 @frappe.whitelist()
