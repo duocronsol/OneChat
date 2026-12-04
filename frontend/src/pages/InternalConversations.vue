@@ -439,7 +439,10 @@ async function directory(){
   try{const r=await call('onechat.calling.extensions.directory');if(alive)agents.value=r.rows||[]}
   catch(e){dialogError.value=errorMessage(e)}
 }
-function showCreate(){internalInbox.newDialog=0;creating.value=true;createKind.value='DM';chosen.value=[];groupTitle.value='';agentQuery.value='';dialogError.value='';createAttempt=null;directory()}
+function showCreate(){
+  const kind=internalInbox.newDialog?internalInbox.newKind:'DM'
+  internalInbox.newDialog=0;creating.value=true;createKind.value=kind;chosen.value=[];groupTitle.value='';agentQuery.value='';dialogError.value='';createAttempt=null;directory()
+}
 function selectAgent(user){if(createKind.value==='DM')chosen.value=[user];else if(chosen.value.includes(user))chosen.value=chosen.value.filter(u=>u!==user);else if(chosen.value.length<31)chosen.value=[...chosen.value,user]}
 watch(createKind,async kind=>{
   const request=++policyGeneration
@@ -483,7 +486,7 @@ watch(selected,()=>{++generation;expansionOpen.value=false;searchOpen.value=fals
 watch(()=>internalInbox.newDialog,v=>{if(v&&enabled.value)showCreate()})
 onMounted(async()=>{
   startInbox();setActive(null)
-  try{const r=await rpc('status');if(!alive)return;enabled.value=r.enabled;attachmentsEnabled.value=!!r.attachments;publicChannels.value=!!r.public_channels;restrictedChannels.value=!!r.restricted_channels;roleChannels.value=!!r.role_channels;departmentChannels.value=!!r.department_channels;if(enabled.value){if(!selected.value&&internalInbox.newDialog)showCreate();if(!alive)return;loadThread();socket=useSocket();socket.on('onechat_internal_activity',refresh);socket.on('onechat_internal_access_changed',revokeAccess);socket.on('connect',revokeAccess);timer=setInterval(refresh,10000);document.addEventListener('visibilitychange',refresh)}}
+  try{const r=await rpc('status');if(!alive)return;enabled.value=r.enabled;attachmentsEnabled.value=!!r.attachments;publicChannels.value=!!r.public_channels;restrictedChannels.value=!!r.restricted_channels;roleChannels.value=!!r.role_channels;departmentChannels.value=!!r.department_channels;if(enabled.value){if(internalInbox.newDialog)showCreate();if(!alive)return;loadThread();socket=useSocket();socket.on('onechat_internal_activity',refresh);socket.on('onechat_internal_access_changed',revokeAccess);socket.on('connect',revokeAccess);timer=setInterval(refresh,10000);document.addEventListener('visibilitychange',refresh)}}
   catch(e){error.value=errorMessage(e)}finally{checking.value=false}
 })
 onBeforeUnmount(()=>{alive=false;++generation;++channelGeneration;++policyGeneration;clearFile();recorder.cancel();clearInterval(timer);socket?.off('onechat_internal_activity',refresh);socket?.off('onechat_internal_access_changed',revokeAccess);socket?.off('connect',revokeAccess);document.removeEventListener('visibilitychange',refresh)})
