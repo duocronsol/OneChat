@@ -10,11 +10,12 @@ from onechat.collaboration import keys, threads as t
 def invalidate(doc, extra=(), revoked=()):
     # Advisory event only, scoped to current membership. Removed users receive
     # identifier-free invalidation to clear cached views; reads recheck ACLs.
-    users = set(extra) | set(revoked)
+    from onechat.collaboration import channel_policy
+    users = set(revoked) | {u for u in extra if t.registered(u) and channel_policy.eligible(doc,u)}
     try:
         for row in t.member_rows(doc.name, lock=True):
             user = frappe.db.get_value(t.IDENTITY, row.identity, "user")
-            if user and t.registered(user):
+            if user and t.registered(user) and channel_policy.eligible(doc,user):
                 users.add(user)
     except Exception:
         return
@@ -99,6 +100,9 @@ def change_member(thread, user, target, adding):
     key = keys.member_key(thread, target_ident)
     old = frappe.db.get_value(t.MEMBER, key, ["name","active","member_role"], as_dict=True, for_update=True)
     if adding:
+        from onechat.collaboration import channel_policy
+        if not channel_policy.eligible(doc,target):
+            t.deny()
         if old and old.active:
             return {"ok": True}
         if len(t.member_rows(thread, lock=True)) >= 32:
@@ -121,7 +125,7 @@ def change_member(thread, user, target, adding):
         if old.member_role == "Owner" or (member.member_role=="Moderator" and old.member_role!="Member"):
             t.deny()
         values={"active":0,"removed_at":now_datetime()}
-        if doc.get("channel_visibility")=="Public" and frappe.db.has_column(t.MEMBER,"join_blocked"):
+        if doc.get("channel_visibility") in ("Public","Team restricted") and frappe.db.has_column(t.MEMBER,"join_blocked"):
             values["join_blocked"]=1
         frappe.db.set_value(t.MEMBER,key,values)
         kind = "Member removed"
