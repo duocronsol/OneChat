@@ -4,7 +4,7 @@ const next = [out('default', 'Next')]
 const retry = out('max_retries', 'No valid input', true)
 const prompt = (required = true) => ({ key: 'prompt', label: 'Spoken prompt', type: 'textarea', required, default: '' })
 const number = (key, label, value) => ({ key, label, type: 'number', default: value, half: true })
-const assignment = { key: 'assign_on_connect', label: 'Conversation ownership', type: 'select', default: false, options: [{ label: 'Keep existing ownership', value: false }, { label: 'Assign if unowned after connection', value: true }], description: 'Assign only after verified agent media connection. Never replace an existing owner or team.' }
+const assignment = { key: 'assign_on_connect', label: 'Conversation ownership', type: 'select', default: 'keep', options: [{ label: 'Keep existing ownership', value: 'keep' }, { label: 'Assign if unowned after connection', value: 'assign_unowned' }], description: 'Assign only after verified agent media connection. Never replace an existing owner or team.' }
 const common = { category: 'voice', color: 'blue', whatsappOnly: true, voiceOnly: true }
 export const VOICE_CATALOG = [
   { type: 'voice_call_trigger', category: 'trigger', color: 'blue', whatsappOnly: true,
