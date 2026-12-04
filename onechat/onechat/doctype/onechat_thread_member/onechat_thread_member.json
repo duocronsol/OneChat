@@ -11,6 +11,7 @@
   "identity",
   "member_role",
   "active",
+  "join_blocked",
   "joined_seq",
   "read_seq",
   "joined_at",
@@ -55,6 +56,12 @@
    "label": "Active",
    "fieldtype": "Check",
    "default": "1"
+  },
+  {
+   "fieldname": "join_blocked",
+   "label": "Public self-join blocked",
+   "fieldtype": "Check",
+   "default": "0"
   },
   {
    "fieldname": "joined_seq",
