@@ -165,20 +165,36 @@ def scoped(filters):
 	return filters
 
 
+def authorized_query(filters, fields, **kwargs):
+	"""Recheck access to OneChat-linked alerts before pagination or counting."""
+	from frappe.query_builder.functions import IfNull
+	from onechat.workspace.session import can_read
+
+	table = frappe.qb.DocType(LOG)
+	query = frappe.get_list(LOG, filters=filters, fields=fields, run=False, **kwargs)
+	for dt in ("OneChat Contact", "OneChat Message", "OneChat Note"):
+		condition = IfNull(table.document_type, "") != dt
+		if can_read(dt):
+			permitted = frappe.get_list(dt, fields=["name"], order_by="name asc",
+				limit_page_length=0, run=False)
+			condition |= table.document_name.isin(permitted)
+		query = query.where(condition)
+	return query
+
+
 @frappe.whitelist()
 def feed(unread: bool | int | str = 0, start: int | str = 0, limit: int | str = FEED_LIMIT):
 	require_app_user()
 	filters = scoped({"for_user": frappe.session.user})
 	if cint(unread):
 		filters["read"] = 0
-	rows = frappe.get_all(
-		LOG,
-		filters=filters,
-		fields=["name", "subject", "type", "document_type", "document_name", "from_user", "read", "creation"],
-		order_by="creation desc",
-		limit_start=cint(start),
-		limit_page_length=min(cint(limit) or FEED_LIMIT, 100),
-	)
+	rows = authorized_query(
+		filters,
+		["name", "subject", "type", "document_type", "document_name", "from_user", "read", "creation"],
+		order_by="creation desc, name desc",
+		limit_start=max(0, cint(start)),
+		limit_page_length=max(1, min(cint(limit) or FEED_LIMIT, 100)),
+	).run(as_dict=True)
 	for row in rows:
 		row.subject = strip_html(row.subject or "").strip()
 		row.creation = str(row.creation)
@@ -186,7 +202,9 @@ def feed(unread: bool | int | str = 0, start: int | str = 0, limit: int | str = 
 
 
 def unread_count():
-	return frappe.db.count(LOG, scoped({"for_user": frappe.session.user, "read": 0}))
+	rows = authorized_query(scoped({"for_user": frappe.session.user, "read": 0}),
+		["count(*) as total"], order_by="", limit_page_length=0).run(as_dict=True)
+	return cint(rows[0].total) if rows else 0
 
 
 @frappe.whitelist()
@@ -202,6 +220,6 @@ def mark_read(names: JSON = None):
 	filters = scoped({"for_user": frappe.session.user, "read": 0})
 	if names:
 		filters["name"] = ["in", names]
-	for name in frappe.get_all(LOG, filters=filters, pluck="name"):
-		frappe.db.set_value(LOG, name, "read", 1, update_modified=False)
+	for row in authorized_query(filters, ["name"], order_by="name asc", limit_page_length=0).run(as_dict=True):
+		frappe.db.set_value(LOG, row.name, "read", 1, update_modified=False)
 	return unread_count()
