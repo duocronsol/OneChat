@@ -225,18 +225,19 @@ def audience(contact):
 	return seeing, hidden
 
 
-def broadcast(event, payload, contact, room, removed=None, after_commit=True, account=None):
+def broadcast(event, payload, contact, room, removed=None, after_commit=True, account=None, source_doctype=None, source_name=None):
 	"""Never publish private contact content to a shared room or hidden users.
 
 	For restricted multi-account contacts, use an identifier-free refresh
 	instead of forwarding a snapshot containing a different account's data.
 	"""
+	from onechat.workspace.session import can_read
 	seeing, hidden = audience(contact)
 	for user in seeing:
 		blocked=accounts.blocked(user)
 		if account and account in blocked:
 			continue
-		if blocked:
+		if blocked or (source_doctype and (not source_name or not can_read(source_doctype, source_name, user))):
 			frappe.publish_realtime("onechat_access_changed",{},user=user,after_commit=after_commit)
 			continue
 		frappe.publish_realtime(event, payload, user=user, after_commit=after_commit)
