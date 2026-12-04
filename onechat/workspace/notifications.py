@@ -134,9 +134,11 @@ def payment_alert(key, contact, amount, document, senders=()):
 		for user in dict.fromkeys([row.assigned_to] if row.assigned_to else senders)
 		if user and user != "Guest"
 	]
+	from onechat.inbox.visibility import recipient
+
 	told = []
 	for user in users:
-		if not merged(stored(user))["events"].get("payments"):
+		if not recipient(contact, user) or not merged(stored(user))["events"].get("payments"):
 			continue
 		notify(user, text, "OneChat Contact", contact, "Alert", "Administrator")
 		frappe.publish_realtime(
