@@ -191,8 +191,25 @@ doc_events = {
 	},
 	"User": {
 		"after_insert": "onechat.onechat.doctype.onechat_user.onechat_user.add_user_to_onechat",
-		"on_update": "onechat.onechat.doctype.onechat_user.onechat_user.add_user_to_onechat",
+		"on_update": [
+			"onechat.onechat.doctype.onechat_user.onechat_user.add_user_to_onechat",
+			"onechat.collaboration.policy_lifecycle.user_changed",
+		],
 		"on_trash": "onechat.onechat.doctype.onechat_user.onechat_user.remove_user_from_onechat",
+	},
+	"Employee": {
+		"on_update": "onechat.collaboration.policy_lifecycle.employee_changed",
+		"after_delete": "onechat.collaboration.policy_lifecycle.employee_changed",
+	},
+	"Role": {
+		"on_update": "onechat.collaboration.policy_lifecycle.target_changed",
+		"on_trash": "onechat.collaboration.policy_lifecycle.protect_target",
+		"before_rename": "onechat.collaboration.policy_lifecycle.protect_target",
+	},
+	"Department": {
+		"on_update": "onechat.collaboration.policy_lifecycle.target_changed",
+		"on_trash": "onechat.collaboration.policy_lifecycle.protect_target",
+		"before_rename": "onechat.collaboration.policy_lifecycle.protect_target",
 	},
 }
 
@@ -214,6 +231,7 @@ scheduler_events = {
 		],
 		"*/15 * * * *": [
 			"onechat.whatsapp.pay.retry_pending",
+			"onechat.collaboration.policy_lifecycle.sweep",
 		],
 	},
 	"all": [
