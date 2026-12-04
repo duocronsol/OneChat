@@ -51,7 +51,10 @@ def leave(thread:str):
         t.deny()
     if member.member_role=="Owner":
         frappe.throw(_("Transfer ownership before leaving this conversation."))
-    frappe.db.set_value(t.MEMBER,member.name,{"active":0,"removed_at":now_datetime(),"pinned":0,"muted":0})
+    values={"active":0,"removed_at":now_datetime(),"pinned":0,"muted":0}
+    if frappe.db.has_column(t.MEMBER,"join_blocked"):
+        values["join_blocked"]=0
+    frappe.db.set_value(t.MEMBER,member.name,values)
     members=t.member_rows(thread,lock=True)
     doc.roster_signature=keys.roster([m.identity for m in members]) if len(members)>=2 else None
     key=keys.digest("onechat:membership-event:v1",thread,ident,str(int(doc.activity_seq or 0)+1))
