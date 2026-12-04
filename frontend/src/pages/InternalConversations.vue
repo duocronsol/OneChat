@@ -26,7 +26,7 @@
         </Dropdown>
         <Button v-if="detail" icon="lucide-search" variant="ghost" :label="__('Search conversation')" @click="openSearch"/>
         <Button v-if="detail" icon="lucide-users" variant="ghost" :label="__('Members')" @click="showMembers" />
-        <Button v-if="detail?.kind==='DM'" icon="lucide-phone" variant="ghost" :disabled="!internalCall.enabled.value||internalCall.busy.value||!!internalCall.active.value" :label="internalCall.enabled.value?__('Call agent'):__('Internal calling is not yet enabled')" @click="dialMember" />
+        <Button v-if="detail?.kind==='DM'" icon="lucide-phone" variant="ghost" :disabled="!internalCall.enabled.value||internalCall.busy.value||!!internalCall.active.value" :label="internalCall.enabled.value?__('Call agent'):__(readinessLabel(internalCall.reason.value))" :tooltip="internalCall.enabled.value?__('Call agent'):__(readinessLabel(internalCall.reason.value))" @click="dialMember" />
       </header>
       <ErrorMessage class="px-3 py-1" :message="threadError" />
       <div ref="scroller" class="min-h-0 flex-1 overflow-auto px-3 py-4 sm:px-6" @scroll="onScroll">
@@ -226,6 +226,7 @@ import { useSocket } from '@/data/socket'
 import { useUI } from '@/stores/ui'
 import { countLabel, errorMessage, formatDateTime } from '@/utils/format'
 import { useInternalCall } from '@/composables/useInternalCall'
+import {readinessLabel} from '@/utils/internalCallReadiness'
 import { useVoiceCall } from '@/composables/useVoiceCall'
 import InternalAttachment from '@/components/Inbox/InternalAttachment.vue'
 import { useInternalRecorder } from '@/composables/useInternalRecorder'
