@@ -12,7 +12,9 @@ PAGE = 40
 def status():
     from onechat.workspace.session import require_app_user
     require_app_user()
-    return {"enabled": bool(t.enabled() and t.registered(frappe.session.user))}
+    from onechat.collaboration import media
+    enabled=bool(t.enabled() and t.registered(frappe.session.user))
+    return {"enabled":enabled,"attachments":bool(enabled and media.ready())}
 
 
 @frappe.whitelist(methods=["POST"])
@@ -168,6 +170,8 @@ def timeline(thread: str, before=None):
     out=[]
     labels={}
     reactions=prod.reaction_summary(thread,rows[:PAGE],member,ident)
+    from onechat.collaboration import media
+    attachments=media.metadata(rows[:PAGE])
     for row in rows[:PAGE]:
         actor_id=row.actor_identity
         if actor_id and actor_id not in labels:
@@ -177,7 +181,7 @@ def timeline(thread: str, before=None):
             "body":keys.decode_body(row.body) if row.kind=="Message" else None,
             "call_status":row.call_status if row.kind=="Call" else None,
             "author":labels.get(actor_id) or _("System"),"self":actor_id==ident,"creation":row.creation,
-            **prod.message_extras(row,thread,member,ident),"reactions":reactions.get(row.name,[])})
+            **prod.message_extras(row,thread,member,ident),"reactions":reactions.get(row.name,[]),"attachment":attachments.get(row.name)})
     next_page=out[-1]["sequence"] if len(rows)>PAGE else None
     return {"thread":t.describe(doc,ident),"rows":list(reversed(out)),"next":next_page,
             "joined_seq":member.joined_seq or 0,"read_seq":member.read_seq or 0,

@@ -23,6 +23,7 @@
         <Dropdown v-if="detail" :options="preferenceOptions" align="end">
           <Button icon="lucide-ellipsis" variant="ghost" :label="__('Conversation preferences')" />
         </Dropdown>
+        <Button v-if="detail" icon="lucide-search" variant="ghost" :label="__('Search conversation')" @click="openSearch"/>
         <Button v-if="detail" icon="lucide-users" variant="ghost" :label="__('Members')" @click="showMembers" />
         <Button v-if="detail?.kind==='DM'" icon="lucide-phone" variant="ghost" :disabled="!internalCall.enabled.value||internalCall.busy.value||!!internalCall.active.value" :label="internalCall.enabled.value?__('Call agent'):__('Internal calling is not yet enabled')" @click="dialMember" />
       </header>
@@ -32,7 +33,7 @@
         <div v-if="detail" class="mx-auto flex max-w-3xl flex-col gap-3">
           <Button v-if="threadNext" variant="ghost" :label="__('Load older messages')" :loading="threadBusy" @click="loadThread(true)" />
           <div v-if="!timeline.length" class="py-12 text-center text-sm text-ink-gray-5">{{ __('Start the conversation with a message.') }}</div>
-          <div v-for="row in timeline" :key="row.name">
+          <div v-for="row in timeline" :key="row.name" :data-activity="row.name">
             <div v-if="row.kind==='Message'" class="flex gap-2" :class="row.self?'justify-end':'justify-start'">
               <Avatar v-if="!row.self" :label="row.author" size="md" class="shrink-0"/>
               <div class="max-w-[85%] rounded-6 px-3 py-2" :class="row.self?'bg-surface-gray-3':'bg-surface-gray-2'">
@@ -43,6 +44,7 @@
                 </div>
                 <Badge v-if="row.mentioned" theme="blue" size="sm">{{ __('Mentioned you') }}</Badge>
                 <p class="whitespace-pre-wrap break-words text-sm text-ink-gray-9">{{ row.body }}</p>
+                <InternalAttachment v-if="row.attachment" :thread="selected" :name="row.name" :attachment="row.attachment" />
                 <div class="mt-2 flex flex-wrap items-center gap-1">
                   <Button v-for="reaction in row.reactions" :key="reaction.reaction" size="sm"
                     :variant="reaction.mine?'subtle':'ghost'" :aria-pressed="reaction.mine" :label="reactionLabel(reaction.reaction)+' '+reaction.count"
@@ -73,19 +75,52 @@
             <Button v-for="person in mentionUsers" :key="person.user" size="sm" variant="subtle" :label="'@'+person.name" icon-right="lucide-x" @click="toggleMention(person)" />
           </div>
         </div>
+        <div v-if="pendingFile" class="mx-auto mb-2 flex max-w-3xl items-center gap-2 rounded-6 border p-2">
+          <span :class="isVoiceNote?'lucide-mic':'lucide-paperclip'" class="size-4 shrink-0"/>
+          <div class="min-w-0 flex-1"><p class="truncate text-sm">{{ pendingFile.name }}</p><p class="text-xs text-ink-gray-5">{{ __('Ready to send') }} · {{ Math.ceil(pendingFile.size/1024) }} KiB</p></div>
+          <audio v-if="voicePreview" :src="voicePreview" controls class="max-w-[45%]" />
+          <Button variant="ghost" icon="lucide-x" :label="__('Remove attachment')" :disabled="sending" @click="clearFile"/>
+        </div>
+        <div v-if="recorder.recording.value" class="mx-auto mb-2 flex max-w-3xl items-center gap-2 rounded-6 border p-2">
+          <span class="size-2 rounded-full bg-red-500"/><span class="flex-1 text-sm">{{ __('Recording') }} · {{ recorder.seconds.value }}s</span>
+          <Button size="sm" variant="ghost" :label="__('Cancel')" @click="recorder.cancel"/>
+          <Button size="sm" variant="solid" :label="__('Stop')" @click="recorder.stop"/>
+        </div>
         <div class="mx-auto flex max-w-3xl items-end gap-2">
+          <input v-if="attachmentsEnabled" ref="fileInput" type="file" class="hidden" :accept="ATTACHMENT_ACCEPT" @change="chooseFile"/>
+          <Button v-if="attachmentsEnabled" variant="ghost" icon="lucide-paperclip" :label="__('Attach file')" :disabled="sending||recorder.recording.value||recorder.requesting.value||!!pendingFile" @click="fileInput?.click()"/>
+          <Button v-if="attachmentsEnabled" variant="ghost" icon="lucide-mic" :label="__('Record voice message')" :disabled="sending||recorder.recording.value||recorder.requesting.value||!!pendingFile||microphoneBusy" @click="recorder.start"/>
           <Dropdown :options="mentionOptions" align="start" side="top">
             <Button variant="ghost" icon="lucide-at-sign" :label="__('Mention a member')" :disabled="!mentionOptions.length" />
           </Dropdown>
           <textarea v-model="draft" rows="2" maxlength="4000" :aria-label="__('Message')" :placeholder="__('Write a message…')"
             class="min-h-12 min-w-0 flex-1 resize-y rounded-6 border border-outline-gray-2 bg-surface-base px-3 py-2 text-sm text-ink-gray-9"
             @keydown.enter.exact.prevent="send"/>
-          <Button icon="lucide-send" variant="solid" :label="__('Send')" :loading="sending" :disabled="!draft.trim()" @click="send" />
+          <Button icon="lucide-send" variant="solid" :label="__('Send')" :loading="sending" :disabled="(!draft.trim()&&!pendingFile)||recorder.recording.value||recorder.requesting.value" @click="send" />
         </div>
       </div>
     </section>
     <div v-else-if="!compact" class="flex flex-1 items-center justify-center p-6 text-center text-sm text-ink-gray-5">{{ __('Choose an internal conversation or start a new one.') }}</div>
   </div>
+  <ResponsiveDialog v-model:open="searchOpen" :title="__('Search conversation')" size="md">
+    <div class="flex flex-col gap-3">
+      <div class="flex gap-2">
+        <FormControl v-model="searchQuery" type="text" class="min-w-0 flex-1" :placeholder="__('Search messages…')" @keydown.enter="searchMessages(false)"/>
+        <Button variant="solid" :label="__('Search')" :disabled="searchQuery.trim().length<2" :loading="searchBusy" @click="searchMessages(false)"/>
+      </div>
+      <ErrorMessage :message="searchError"/>
+      <div v-if="searched&&!searchRows.length&&!searchBusy" class="py-4 text-center text-sm text-ink-gray-5">{{ __('No matching messages.') }}</div>
+      <div class="max-h-80 overflow-auto">
+        <div v-for="row in searchRows" :key="row.name" class="border-b border-outline-gray-1 px-1 py-3">
+          <div class="flex justify-between gap-2 text-xs"><span class="font-medium">{{ row.author }}</span><span class="text-ink-gray-5">{{ formatDateTime(row.creation) }}</span></div>
+          <p class="mt-1 whitespace-pre-wrap break-words text-sm">{{ row.body }}</p>
+          <Button v-if="timeline.some(r=>r.name===row.name)" variant="ghost" size="sm" :label="__('Go to message')" @click="jumpToMessage(row.name)"/>
+        </div>
+      </div>
+      <Button v-if="searchNext" variant="subtle" :label="__('More results')" :loading="searchBusy" @click="searchMessages(true)"/>
+      <p class="text-xs text-ink-gray-5">{{ __('Search covers messages you are authorized to see, including attachment captions.') }}</p>
+    </div>
+  </ResponsiveDialog>
   <ResponsiveDialog v-model:open="creating" :title="__('New conversation')" size="md">
     <div class="flex flex-col gap-3">
       <FormControl type="select" v-model="createKind" :label="__('Type')" :options="kindOptions" />
@@ -114,6 +149,7 @@
         <div class="min-w-0 flex-1"><p class="truncate text-sm">{{ member.name }}</p><p class="text-xs text-ink-gray-5">{{ __(member.role) }}</p></div>
         <Button v-if="canManage&&!member.self&&member.role!=='Owner'" variant="ghost" :label="__('Remove')" :disabled="dialogBusy" @click="changeMember(member.user,false)" />
       </div>
+      <Button v-if="detail.kind==='DM'" variant="subtle" icon-left="lucide-user-plus" :label="__('Add people in a group')" @click="showExpansion"/>
       <template v-if="canManage">
         <div class="border-t pt-3 text-sm font-medium">{{ __('Add members') }}</div>
         <FormControl v-model="agentQuery" type="text" :placeholder="__('Search agents')" />
@@ -126,6 +162,29 @@
         <p class="text-xs text-ink-gray-5">{{ __('New members see activity from the time they join.') }}</p>
       </template>
     </div>
+  </ResponsiveDialog>
+  <ResponsiveDialog v-model:open="expansionOpen" :title="__('Expand conversation')" size="md">
+    <div class="flex flex-col gap-3">
+      <p class="text-sm text-ink-gray-6">{{ __('Start a private group with the selected members. The original direct message and its history stay private.') }}</p>
+      <FormControl v-model="expansionQuery" type="text" :placeholder="__('Search agents')"/>
+      <div class="max-h-40 overflow-auto">
+        <button v-for="agent in expansionAgents" :key="agent.user" type="button" class="flex w-full items-center gap-2 rounded-4 p-2 text-left hover:bg-surface-gray-2" :aria-pressed="expansionUsers.includes(agent.user)" :disabled="expansionBusy" @click="toggleExpansion(agent.user)">
+          <Avatar :label="agent.name" size="sm"/><span class="flex-1 truncate text-sm">{{ agent.name }}</span><span v-if="expansionUsers.includes(agent.user)" class="lucide-check size-4 text-ink-green-7"/>
+        </button>
+      </div>
+      <ErrorMessage :message="expansionError"/>
+      <template v-if="expansionChecked">
+        <p v-if="expansionChoices.length" class="text-sm font-medium">{{ __('Existing groups with these exact members') }}</p>
+        <button v-for="group in expansionChoices" :key="group.name" type="button" :disabled="expansionBusy" class="flex items-center gap-2 rounded-6 border p-2 text-left" @click="expandConversation(group.name)">
+          <span class="lucide-users size-4"/><span class="flex-1 truncate text-sm">{{ group.title }}</span><span class="lucide-arrow-right size-4"/>
+        </button>
+        <FormControl v-model="expansionTitle" type="text" :label="__('Or create a new private group')"/>
+      </template>
+    </div>
+    <template #actions>
+      <Button v-if="!expansionChecked" variant="solid" :label="__('Find matching groups')" :loading="expansionBusy" :disabled="!expansionUsers.length" @click="findExpansion"/>
+      <Button v-else variant="solid" :label="__('Create group')" :loading="expansionBusy" :disabled="!expansionTitle.trim()" @click="expandConversation(null)"/>
+    </template>
   </ResponsiveDialog>
 </template>
 <script setup>
@@ -141,6 +200,10 @@ import { useSocket } from '@/data/socket'
 import { useUI } from '@/stores/ui'
 import { countLabel, errorMessage, formatDateTime } from '@/utils/format'
 import { useInternalCall } from '@/composables/useInternalCall'
+import { useVoiceCall } from '@/composables/useVoiceCall'
+import InternalAttachment from '@/components/Inbox/InternalAttachment.vue'
+import { useInternalRecorder } from '@/composables/useInternalRecorder'
+import { ATTACHMENT_ACCEPT,MAX_ATTACHMENT_BYTES,encodeAttachment } from '@/utils/internalAttachment'
 import { mergeActivity, nonce } from '@/utils/internalConversation'
 import { translate as __ } from '@/translation'
 const props=defineProps({compact:Boolean})
@@ -148,16 +211,68 @@ const route=useRoute(), router=useRouter(), ui=useUI()
 const selected=computed(()=>route.params.thread||null)
 watch(()=>[route.query.view,route.query.link,route.query.status,route.query.label],([view,link,status,label])=>{setFilters({view:['unread','mine','mentions','overdue','followups','snoozed'].includes(view)?view:'all',link:link||null,status:['open','pending','resolved'].includes(status)?status:null,label:label||null})},{immediate:true})
 const enabled=ref(false), checking=ref(true), error=ref('')
-const internalCall=useInternalCall()
+const internalCall=useInternalCall(),externalCall=useVoiceCall()
+const microphoneBusy=computed(()=>!!internalCall.active.value||internalCall.busy.value||!!externalCall.active.value||externalCall.busy.value)
 async function dialMember(){
   try{const member=detail.value?.members.find(m=>!m.self);if(!member)return;const result=await call('onechat.calling.extensions.directory');const target=result.rows.find(r=>r.user===member.user&&r.extension);if(!target)throw new Error('Agent extension is unavailable.');await internalCall.start(target.extension);if(internalCall.error.value)threadError.value=internalCall.error.value}catch(e){threadError.value=errorMessage(e)}
 }
 const detail=ref(null), timeline=ref([]), threadNext=ref(null), threadBusy=ref(false), threadError=ref('')
 const draft=ref(''), sending=ref(false), scroller=ref(null)
+const attachmentsEnabled=ref(false),pendingFile=ref(null),fileInput=ref(null),isVoiceNote=ref(false),voicePreview=ref('')
+function clearFile(){pendingFile.value=null;isVoiceNote.value=false;if(voicePreview.value)URL.revokeObjectURL(voicePreview.value);voicePreview.value='';sendAttempt=null}
+function setFile(file,voice=false){
+  if(!file||!file.size||file.size>MAX_ATTACHMENT_BYTES){threadError.value=__('Choose a file up to 4 MiB.');return}
+  clearFile();pendingFile.value=file;isVoiceNote.value=voice
+  if(voice)voicePreview.value=URL.createObjectURL(file)
+}
+function chooseFile(event){const file=event.target.files?.[0];event.target.value='';if(file)setFile(file)}
+const recorder=useInternalRecorder(file=>setFile(file,true),e=>{threadError.value=errorMessage(e)})
+watch(microphoneBusy,v=>{if(v)recorder.cancel()})
+
 const replyTo=ref(null), mentionUsers=ref([]), reactionBusy=ref(false), preferenceBusy=ref(false)
 const prefs=ref({pinned:false,muted:false})
 const creating=ref(false),membersOpen=ref(false),agents=ref([]),agentQuery=ref(''),chosen=ref([]),createKind=ref('DM'),groupTitle=ref('')
 const dialogError=ref(''),dialogBusy=ref(false)
+const searchOpen=ref(false),searchQuery=ref(''),searchRows=ref([]),searchNext=ref(null),searchBusy=ref(false),searchError=ref(''),searched=ref(false)
+let searchGeneration=0, lastSearch=''
+function clearSearch(){++searchGeneration;searchRows.value=[];searchNext.value=null;searchBusy.value=false;searchError.value='';searched.value=false;lastSearch=''}
+function openSearch(){clearSearch();searchQuery.value='';searchOpen.value=true}
+watch(searchQuery,clearSearch)
+async function searchMessages(more=false){
+  const query=searchQuery.value.trim(),thread=selected.value
+  if(query.length<2||query.length>120||!thread||searchBusy.value||(more&&lastSearch!==query))return
+  const g=++searchGeneration;searchBusy.value=true;searchError.value=''
+  try{
+    const r=await call('onechat.collaboration.search.messages',{thread,query,...(more?{before:searchNext.value}:{})})
+    if(g!==searchGeneration||thread!==selected.value||!searchOpen.value)return
+    searchRows.value=more?[...searchRows.value,...r.rows]:r.rows;searchNext.value=r.next;searched.value=true;lastSearch=query
+  }catch(e){if(g===searchGeneration){clearSearch();searchError.value=errorMessage(e)}}
+  finally{if(g===searchGeneration)searchBusy.value=false}
+}
+async function jumpToMessage(name){searchOpen.value=false;await nextTick();scroller.value?.querySelector('[data-activity="'+name+'"]')?.scrollIntoView({block:'center',behavior:'smooth'})}
+watch(searchOpen,v=>{if(!v)clearSearch()})
+
+const expansionOpen=ref(false),expansionUsers=ref([]),expansionQuery=ref(''),expansionTitle=ref(''),expansionChoices=ref([]),expansionChecked=ref(false),expansionBusy=ref(false),expansionError=ref('')
+let expansionGeneration=0,expansionAttempt=null
+const expansionAgents=computed(()=>agents.value.filter(a=>!a.self&&!detail.value?.members.some(m=>m.user===a.user)&&[a.name,a.extension].some(v=>String(v||'').toLowerCase().includes(expansionQuery.value.trim().toLowerCase()))))
+function showExpansion(){membersOpen.value=false;expansionUsers.value=[];expansionQuery.value='';expansionTitle.value='';expansionChoices.value=[];expansionChecked.value=false;expansionError.value='';expansionAttempt=null;expansionOpen.value=true}
+function toggleExpansion(user){expansionUsers.value=expansionUsers.value.includes(user)?expansionUsers.value.filter(u=>u!==user):[...expansionUsers.value,user].slice(0,30);expansionChecked.value=false;expansionChoices.value=[];expansionAttempt=null}
+async function findExpansion(){
+  if(expansionBusy.value||!expansionUsers.value.length)return
+  const thread=selected.value,g=++expansionGeneration;expansionBusy.value=true;expansionError.value=''
+  try{const r=await call('onechat.collaboration.group_expansion.candidates',{thread,added:expansionUsers.value});if(g===expansionGeneration&&thread===selected.value&&expansionOpen.value){expansionChoices.value=r.rows;expansionChecked.value=true}}
+  catch(e){if(g===expansionGeneration)expansionError.value=errorMessage(e)}finally{if(g===expansionGeneration)expansionBusy.value=false}
+}
+async function expandConversation(existing){
+  if(expansionBusy.value||!expansionChecked.value)return
+  const thread=selected.value,g=++expansionGeneration,request={thread,added:[...expansionUsers.value].sort(),title:expansionTitle.value.trim(),existing}
+  const fingerprint=JSON.stringify(request)
+  if(!expansionAttempt||expansionAttempt.fingerprint!==fingerprint)expansionAttempt={fingerprint,nonce:nonce()}
+  expansionBusy.value=true;expansionError.value=''
+  try{const row=await call('onechat.collaboration.group_expansion.expand',{...request,nonce:expansionAttempt.nonce});if(g===expansionGeneration&&thread===selected.value&&expansionOpen.value){expansionOpen.value=false;await router.push({name:'InternalConversations',params:{thread:row.name},query:route.query});loadInternal(inbox)}}
+  catch(e){if(g===expansionGeneration)expansionError.value=errorMessage(e)}finally{if(g===expansionGeneration)expansionBusy.value=false}
+}
+watch(expansionOpen,v=>{if(!v){++expansionGeneration;expansionBusy.value=false;expansionChoices.value=[]}})
 const kindOptions=[{label:__('Direct message'),value:'DM'},{label:__('Private group'),value:'Group'},{label:__('Private channel'),value:'Channel'}]
 const mentionOptions=computed(()=>(detail.value?.members||[]).filter(m=>!m.self).map(m=>({label:'@'+m.name, onClick:()=>toggleMention(m)})))
 const preferenceOptions=computed(()=>[{label:prefs.value.pinned?__('Unpin'):__('Pin conversation'),icon:'lucide-pin',onClick:()=>setPreference('pinned')},{label:prefs.value.muted?__('Unmute'):__('Mute conversation'),icon:'lucide-bell-off',onClick:()=>setPreference('muted')}])
@@ -191,7 +306,7 @@ async function loadThread(more=false){
     joined=r.joined_seq
     detail.value=r.thread
     prefs.value={pinned:!!r.pinned,muted:!!r.muted}
-    if(changed){replyTo.value=null;mentionUsers.value=[]}
+    if(changed){replyTo.value=null;mentionUsers.value=[];searchOpen.value=false;clearSearch();clearFile();recorder.cancel()}
     const oldest=timeline.value[0]?.sequence
     timeline.value=mergeActivity(timeline.value,r.rows,joined)
     if(more||changed||!oldest||oldest>= (r.rows[0]?.sequence||0))threadNext.value=r.next
@@ -201,20 +316,28 @@ async function loadThread(more=false){
     if(more&&scroller.value)scroller.value.scrollTop=oldTop+scroller.value.scrollHeight-oldHeight
     else if(bottom&&scroller.value)scroller.value.scrollTop=scroller.value.scrollHeight
     if(!more)markRead()
-  }catch(e){if(alive&&g===generation){detail.value=null;timeline.value=[];threadNext.value=null;draft.value='';threadError.value=errorMessage(e)}}
+  }catch(e){if(alive&&g===generation){detail.value=null;timeline.value=[];threadNext.value=null;draft.value='';searchOpen.value=false;clearSearch();clearFile();recorder.cancel();threadError.value=errorMessage(e)}}
   finally{if(g===generation)threadBusy.value=false}
 }
 function refresh(){if(document.visibilityState==='visible')loadThread()}
 async function send(){
-  const thread=selected.value, body=draft.value.trim(),g=generation
-  if(!body||!detail.value||sending.value)return
+  const thread=selected.value, body=draft.value.trim(),g=generation,file=pendingFile.value
+  if((!body&&!file)||!detail.value||sending.value||recorder.recording.value||recorder.requesting.value)return
   const request={thread,body,reply_to:replyTo.value?.name||null,mentions:mentionUsers.value.map(m=>m.user).sort()}
-  const fingerprint=JSON.stringify(request)
-  if(!sendAttempt||sendAttempt.fingerprint!==fingerprint)sendAttempt={fingerprint,request:{...request,nonce:nonce()}}
+  const fingerprint=JSON.stringify({...request,voice:isVoiceNote.value})
+  if(!sendAttempt||sendAttempt.fingerprint!==fingerprint||sendAttempt.file!==file)sendAttempt={fingerprint,file,request:{...request,nonce:nonce()}}
+  const attempt=sendAttempt
   sending.value=true
-  try{await rpc('send_message',sendAttempt.request);if(!alive||g!==generation)return
+  try{
+    if(file){
+      const encoded=await encodeAttachment(file)
+      if(!alive||g!==generation)return
+      const {body,...base}=attempt.request
+      await call('onechat.collaboration.media.send',{...base,filename:file.name,encoded,caption:body,voice_note:isVoiceNote.value?1:0})
+    }else await rpc('send_message',attempt.request)
+    if(!alive||g!==generation)return
     if(draft.value.trim()===body){draft.value='';replyTo.value=null;mentionUsers.value=[]}
-    sendAttempt=null;await loadThread();await loadInternal(inbox)
+    clearFile();sendAttempt=null;await loadThread();await loadInternal(inbox)
   }catch(e){if(g===generation)threadError.value=errorMessage(e)}
   finally{if(g===generation)sending.value=false}
 }
@@ -251,12 +374,12 @@ function changeMember(user,adding){
     catch(e){dialogError.value=errorMessage(e)}finally{dialogBusy.value=false}
   }})
 }
-watch(selected,()=>{++generation;replyTo.value=null;mentionUsers.value=[];prefs.value={pinned:false,muted:false};detail.value=null;timeline.value=[];threadNext.value=null;threadError.value='';draft.value='';joined=null;marked=0;threadBusy.value=false;sending.value=false;sendAttempt=null;membersOpen.value=false;loadThread()})
+watch(selected,()=>{++generation;expansionOpen.value=false;searchOpen.value=false;clearSearch();clearFile();recorder.cancel();replyTo.value=null;mentionUsers.value=[];prefs.value={pinned:false,muted:false};detail.value=null;timeline.value=[];threadNext.value=null;threadError.value='';draft.value='';joined=null;marked=0;threadBusy.value=false;sending.value=false;sendAttempt=null;membersOpen.value=false;loadThread()})
 watch(()=>internalInbox.newDialog,v=>{if(v&&enabled.value)showCreate()})
 onMounted(async()=>{
   startInbox();setActive(null)
-  try{const r=await rpc('status');if(!alive)return;enabled.value=r.enabled;if(enabled.value){if(!selected.value&&internalInbox.newDialog)showCreate();if(!alive)return;loadThread();socket=useSocket();socket.on('onechat_internal_activity',refresh);timer=setInterval(refresh,10000);document.addEventListener('visibilitychange',refresh)}}
+  try{const r=await rpc('status');if(!alive)return;enabled.value=r.enabled;attachmentsEnabled.value=!!r.attachments;if(enabled.value){if(!selected.value&&internalInbox.newDialog)showCreate();if(!alive)return;loadThread();socket=useSocket();socket.on('onechat_internal_activity',refresh);timer=setInterval(refresh,10000);document.addEventListener('visibilitychange',refresh)}}
   catch(e){error.value=errorMessage(e)}finally{checking.value=false}
 })
-onBeforeUnmount(()=>{alive=false;++generation;clearInterval(timer);socket?.off('onechat_internal_activity',refresh);document.removeEventListener('visibilitychange',refresh)})
+onBeforeUnmount(()=>{alive=false;++generation;clearFile();recorder.cancel();clearInterval(timer);socket?.off('onechat_internal_activity',refresh);document.removeEventListener('visibilitychange',refresh)})
 </script>
