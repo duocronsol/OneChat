@@ -1,6 +1,6 @@
 <template>
   <Teleport to="body">
-    <div v-if="open && !minimized" class="fixed bottom-4 right-4 z-[55] flex max-h-[calc(100dvh-2rem)] max-w-[calc(100vw-2rem)] flex-col overflow-hidden rounded-xl border border-outline-gray-2 bg-surface-base shadow-xl sm:bottom-6 sm:right-6" role="region" :aria-label="__('Softphone')">
+    <div v-if="open && !minimized && !internal.active.value" class="fixed bottom-4 right-4 z-[55] flex max-h-[calc(100dvh-2rem)] max-w-[calc(100vw-2rem)] flex-col overflow-hidden rounded-xl border border-outline-gray-2 bg-surface-base shadow-xl sm:bottom-6 sm:right-6" role="region" :aria-label="__('Softphone')">
       <header class="flex h-12 shrink-0 items-center gap-1 border-b px-3">
         <span class="lucide-phone size-4 text-ink-gray-6" aria-hidden="true" />
         <p class="min-w-0 flex-1 truncate text-base font-medium">{{ __('Softphone') }}</p>
@@ -37,8 +37,8 @@
             </div>
             <p v-else-if="number.length===4&&!loading" class="mt-2 text-xs text-ink-gray-5">{{ __('No matching extension') }}</p>
           </div>
-          <Button class="mt-4 w-full !h-10 !rounded-6" variant="solid" theme="green" icon-left="lucide-phone" :label="__('Call')" disabled />
-          <p class="mt-2 text-center text-xs text-ink-gray-5">{{ selectedExternal?__('Outbound external calling is not enabled.'):__('Internal voice calling is not enabled yet.') }}</p>
+          <Button class="mt-4 w-full !h-10 !rounded-6" variant="solid" theme="green" icon-left="lucide-phone" :label="__('Call')" :disabled="!canDial" :loading="internal.busy.value" @click="dial" />
+          <p class="mt-2 text-center text-xs text-ink-gray-5">{{ selectedExternal?__('Outbound external calling is not enabled.'):internal.enabled.value?__('Choose an available agent.'):__('Internal voice calling is not enabled yet.') }}</p>
           <Button v-if="selectedExternal||(collaborationReady&&target&&!target.self)" class="mt-2 w-full" variant="subtle" icon-left="lucide-message-circle" :label="__('Open conversation')" :loading="opening" @click="openConversation" />
         </section>
         <Transition name="book">
@@ -60,7 +60,7 @@
                     <Avatar :label="row.name" size="md"/>
                     <div class="min-w-0 flex-1"><p class="truncate text-sm font-medium">{{ row.name }} <span v-if="row.self">({{ __('You') }})</span></p><p class="flex items-center gap-1 text-xs text-ink-gray-5"><span class="size-1.5 rounded-full" :class="row.availability==='Available'?'bg-surface-green-5':'bg-surface-gray-5'" />{{ __(row.availability||'Unknown') }} · {{ row.extension }}</p></div>
                   </button>
-                  <Button variant="ghost" icon="lucide-phone" :label="__('Select extension to dial')" :disabled="row.self" @click="selectInternal(row)" />
+                  <Button variant="ghost" icon="lucide-phone" :label="internal.enabled.value?__('Call agent'):__('Select extension to dial')" :disabled="row.self" @click="dialAgent(row)" />
                 </div>
                 <p v-if="!internalRows.length&&!loading" class="p-3 text-sm text-ink-gray-5">{{ __('No matching agents') }}</p>
               </template>
@@ -80,7 +80,7 @@
         </Transition>
       </div>
     </div>
-    <button v-if="open&&minimized" type="button" class="fixed bottom-4 right-4 z-[55] flex items-center gap-2 rounded-full border border-outline-gray-2 bg-surface-base px-4 py-3 text-sm font-medium text-ink-gray-9 shadow-lg sm:bottom-6 sm:right-6" @click="minimized=false" :aria-label="__('Restore softphone')">
+    <button v-if="open&&minimized&&!internal.active.value" type="button" class="fixed bottom-4 right-4 z-[55] flex items-center gap-2 rounded-full border border-outline-gray-2 bg-surface-base px-4 py-3 text-sm font-medium text-ink-gray-9 shadow-lg sm:bottom-6 sm:right-6" @click="minimized=false" :aria-label="__('Restore softphone')">
       <span class="lucide-phone size-4" aria-hidden="true"/>{{ __('Softphone') }}<span v-if="number" class="tabular-nums text-ink-gray-5">{{ number }}</span><span class="lucide-chevron-up size-4" aria-hidden="true"/>
     </button>
   </Teleport>
@@ -88,18 +88,21 @@
 <script setup>
 import {computed,ref,watch,onBeforeUnmount} from 'vue'
 import {useRouter} from 'vue-router'
+import {useInternalCall} from '@/composables/useInternalCall'
 import {Avatar,Badge,Button,ErrorMessage,FormControl,call} from 'frappe-ui'
 import {exactExtension,normalizeExtension} from '@/utils/extensionDialer'
 import {errorMessage} from '@/utils/format'
 import {translate as __} from '@/translation'
 const open=defineModel('open',{type:Boolean,default:false})
-const router=useRouter()
+const router=useRouter(),internal=useInternalCall()
 const digits=['1','2','3','4','5','6','7','8','9']
 const number=ref(''), rows=ref([]), loading=ref(false), error=ref(''), minimized=ref(false),book=ref(false),mode=ref('Internal'),query=ref('')
 const collaborationReady=ref(false),opening=ref(false),selectedExternal=ref(null)
 const externalRows=ref([]),externalNext=ref(null),externalBusy=ref(false),externalError=ref('')
 const ownExtension=computed(()=>rows.value.find(r=>r.self)?.extension)
 const target=computed(()=>exactExtension(rows.value,number.value))
+const canDial=computed(()=>internal.enabled.value&&!internal.busy.value&&!internal.active.value&&!selectedExternal.value&&target.value&&!target.value.self&&target.value.availability==='Available')
+async function dial(){if(!canDial.value)return;await internal.start(target.value.extension);if(internal.active.value){minimized.value=true;router.push({name:'InternalConversations',params:{thread:internal.active.value.thread}})}else error.value=internal.error.value}
 const internalRows=computed(()=>rows.value.filter(r=>r.extension&&[r.name,r.extension].some(v=>String(v||'').toLowerCase().includes(query.value.trim().toLowerCase()))))
 let generation=0,extGeneration=0,timer
 async function load(){
@@ -118,6 +121,7 @@ async function loadExternal(more=false){
   finally{if(g===extGeneration)externalBusy.value=false}
 }
 function refreshBook(){if(mode.value==='Internal')load();else{++extGeneration;externalBusy.value=false;loadExternal()}}
+function dialAgent(row){selectInternal(row);if(internal.enabled.value&&canDial.value)dial()}
 function selectInternal(row){if(row.self)return;selectedExternal.value=null;number.value=String(row.extension);if(window.innerWidth<768)book.value=false}
 function selectExternal(row){selectedExternal.value=row;number.value='';if(window.innerWidth<768)book.value=false}
 async function openConversation(){
