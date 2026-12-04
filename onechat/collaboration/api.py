@@ -80,13 +80,18 @@ def _cursor_int(value):
 
 
 @frappe.whitelist(methods=["POST"])
-def list_threads(before_time=None,before_name=None,before_pin=None,query=None,view=None,activity_filter="all"):
+def list_threads(before_time=None,before_name=None,before_pin=None,query=None,view=None,activity_filter="all",kind=None):
     user = t.actor()
+    if kind not in (None,"Channel","Group","DM"):
+        frappe.throw(_("Invalid conversation kind."))
     ident = t.identity(user)
     if not ident:
         return {"rows":[],"next":None}
     condition, scope_params = channel_policy.scope(user)
     params = [ident, *scope_params]
+    if kind is not None:
+        condition += " and th.kind=%s"
+        params.append(kind)
     if view not in (None,"all","unread","mentions"):
         frappe.throw(_("Invalid view."))
     if activity_filter not in ("all","chats","calls","active","missed"):
