@@ -107,8 +107,11 @@ def change_member(thread, user, target, adding):
         # private history. Full interval history/audit is a later gate.
         joined = int(doc.activity_seq or 0)
         if old:
-            frappe.db.set_value(t.MEMBER, key, {"active":1,"joined_seq":joined,
-                "read_seq":joined,"joined_at":now_datetime(),"removed_at":None,"pinned":0,"muted":0,"member_role":"Member"})
+            values={"active":1,"joined_seq":joined,"read_seq":joined,"joined_at":now_datetime(),
+                "removed_at":None,"pinned":0,"muted":0,"member_role":"Member"}
+            if frappe.db.has_column(t.MEMBER,"join_blocked"):
+                values["join_blocked"]=0
+            frappe.db.set_value(t.MEMBER,key,values)
         else:
             t.add_member_row(thread,target_ident,joined=joined)
         kind = "Member added"
@@ -117,7 +120,10 @@ def change_member(thread, user, target, adding):
             return {"ok": True}
         if old.member_role == "Owner" or (member.member_role=="Moderator" and old.member_role!="Member"):
             t.deny()
-        frappe.db.set_value(t.MEMBER,key,{"active":0,"removed_at":now_datetime()})
+        values={"active":0,"removed_at":now_datetime()}
+        if doc.get("channel_visibility")=="Public" and frappe.db.has_column(t.MEMBER,"join_blocked"):
+            values["join_blocked"]=1
+        frappe.db.set_value(t.MEMBER,key,values)
         kind = "Member removed"
     members = t.member_rows(thread, lock=True)
     signature = keys.roster([m.identity for m in members]) if len(members) >= 2 else None
