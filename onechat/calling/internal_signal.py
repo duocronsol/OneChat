@@ -55,10 +55,12 @@ def locked(name,user):
                 calls._apply(doc,"cancel","caller")
             else:
                 calls._apply(doc,"media_failed","service")
+            clear(doc)
             notice(doc)
         return doc,role
     if doc.status in ("Ringing","Connecting") and doc.deadline and get_datetime(doc.deadline)<=now_datetime():
         calls._apply(doc,"expire","service")
+        clear(doc)
         notice(doc)
     return doc,role
 
