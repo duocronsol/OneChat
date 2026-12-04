@@ -1,12 +1,20 @@
-// Separate source cursor and permissions, shared list presentation.
-// Never persist internal previews or membership in browser storage.
+// Independent authorized cursors prevent a busy DM stream hiding channels.
 import { reactive } from 'vue'
 import { call } from 'frappe-ui'
 import { embedded } from '@/data/embed'
 import { session } from '@/data/session'
+import { INTERNAL_SECTIONS, emptySections, mergePage, scopeKey } from '@/utils/conversationSections'
 
-export const internalInbox=reactive({enabled:false,checked:false,rows:[],next:null,loading:false,error:'',counts:{open:0,unread:0,mentions:0},type:'all',newDialog:0})
-let checking,token=0,countToken=0
+export const internalInbox=reactive({
+  enabled:false,checked:false,sections:emptySections(),
+  get rows(){return INTERNAL_SECTIONS.flatMap(({kind})=>this.sections[kind].rows)},
+  get loading(){return INTERNAL_SECTIONS.some(({kind})=>this.sections[kind].loading)},
+  counts:{open:0,unread:0,mentions:0},type:'all',newDialog:0,newKind:'DM'
+})
+let checking,scope='',epoch=0,countToken=0
+const tokens=Object.fromEntries(INTERNAL_SECTIONS.map(({kind})=>[kind,0]))
+const REFRESH_DEPTH=4
+
 export async function checkInternal(){
   if(embedded||session.user.name==='Guest')return false
   if(internalInbox.checked)return internalInbox.enabled
@@ -18,17 +26,38 @@ export function internalAllowed(inbox){
   return internalInbox.enabled&&internalInbox.type!=='external'&&compatibleScope(inbox)
 }
 export function externalAllowed(inbox){return internalInbox.type!=='internal'||!compatibleScope(inbox)}
-export async function loadInternal(inbox,more=false){
-  const g=++token
-  if(!internalAllowed(inbox)){internalInbox.rows=[];internalInbox.next=null;internalInbox.loading=false;return}
-  internalInbox.loading=true;internalInbox.error=''
+function clearSections(){
+  ++epoch
+  internalInbox.sections=emptySections()
+}
+async function loadSection(inbox,kind,more){
+  const section=internalInbox.sections[kind]
+  if(!section||section.loading||(more&&!section.next))return
+  const g=++tokens[kind],e=epoch
+  const current=()=>g===tokens[kind]&&e===epoch
+  section.loading=true;section.error=''
+  const args={kind,query:String(inbox.search||'').slice(0,100),view:inbox.view,activity_filter:inbox.activity}
+  let rows=more?section.rows:[],next=more?section.next:null
+  // Refresh already loaded pages from authorized server data, never retain
+  // old tails that might contain revoked memberships. Cap automatic work.
+  const pages=more?1:Math.min(section.depth,REFRESH_DEPTH)
   try{
-    const r=await call('onechat.collaboration.api.list_threads',{query:String(inbox.search||'').slice(0,100),view:inbox.view,activity_filter:inbox.activity,...(more?internalInbox.next||{}:{})})
-    if(g!==token)return
-    internalInbox.rows=more?[...new Map([...internalInbox.rows,...r.rows].map(x=>[x.name,x])).values()]:r.rows
-    internalInbox.next=r.next
-  }catch(e){if(g===token){internalInbox.rows=[];internalInbox.next=null;internalInbox.error=e?.messages?.[0]||e?.message||'Could not load internal conversations'}}
-  finally{if(g===token)internalInbox.loading=false}
+    for(let i=0;i<pages;i++){
+      const r=await call('onechat.collaboration.api.list_threads',{...args,...(next||{})})
+      if(!current())return
+      rows=mergePage(rows,r.rows||[],kind);next=r.next
+      if(!next)break
+    }
+    if(current()){section.rows=rows;section.next=next;section.depth=more?section.depth+1:pages}
+  }catch(e){if(current()){section.rows=[];section.next=null;section.depth=1;section.error=e?.messages?.[0]||e?.message||'Could not load internal conversations'}}
+  finally{if(current())section.loading=false}
+}
+export async function loadInternal(inbox,more=false,kind=null){
+  const key=scopeKey(inbox,internalInbox.type)
+  if(!internalAllowed(inbox)){scope='';clearSections();return}
+  if(scope!==key){scope=key;clearSections();more=false}
+  if(kind&&internalInbox.sections[kind])return loadSection(inbox,kind,more)
+  return Promise.all(INTERNAL_SECTIONS.map(({kind})=>loadSection(inbox,kind,false)))
 }
 export async function refreshInternalCounts(){
   if(!internalInbox.enabled)return
@@ -38,10 +67,12 @@ export async function refreshInternalCounts(){
 export function setConversationType(value){
   if(['all','internal','external'].includes(value))internalInbox.type=value
 }
-
+export function requestInternalConversation(kind='DM'){
+  internalInbox.newKind=INTERNAL_SECTIONS.some(s=>s.createKind===kind)?kind:'DM'
+  internalInbox.newDialog++
+}
 export function invalidateInternal(inbox){
-  ++token;++countToken
-  internalInbox.rows=[];internalInbox.next=null;internalInbox.loading=false
+  ++countToken;scope='';clearSections()
   internalInbox.counts={open:0,unread:0,mentions:0}
   void loadInternal(inbox);void refreshInternalCounts()
 }

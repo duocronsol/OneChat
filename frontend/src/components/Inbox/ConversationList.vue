@@ -6,7 +6,7 @@
         class="min-w-0 flex-1"
         type="search"
         :size="compact ? 'lg' : 'sm'"
-        :placeholder="channels.length > 1 ? __('Search name, number, email or @username') : __('Search name, number or email')"
+        :placeholder="showInternal ? __('Search conversations') : channels.length > 1 ? __('Search name, number, email or @username') : __('Search name, number or email')"
       >
         <template #prefix>
           <span class="lucide-search size-4 text-ink-gray-5" aria-hidden="true" />
@@ -36,36 +36,60 @@
     </div>
 
     <ScrollArea ref="scrollArea" class="min-h-0 flex-1" :viewport-class="compact ? 'px-1 pb-4' : 'px-1.5 pb-4'">
-      <ListSkeleton v-if="!combined.length && (inbox.loading || internalInbox.loading)" :rows="8" class="px-1.5" />
-
-      <div v-else-if="inbox.error && !combined.length && showExternal" class="px-1.5 pt-2">
+      <ListSkeleton v-if="!showInternal&&!externalRows.length&&inbox.loading" :rows="8" class="px-1.5" />
+      <div v-else-if="!showInternal&&!externalRows.length&&showExternal&&inbox.error" class="px-1.5 pt-2">
         <EmptyState compact icon="lucide-cloud-off" :title="__('Could not load conversations')" :description="inbox.error">
           <Button variant="subtle" :label="__('Try again')" @click="loadConversations()" />
         </EmptyState>
       </div>
-
-      <div v-else-if="!combined.length" class="px-1.5 pt-2">
+      <div v-else-if="!showInternal&&!externalRows.length" class="px-1.5 pt-2">
         <EmptyState compact :icon="empty.icon" :title="empty.title" :description="empty.description">
           <Button v-if="inbox.search" variant="subtle" :label="__('Clear search')" @click="query = ''" />
         </EmptyState>
       </div>
-
       <template v-else>
-        <nav class="flex flex-col gap-0.5" :aria-label="__('Conversations')">
-          <template v-for="item in combined" :key="item.type+':'+item.row.name">
-            <InternalConversationRow v-if="item.type==='internal'" :row="item.row" :active="item.row.name===activeInternal"/>
-            <ConversationRow v-else :row="item.row" :active="item.row.name===active" :compact="compact"
-              :selectable="selecting" :selected="picked.has(item.row.name)" @toggle="pick(item.row.name)" />
+        <section v-if="showExternal" :aria-label="__('Customer conversations')">
+          <div v-if="showInternal" class="flex items-center gap-1 px-2 pb-1 pt-2">
+            <button type="button" class="flex min-w-0 flex-1 items-center gap-1.5 rounded-4 px-1 py-1 text-left text-sm font-medium text-ink-gray-7 hover:bg-surface-gray-2" :aria-expanded="expanded('External',externalRows,active)" @click="toggleSection('External')">
+              <span :class="expanded('External',externalRows,active)?'lucide-chevron-down':'lucide-chevron-right'" class="size-3.5 shrink-0"/>
+              <span class="lucide-messages-square size-4 shrink-0"/><span class="truncate">{{ __('Customer conversations') }}</span>
+            </button>
+          </div>
+          <template v-if="!showInternal||expanded('External',externalRows,active)">
+            <nav class="flex flex-col gap-0.5" :aria-label="__('Customer conversations')">
+              <ConversationRow v-for="row in externalRows" :key="row.name" :row="row" :active="row.name===active" :compact="compact"
+                :selectable="selecting" :selected="picked.has(row.name)" @toggle="pick(row.name)" />
+            </nav>
+            <ListSkeleton v-if="!externalRows.length&&inbox.loading" :rows="3" class="px-1.5"/>
+            <p v-else-if="inbox.error" class="px-4 py-2 text-xs text-ink-red-7">{{ inbox.error }} <button class="underline" @click="loadConversations()">{{ __('Retry') }}</button></p>
+            <p v-else-if="!externalRows.length" class="px-4 py-2 text-xs text-ink-gray-5">{{ __('No matching customer conversations') }}</p>
+            <div v-if="inbox.loading||inbox.hasMore" :ref="showInternal?null:setSentinel" class="flex h-9 items-center justify-center">
+              <Spinner v-if="inbox.loading" class="size-4 text-ink-gray-5" />
+              <Button v-else-if="inbox.hasMore" variant="ghost" size="sm" :label="__('Load more')" @click="loadMoreConversations" />
+            </div>
           </template>
-        </nav>
-
-        <div ref="sentinel" class="flex h-12 items-center justify-center">
-          <Spinner v-if="inbox.loading" class="size-4 text-ink-gray-5" />
-          <Button v-else-if="showExternal&&inbox.hasMore" variant="ghost" size="sm" :label="__('Load more')" @click="loadMoreConversations" />
-        </div>
-        <Button v-if="showInternal&&internalInbox.next" class="w-full" variant="ghost" size="sm" :label="__('Load more internal conversations')" :loading="internalInbox.loading" @click="loadInternal(inbox,true)" />
+        </section>
+        <section v-for="section in visibleSections" :key="section.kind" class="pt-2" :aria-label="__(section.label)">
+          <div class="flex items-center gap-1 px-2 pb-1">
+            <button type="button" class="flex min-w-0 flex-1 items-center gap-1.5 rounded-4 px-1 py-1 text-left text-sm font-medium text-ink-gray-7 hover:bg-surface-gray-2" :aria-expanded="expanded(section.kind,section.rows,activeInternal)" @click="toggleSection(section.kind)">
+              <span :class="expanded(section.kind,section.rows,activeInternal)?'lucide-chevron-down':'lucide-chevron-right'" class="size-3.5 shrink-0" aria-hidden="true"/>
+              <span :class="section.icon" class="size-4 shrink-0" aria-hidden="true"/>
+              <span class="min-w-0 flex-1 truncate">{{ __(section.label) }}</span>
+              <span v-if="section.unread" class="rounded-full bg-surface-green-2 px-1.5 text-xs text-ink-green-3 tabular-nums" :title="section.exactUnread?__('Unread conversations'):__('Unread conversations loaded')">{{ section.unread }}</span>
+            </button>
+            <Button size="sm" variant="ghost" icon="lucide-plus" :label="__('New conversation')+' — '+__(section.label)" @click="newConversation(section.createKind)"/>
+          </div>
+          <template v-if="expanded(section.kind,section.rows,activeInternal)">
+            <nav class="flex flex-col gap-0.5" :aria-label="__(section.label)">
+              <InternalConversationRow v-for="row in section.rows" :key="row.name" :row="row" :active="row.name===activeInternal"/>
+            </nav>
+            <ListSkeleton v-if="!section.rows.length&&section.loading" :rows="2" class="px-1.5"/>
+            <p v-else-if="section.error" class="px-4 py-2 text-xs text-ink-red-7">{{ section.error }} <button class="underline" @click="loadInternal(inbox,false,section.kind)">{{ __('Retry') }}</button></p>
+            <p v-else-if="!section.rows.length" class="px-4 py-2 text-xs text-ink-gray-5">{{ __('No matching conversations') }}</p>
+            <Button v-if="section.next" class="w-full" variant="ghost" size="sm" :label="__('Load more')+' '+__(section.label).toLowerCase()" :loading="section.loading" @click="loadInternal(inbox,true,section.kind)"/>
+          </template>
+        </section>
       </template>
-      <p v-if="showInternal&&internalInbox.error" class="p-2 text-xs text-ink-red-7">{{ internalInbox.error }}</p>
     </ScrollArea>
 
     <div v-if="selecting" class="flex shrink-0 items-center gap-1 border-t border-outline-gray-2 bg-surface-base px-2 py-1.5">
@@ -119,8 +143,9 @@ import { Button, Dropdown, FormControl, ScrollArea, Spinner, debounce, toast } f
 import ConversationRow from './ConversationRow.vue'
 import InternalConversationRow from './InternalConversationRow.vue'
 import {useRoute,useRouter} from 'vue-router'
-import {internalInbox,checkInternal,loadInternal,internalAllowed,externalAllowed,compatibleScope,setConversationType,refreshInternalCounts} from '@/data/internalInbox'
+import {internalInbox,checkInternal,loadInternal,internalAllowed,externalAllowed,compatibleScope,setConversationType,refreshInternalCounts,requestInternalConversation} from '@/data/internalInbox'
 import {useSocket} from '@/data/socket'
+import {INTERNAL_SECTIONS,loadedUnread,sectionExpanded} from '@/utils/conversationSections'
 import EmptyState from '@/components/Common/EmptyState.vue'
 import ListSkeleton from '@/components/Common/ListSkeleton.vue'
 import ResolveDialog from './ResolveDialog.vue'
@@ -156,9 +181,18 @@ const route=useRoute(),router=useRouter()
 const types=[{value:'all',label:'All'},{value:'internal',label:'Internal'},{value:'external',label:'External'}]
 const showInternal=computed(()=>internalAllowed(inbox)&&!selecting.value)
 const showExternal=computed(()=>externalAllowed(inbox))
-const combined=computed(()=>{const rows=[...(showExternal.value?inbox.rows.map(row=>({type:'external',row})):[]),...(showInternal.value?internalInbox.rows.map(row=>({type:'internal',row})):[])];return rows.sort((a,b)=>{const ap=a.type==='internal'&&a.row.pinned,bp=b.type==='internal'&&b.row.pinned;if(ap!==bp)return bp?1:-1;const x=String(a.row.last_activity||a.row.last_activity_at||a.row.last_message_at||''),y=String(b.row.last_activity||b.row.last_activity_at||b.row.last_message_at||'');return y.localeCompare(x)||a.type.localeCompare(b.type)||a.row.name.localeCompare(b.row.name)})})
+const externalRows=computed(()=>showExternal.value?inbox.rows:[])
+const visibleSections=computed(()=>showInternal.value?INTERNAL_SECTIONS.map(section=>{
+  const state=internalInbox.sections[section.kind],totals=internalInbox.counts.by_kind?.[section.kind]
+  const exactUnread=!!totals&&!inbox.search&&inbox.activity==='all'&&['all','unread'].includes(inbox.view)
+  return {...section,...state,exactUnread,unread:exactUnread?totals.unread:loadedUnread(state.rows)}
+}):[])
+const collapsed=ref({})
+function expanded(kind,rows,active){return sectionExpanded(collapsed.value,kind,active,rows,inbox.search)}
+function toggleSection(kind){collapsed.value={...collapsed.value,[kind]:!collapsed.value[kind]}}
+function setSentinel(el){sentinel.value=el}
 async function chooseType(value){if(selecting.value)toggleSelecting();if(value==='internal'&&!compatibleScope(inbox)){if(inbox.channel)setChannel(null);await router.push({name:'Inbox'})}setConversationType(value)}
-function newConversation(){internalInbox.newDialog++;if(route.name!=='InternalConversations')router.push({name:'InternalConversations',query:route.query})}
+function newConversation(kind='DM'){requestInternalConversation(typeof kind==='string'?kind:'DM');if(route.name!=='InternalConversations')router.push({name:'InternalConversations',query:route.query})}
 const selecting = ref(false)
 const busy = ref(false)
 const picked = ref(new Set())
@@ -354,7 +388,7 @@ watch(
 
     observer = new IntersectionObserver(
       (entries) => {
-        if (showExternal.value && entries.some((entry) => entry.isIntersecting)) loadMoreConversations()
+        if (showExternal.value && !showInternal.value && entries.some((entry) => entry.isIntersecting)) loadMoreConversations()
       },
       { root: scrollArea.value?.viewportElement || null, rootMargin: '200px' },
     )

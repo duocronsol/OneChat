@@ -229,3 +229,19 @@ acceptance tests. Existing call and notification release gates remain valid.
 ## Release-critical security dependency
 
 See [Conversation Security Roadmap](CONVERSATION_SECURITY_ROADMAP.md), SEC-01–10. SEC-04/05/06/08/09 gate private collaboration and group calls; SEC-07/10 and all relevant P0 gates are mandatory for Raven replacement. B103–110 are candidate-only, B111–112 acceptance/rollout pending.
+
+
+## COL-07 — Raven-style grouped inbox (user priority, 2026-12-04)
+
+Separate Channels, Groups and Direct Messages in the unified list, using
+the same conversation engine and existing membership policy. Customer
+conversations remain a separate section, not a separate communication
+application. Each internal section has a stable order, independent
+server-side pagination, scoped search/unread/mentions/call filters,
+local collapse controls, selection visibility, independent loading and
+error/retry states, and a type-specific create shortcut. Pins sort
+within their section. Do not use loaded-page counts as global counts.
+No persistent private previews or roster data in local storage.
+Acceptance: busy DMs cannot starve channel/group pages; revoked rows
+and stale responses cannot reappear; keyboard/mobile and separate
+ordinary-agent browser acceptance remain required.

@@ -38,7 +38,8 @@
             <p v-else-if="number.length===4&&!loading" class="mt-2 text-xs text-ink-gray-5">{{ __('No matching extension') }}</p>
           </div>
           <Button class="mt-4 w-full !h-10 !rounded-6" variant="solid" theme="green" icon-left="lucide-phone" :label="__('Call')" :disabled="!canDial" :loading="internal.busy.value" @click="dial" />
-          <p class="mt-2 text-center text-xs text-ink-gray-5">{{ selectedExternal?__('Outbound external calling is not enabled.'):internal.enabled.value?__('Choose an available agent.'):__('Internal voice calling is not enabled yet.') }}</p>
+          <p class="mt-2 text-center text-xs text-ink-gray-5">{{ selectedExternal?__('Outbound external calling is not enabled.'):internal.checking.value?__('Checking calling availability…'):__(readinessLabel(internal.reason.value)) }}</p>
+          <Button v-if="!selectedExternal&&!internal.enabled.value" class="mt-1 w-full" variant="ghost" size="sm" icon-left="lucide-refresh-cw" :label="__('Recheck internal calling')" :loading="internal.checking.value" @click="internal.status()" />
           <Button v-if="selectedExternal||(collaborationReady&&target&&!target.self)" class="mt-2 w-full" variant="subtle" icon-left="lucide-message-circle" :label="__('Open conversation')" :loading="opening" @click="openConversation" />
         </section>
         <Transition name="book">
@@ -91,6 +92,7 @@ import {useRouter} from 'vue-router'
 import {useInternalCall} from '@/composables/useInternalCall'
 import {Avatar,Badge,Button,ErrorMessage,FormControl,call} from 'frappe-ui'
 import {exactExtension,normalizeExtension} from '@/utils/extensionDialer'
+import {readinessLabel} from '@/utils/internalCallReadiness'
 import {errorMessage} from '@/utils/format'
 import {translate as __} from '@/translation'
 const open=defineModel('open',{type:Boolean,default:false})
@@ -133,7 +135,7 @@ async function openConversation(){
 }
 function close(){open.value=false}
 watch([book,mode,query],()=>{++extGeneration;externalBusy.value=false;externalRows.value=[];externalNext.value=null;clearTimeout(timer);if(book.value&&mode.value==='External')timer=setTimeout(()=>loadExternal(),250)})
-watch(open,v=>{if(v){minimized.value=false;load()}else{++generation;++extGeneration;clearTimeout(timer);number.value='';selectedExternal.value=null;book.value=false;query.value='';mode.value='Internal';rows.value=[];externalRows.value=[];loading.value=false;externalBusy.value=false;minimized.value=false;error.value='';collaborationReady.value=false}})
+watch(open,v=>{if(v){minimized.value=false;load();void internal.status()}else{++generation;++extGeneration;clearTimeout(timer);number.value='';selectedExternal.value=null;book.value=false;query.value='';mode.value='Internal';rows.value=[];externalRows.value=[];loading.value=false;externalBusy.value=false;minimized.value=false;error.value='';collaborationReady.value=false}})
 onBeforeUnmount(()=>{++generation;++extGeneration;clearTimeout(timer)})
 </script>
 <style scoped>
