@@ -167,6 +167,7 @@ def describe(doc, ident):
     if doc.kind == "DM":
         title = next((r["name"] for r in members if not r["self"]), _("Direct message"))
     return {"name": doc.name, "kind": doc.kind, "title": title,
+            "channel_visibility": doc.get("channel_visibility") or "Private",
             "last_activity": doc.last_activity, "activity_seq": doc.activity_seq or 0,
             "members": members}
 
