@@ -2,11 +2,11 @@
 import frappe
 from frappe import _
 from frappe.utils import now_datetime
-from onechat.collaboration import threads as t,keys,activity
+from onechat.collaboration import threads as t,keys,activity,audit
 
-def event(doc,actor,target,kind):
+def event(doc,actor,target,kind,reason,previous=None,new=None):
     k=keys.digest("onechat:governance:v1",doc.name,target,str(int(doc.activity_seq or 0)+1),kind)
-    activity.append(doc,k,kind,actor)
+    activity.append(doc,k,kind,actor,**audit.fields(target,reason,previous,new))
     activity.invalidate(doc)
 
 def owner_target(thread,user,target):
@@ -32,7 +32,7 @@ def set_role(thread:str,user:str,role:str):
         t.deny()
     if target_member.member_role!=role:
         frappe.db.set_value(t.MEMBER,target_member.name,"member_role",role)
-        event(doc,ident,target,"Role changed")
+        event(doc,ident,target,"Role changed","role_changed",target_member.member_role,role)
     return {"ok":True}
 
 @frappe.whitelist(methods=["POST"])
@@ -43,7 +43,7 @@ def transfer_ownership(thread:str,user:str):
         t.deny()
     frappe.db.set_value(t.MEMBER,member.name,"member_role","Member")
     frappe.db.set_value(t.MEMBER,target_member.name,"member_role","Owner")
-    event(doc,ident,target,"Ownership transferred")
+    event(doc,ident,target,"Ownership transferred","ownership_transfer",target_member.member_role,"Owner")
     return {"ok":True}
 
 @frappe.whitelist(methods=["POST"])
@@ -61,7 +61,7 @@ def leave(thread:str):
     members=t.member_rows(thread,lock=True)
     doc.roster_signature=keys.roster([m.identity for m in members]) if len(members)>=2 else None
     key=keys.digest("onechat:membership-event:v1",thread,ident,str(int(doc.activity_seq or 0)+1))
-    activity.append(doc,key,"Member removed",ident)
+    activity.append(doc,key,"Member removed",ident,**audit.fields(ident,"left",previous=member.member_role))
     activity.invalidate(doc,revoked=(user,))
     return {"ok":True}
 
@@ -84,5 +84,5 @@ def recover_ownership(thread:str):
     if not channel_policy.eligible(doc,user):
         t.deny()
     frappe.db.set_value(t.MEMBER,member.name,"member_role","Owner")
-    event(doc,ident,ident,"Ownership transferred")
+    event(doc,ident,ident,"Ownership transferred","ownership_recovery",member.member_role,"Owner")
     return {"ok":True}
