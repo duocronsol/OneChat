@@ -16,7 +16,8 @@
   "deadline",
   "accepted_at",
   "connected_at",
-  "ended_at"
+  "ended_at",
+  "thread"
  ],
  "fields": [
   {
@@ -91,6 +92,13 @@
    "fieldname": "ended_at",
    "label": "Ended at",
    "fieldtype": "Datetime"
+  },
+  {
+   "fieldname": "thread",
+   "label": "Conversation",
+   "fieldtype": "Link",
+   "options": "OneChat Thread",
+   "search_index": 1
   }
  ],
  "permissions": [],

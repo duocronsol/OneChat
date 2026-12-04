@@ -818,3 +818,35 @@ private-group members see history from join; named channel ID prevails over
 matching roster. Optional Raven interoperability deferred, no uninstall or
 data migration. Planning only; no additional implementation batches
 completed or live server/media/schema changes required.
+
+## B61–B70 — internal collaboration foundation and native Inbox view
+
+Ten incremental deliverables, one gated release: B61 private stable random
+participant identity per User Link (no phone/extension keys); B62 durable
+thread and unique order-independent DM key; B63 private membership ACLs
+and join-sequence cutoff; B64 private groups/channels with stable IDs,
+owner-only add/remove, exact-roster candidate lookup and ambiguity retained;
+B65 bounded plain-text message send with per-thread/author nonce idempotence;
+B66 typed monotonic activity timeline and bounded keyset pagination; B67
+private internal Call Session linked atomically to canonical DM, one
+call projection updated in place; B68 per-user monotonic read cursor
+and unread count; B69 minimal after-commit member invalidations plus
+10-second active-view polling; B70 native Inbox internal view with DM/group/
+private channel creation, membership management, plaintext composer,
+call cards, mobile/desktop layout, and dial pad Open conversation.
+No fake provider contacts/messages or external sends. The internal call
+button remains disabled; no real signaling or multiparty media. Feature
+flag onechat_internal_collaboration_enabled defaults off; enable Portal
+only after additive schema reload and rollback-only DB integration tests.
+Private groups are capped at 32 members; rejoin starts a new visibility
+cutoff (full interval audit pending). Internal list search currently
+filters loaded rows; combined external/internal list, shared composer,
+files, mentions, push, edit/reply, history/search governance, robust
+disable/re-enable policy, load tests and browser/device UAT pending.
+No Raven migration. Bench venv regression job
+job_01M8ZQDPE700WBGR2CDTWBFV1G passed 401 Python checks; frontend
+24 Node checks passed; final production Vite/PWA build passed in job
+job_01M8ZQF34B00R54P2M6FQMKQB2. Frappe sanitization inspection prompted
+plain-text JSON storage encoding (no XSS bypass) and a seventh key test;
+402 Python tests now pass. Actual site acceptance required. Portal predeployment backup 146.7 MiB in job
+job_01M8ZQ2R8S0049QP5ZBGD64X7E.

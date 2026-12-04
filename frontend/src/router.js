@@ -12,6 +12,12 @@ const routes = [
     meta: { section: 'inbox', title: 'Conversations', fixed: true },
   },
   {
+    path: '/internal/:thread?',
+    name: 'InternalConversations',
+    component: () => import('@/pages/InternalConversations.vue'),
+    meta: { section: 'inbox', title: 'Internal conversations', fixed: true, internal: true },
+  },
+  {
     path: '/calls',
     name: 'VoiceCalls',
     component: () => import('@/pages/VoiceCalls.vue'),
@@ -182,7 +188,7 @@ const router = createRouter({
 })
 
 router.beforeEach((to) => {
-  if (embedded && to.meta.section !== 'inbox') return { name: 'Inbox' }
+  if (embedded && (to.meta.section !== 'inbox' || to.meta.internal)) return { name: 'Inbox' }
   const section = SECTIONS.find((item) => item.key === to.meta.section)
   if (section?.doctype && session.user.can_read?.[section.doctype] === false) {
     const fallback = SECTIONS.find(

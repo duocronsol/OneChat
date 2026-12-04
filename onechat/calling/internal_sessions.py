@@ -61,7 +61,7 @@ def public(doc):
     return {field: doc.get(field) for field in (
         "name", "transport", "caller", "callee", "caller_extension",
         "callee_extension", "status", "deadline", "accepted_at",
-        "connected_at", "ended_at",
+        "connected_at", "ended_at", "thread",
     )}
 
 
@@ -98,11 +98,14 @@ def create(caller, extension, nonce):
     now = now_datetime()
     if not all(_capacity(u, now) for u in (caller, callee)):
         frappe.throw(_("Agent is busy."))
-    doc = frappe.get_doc({"doctype": DOCTYPE, "session_key": key,
+    from onechat.collaboration import threads, activity
+    thread = threads.get_or_create_dm(caller, callee)
+    doc = frappe.get_doc({"doctype": DOCTYPE, "session_key": key, "thread": thread,
         "transport": "Internal", "caller": caller, "callee": callee,
         "caller_extension": numbers[caller], "callee_extension": extension,
         "status": "Ringing", "deadline": state.phase_deadline("Ringing", now)})
     doc.insert(ignore_permissions=True)
+    activity.project_call(doc)
     return public(doc)
 
 
@@ -127,6 +130,8 @@ def _apply(doc, action, role):
     if changes:
         doc.update(changes)
         doc.save(ignore_permissions=True)
+        from onechat.collaboration import activity
+        activity.project_call(doc)
     return public(doc)
 
 

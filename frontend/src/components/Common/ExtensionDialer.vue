@@ -41,6 +41,7 @@
         <Button variant="solid" icon-left="lucide-phone" :label="__('Call')" disabled />
         <p class="text-center text-xs text-ink-gray-5">{{ __('Extension lookup is available. Internal calling is not enabled yet.') }}</p>
       </div>
+      <Button v-if="collaborationReady && target && !target.self" variant="subtle" icon-left="lucide-message-circle" :label="__('Open conversation')" :loading="opening" @click="openConversation" />
       <Button variant="ghost" icon-left="lucide-users" :label="__('Open agent directory')" @click="openDirectory" />
     </div>
   </ResponsiveDialog>
@@ -58,6 +59,7 @@ const open = defineModel('open', { type: Boolean, default: false })
 const router = useRouter()
 const digits = ['1','2','3','4','5','6','7','8','9']
 const number = ref(''), rows = ref([]), loading = ref(false), error = ref('')
+const collaborationReady = ref(false), opening = ref(false)
 const ownExtension = computed(() => rows.value.find(row => row.self)?.extension)
 const matches = computed(() => extensionMatches(rows.value, number.value))
 const target = computed(() => exactExtension(rows.value, number.value))
@@ -70,11 +72,27 @@ async function load() {
   try {
     const result = await call('onechat.calling.extensions.directory')
     if (request === generation && open.value) rows.value = result.rows || []
+    try {
+      const status = await call('onechat.collaboration.api.status')
+      if (request === generation && open.value) collaborationReady.value = !!status.enabled
+    } catch { collaborationReady.value = false }
   } catch (err) {
     if (request === generation && open.value) error.value = errorMessage(err)
   } finally {
     if (request === generation) loading.value = false
   }
+}
+async function openConversation() {
+  if (opening.value || !target.value || target.value.self) return
+  const request = generation
+  opening.value = true
+  try {
+    const row = await call('onechat.collaboration.api.open_dm', {user:target.value.user})
+    if (request !== generation || !open.value) return
+    open.value = false
+    router.push({name:'InternalConversations',params:{thread:row.name}})
+  } catch (err) { if (request === generation) error.value = errorMessage(err) }
+  finally { opening.value = false }
 }
 function openDirectory() {
   open.value = false
@@ -84,6 +102,7 @@ watch(open, value => {
   number.value = ''
   rows.value = []
   error.value = ''
+  collaborationReady.value = false
   if (value) load()
   else { ++generation; loading.value = false }
 })
