@@ -3,7 +3,7 @@ export const SECTIONS = [
     key: 'inbox',
     doctype: 'OneChat Contact',
     label: 'Inbox',
-    subtitle: 'WhatsApp conversations',
+    subtitle: 'All conversations',
     icon: 'lucide-inbox',
     route: '/inbox',
     links: { name: 'Inbox', after: 1 },
@@ -12,7 +12,6 @@ export const SECTIONS = [
       {
         items: [
           { label: 'All conversations', icon: 'lucide-message-square-text', to: { name: 'Inbox' } },
-          { label: 'Internal conversations', icon: 'lucide-users', to: { name: 'InternalConversations' }, internal: true },
           { label: 'WhatsApp calls', icon: 'lucide-phone-call', to: { name: 'VoiceCalls' } },
           { label: 'Unread', icon: 'lucide-mail', to: { name: 'Inbox', query: { view: 'unread' } } },
           { label: 'Assigned to me', icon: 'lucide-user-check', to: { name: 'Inbox', query: { view: 'mine' } } },
@@ -175,7 +174,7 @@ function viewKeys(name) {
 }
 
 export function matches(route, to) {
-  if (route.name !== to.name) return false
+  if (route.name !== to.name && !(route.name === 'InternalConversations' && to.name === 'Inbox')) return false
 
   return viewKeys(to.name).every((key) => (route.query[key] || null) === (to.query?.[key] || null))
 }

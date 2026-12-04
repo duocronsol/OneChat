@@ -8,6 +8,9 @@ click-to-call remains planned. See [Internal Collaboration Roadmap](INTERNAL_COL
 
 ## Architecture and scope
 
+- Follow [Softphone and Inbox UX](SOFTPHONE_AND_INBOX_UX.md) (UX-01–06): persistent non-modal dialer, integrated internal/external phonebook, capability-gated outgoing calls and live controls, shared filtered Inbox with typed row icons. User direction 2026-12-04 supersedes separate internal navigation.
+
+
 - Conversation-first constraint (2026-12-04): internal calls resolve/create
   their authorized native conversation before publication. Canonical DMs,
   named channels and ad hoc groups have distinct identity rules; joining

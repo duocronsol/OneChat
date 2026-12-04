@@ -1,7 +1,6 @@
 <template>
-  <AppHeader :title="__('Internal conversations')">
+  <AppHeader v-if="!compact||!selected" :title="__('Conversations')">
     <template #actions>
-      <Button variant="ghost" icon-left="lucide-inbox" :label="__('External')" @click="router.push({name:'Inbox'})" />
       <Button v-if="enabled && (!compact || !selected)" icon-left="lucide-plus" variant="solid" :label="__('New conversation')" @click="showCreate" />
     </template>
   </AppHeader>
@@ -11,38 +10,10 @@
     <ErrorMessage :message="error" />
   </div>
   <div v-else class="flex min-h-0 flex-1">
-    <aside v-if="!compact || !selected" class="flex min-h-0 flex-col gap-2 border-r p-2" :class="compact?'flex-1':'w-72 shrink-0 2xl:w-80'">
-      <div class="flex items-center gap-1 px-1">
-        <FormControl class="min-w-0 flex-1" type="search" v-model="query" maxlength="100" :placeholder="__('Search conversations')" />
-        <Button icon="lucide-refresh-cw" variant="ghost" :label="__('Refresh')" :loading="listBusy" @click="refresh" />
-      </div>
-      <div class="flex flex-wrap gap-1 px-1" role="group" :aria-label="__('Conversation filter')">
-        <Button v-for="option in views" :key="option.value" size="sm" :label="__(option.label)" :variant="view===option.value?'subtle':'ghost'" :aria-pressed="view===option.value" @click="view=option.value" />
-      </div>
-      <ErrorMessage :message="listError" />
-      <div class="min-h-0 flex-1 overflow-auto">
-        <template v-for="category in categories" :key="category.kind">
-          <div class="px-2 pb-1 pt-3 text-xs font-medium text-ink-gray-5">{{ __(category.title) }}</div>
-          <RouterLink v-for="row in filtered.filter(r=>category.match(r))" :key="row.name"
-            :to="{name:'InternalConversations',params:{thread:row.name}}"
-            class="flex items-center gap-2 rounded-4 p-2.5 hover:bg-surface-gray-2 focus-visible:focus-ring"
-            :class="selected===row.name?'bg-surface-gray-3':''">
-            <Avatar v-if="row.kind==='DM'" :label="row.title" size="lg" />
-            <span v-else class="flex size-9 shrink-0 items-center justify-center rounded-4 bg-surface-gray-2 text-ink-gray-7"><span :class="row.kind==='Channel'?'lucide-hash':'lucide-users'" class="size-4" aria-hidden="true"/></span>
-            <div class="min-w-0 flex-1">
-              <p class="truncate text-sm" :class="row.unread?'font-semibold':'font-medium'">{{ row.title }} <span v-if="row.muted" class="lucide-bell-off ml-1 inline-block size-3 text-ink-gray-5" :title="__('Muted')" /></p>
-              <p class="truncate text-xs text-ink-gray-5">{{ row.kind==='DM'?__('Direct message'):(row.members?.length||0)+' '+__('members') }}</p>
-            </div>
-            <Badge v-if="row.unread" theme="green" variant="solid">{{ countLabel(row.unread) }}</Badge>
-          </RouterLink>
-        </template>
-        <p v-if="!filtered.length && !listBusy" class="px-2 py-4 text-sm text-ink-gray-5">{{ __('No conversations yet') }}</p>
-        <Button v-if="listNext" class="mt-2 w-full" variant="ghost" :label="__('Load more')" :loading="listBusy" @click="loadList(true)" />
-      </div>
-    </aside>
+    <ConversationList v-if="!compact||!selected" :active-internal="selected" :compact="compact" class="min-w-0" :class="compact?'flex-1':'w-72 shrink-0 border-r 2xl:w-80'" />
     <section v-if="selected" class="flex min-h-0 min-w-0 flex-1 flex-col bg-surface-base">
       <header class="flex h-14 shrink-0 items-center gap-2 border-b px-3">
-        <Button v-if="compact" icon="lucide-arrow-left" variant="ghost" :label="__('Back')" @click="router.push({name:'InternalConversations'})" />
+        <Button v-if="compact" icon="lucide-arrow-left" variant="ghost" :label="__('Back')" @click="router.push({name:'Inbox',query:route.query})" />
         <Avatar v-if="detail?.kind==='DM'" :label="detail.title" size="lg" />
         <span v-else class="lucide-users size-5 text-ink-gray-6" aria-hidden="true"/>
         <div class="min-w-0 flex-1">
@@ -162,27 +133,27 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { Avatar, Badge, Button, Dropdown, ErrorMessage, FormControl, call } from 'frappe-ui'
 import AppHeader from '@/components/Layouts/AppHeader.vue'
+import ConversationList from '@/components/Inbox/ConversationList.vue'
+import {internalInbox,loadInternal,refreshInternalCounts} from '@/data/internalInbox'
+import {inbox,startInbox,setFilters,setActive} from '@/data/inbox'
 import ResponsiveDialog from '@/components/Common/ResponsiveDialog.vue'
 import { useSocket } from '@/data/socket'
 import { useUI } from '@/stores/ui'
 import { countLabel, errorMessage, formatDateTime } from '@/utils/format'
-import { mergeActivity, mergeThreadList, nonce } from '@/utils/internalConversation'
+import { mergeActivity, nonce } from '@/utils/internalConversation'
 import { translate as __ } from '@/translation'
 const props=defineProps({compact:Boolean})
 const route=useRoute(), router=useRouter(), ui=useUI()
 const selected=computed(()=>route.params.thread||null)
+watch(()=>[route.query.view,route.query.link,route.query.status,route.query.label],([view,link,status,label])=>{setFilters({view:['unread','mine','mentions','overdue','followups','snoozed'].includes(view)?view:'all',link:link||null,status:['open','pending','resolved'].includes(status)?status:null,label:label||null})},{immediate:true})
 const enabled=ref(false), checking=ref(true), error=ref('')
-const list=ref([]), listNext=ref(null), listBusy=ref(false), listError=ref(''), query=ref('')
 const detail=ref(null), timeline=ref([]), threadNext=ref(null), threadBusy=ref(false), threadError=ref('')
 const draft=ref(''), sending=ref(false), scroller=ref(null)
-const replyTo=ref(null), mentionUsers=ref([]), reactionBusy=ref(false), preferenceBusy=ref(false), view=ref('all')
-const views=[{value:'all',label:'All'},{value:'unread',label:'Unread'},{value:'mentions',label:'Mentions'}]
+const replyTo=ref(null), mentionUsers=ref([]), reactionBusy=ref(false), preferenceBusy=ref(false)
 const prefs=ref({pinned:false,muted:false})
 const creating=ref(false),membersOpen=ref(false),agents=ref([]),agentQuery=ref(''),chosen=ref([]),createKind=ref('DM'),groupTitle=ref('')
 const dialogError=ref(''),dialogBusy=ref(false)
 const kindOptions=[{label:__('Direct message'),value:'DM'},{label:__('Private group'),value:'Group'},{label:__('Private channel'),value:'Channel'}]
-const categories=[{kind:'pinned',title:'Pinned',match:r=>r.pinned},{kind:'dm',title:'Direct messages',match:r=>!r.pinned&&r.kind==='DM'},{kind:'group',title:'Groups and channels',match:r=>!r.pinned&&r.kind!=='DM'}]
-const filtered=computed(()=>list.value)
 const mentionOptions=computed(()=>(detail.value?.members||[]).filter(m=>!m.self).map(m=>({label:'@'+m.name, onClick:()=>toggleMention(m)})))
 const preferenceOptions=computed(()=>[{label:prefs.value.pinned?__('Unpin'):__('Pin conversation'),icon:'lucide-pin',onClick:()=>setPreference('pinned')},{label:prefs.value.muted?__('Unmute'):__('Mute conversation'),icon:'lucide-bell-off',onClick:()=>setPreference('muted')}])
 const reactionLabels={like:'👍',heart:'❤️',laugh:'😄',celebrate:'🎉',acknowledge:'✅'}
@@ -190,26 +161,18 @@ function reactionLabel(key){return reactionLabels[key]||key}
 function reactionOptions(row){return Object.keys(reactionLabels).map(key=>({label:reactionLabel(key),onClick:()=>react(row,key,!row.reactions?.some(r=>r.reaction===key&&r.mine))}))}
 function toggleMention(person){mentionUsers.value=mentionUsers.value.some(m=>m.user===person.user)?mentionUsers.value.filter(m=>m.user!==person.user):[...mentionUsers.value,person]}
 async function react(row,reaction,enabled){if(reactionBusy.value||!detail.value)return;const g=generation;reactionBusy.value=true;try{await rpc('set_reaction',{thread:selected.value,name:row.name,reaction,enabled:enabled?1:0});if(g===generation)await loadThread()}catch(e){if(g===generation)threadError.value=errorMessage(e)}finally{reactionBusy.value=false}}
-async function setPreference(field){if(preferenceBusy.value||!detail.value)return;const g=generation;preferenceBusy.value=true;try{const r=await rpc('set_preference',{thread:selected.value,field,enabled:prefs.value[field]?0:1});if(g===generation){prefs.value={...prefs.value,...r};await loadList()}}catch(e){if(g===generation)threadError.value=errorMessage(e)}finally{preferenceBusy.value=false}}
+async function setPreference(field){if(preferenceBusy.value||!detail.value)return;const g=generation;preferenceBusy.value=true;try{const r=await rpc('set_preference',{thread:selected.value,field,enabled:prefs.value[field]?0:1});if(g===generation){prefs.value={...prefs.value,...r};await loadInternal(inbox)}}catch(e){if(g===generation)threadError.value=errorMessage(e)}finally{preferenceBusy.value=false}}
 const availableAgents=computed(()=>agents.value.filter(a=>!a.self&&[a.name,a.extension].some(v=>String(v||'').toLowerCase().includes(agentQuery.value.trim().toLowerCase()))))
 const canManage=computed(()=>detail.value?.kind!=='DM'&&detail.value?.members.some(m=>m.self&&m.role==='Owner'))
-let alive=true, timer, socket, generation=0, joined=null, sendAttempt=null, createAttempt=null, marked=0,listGeneration=0,searchTimer
+let alive=true, timer, socket, generation=0, joined=null, sendAttempt=null, createAttempt=null, marked=0
 const rpc=(method,args={})=>call('onechat.collaboration.api.'+method,args)
 function atBottom(){return !scroller.value||scroller.value.scrollHeight-scroller.value.scrollTop-scroller.value.clientHeight<100}
 async function markRead(){
   const thread=selected.value, seq=timeline.value.at(-1)?.sequence||0
   if(!alive||!detail.value||document.visibilityState!=='visible'||!atBottom()||seq<=marked)return
-  try {await rpc('mark_read',{thread,sequence:seq});if(thread===selected.value){marked=Math.max(marked,seq);list.value=list.value.map(r=>r.name===thread&&r.activity_seq<=seq?{...r,unread:0}:r)}}catch{}
+  try {await rpc('mark_read',{thread,sequence:seq});if(thread===selected.value){marked=Math.max(marked,seq);loadInternal(inbox);refreshInternalCounts()}}catch{}
 }
 function onScroll(){if(atBottom())markRead()}
-async function loadList(more=false){
-  if(listBusy.value||!alive||!enabled.value)return
-  listBusy.value=true
-  const g=listGeneration
-  try{const r=await rpc('list_threads',{query:query.value.trim(),view:view.value,...(more?(listNext.value||{}):{})});if(!alive||g!==listGeneration)return
-    list.value=more?mergeThreadList(list.value,r.rows):r.rows;listNext.value=r.next;listError.value=''
-  }catch(e){if(alive&&g===listGeneration){list.value=[];listNext.value=null;listError.value=errorMessage(e)}}finally{if(g===listGeneration)listBusy.value=false}
-}
 async function loadThread(more=false){
   const thread=selected.value,g= generation
   if(!thread||threadBusy.value||!enabled.value||!alive)return
@@ -236,7 +199,7 @@ async function loadThread(more=false){
   }catch(e){if(alive&&g===generation){detail.value=null;timeline.value=[];threadNext.value=null;draft.value='';threadError.value=errorMessage(e)}}
   finally{if(g===generation)threadBusy.value=false}
 }
-function refresh(){if(document.visibilityState==='visible'){loadList();loadThread()}}
+function refresh(){if(document.visibilityState==='visible')loadThread()}
 async function send(){
   const thread=selected.value, body=draft.value.trim(),g=generation
   if(!body||!detail.value||sending.value)return
@@ -246,7 +209,7 @@ async function send(){
   sending.value=true
   try{await rpc('send_message',sendAttempt.request);if(!alive||g!==generation)return
     if(draft.value.trim()===body){draft.value='';replyTo.value=null;mentionUsers.value=[]}
-    sendAttempt=null;await loadThread();await loadList()
+    sendAttempt=null;await loadThread();await loadInternal(inbox)
   }catch(e){if(g===generation)threadError.value=errorMessage(e)}
   finally{if(g===generation)sending.value=false}
 }
@@ -254,7 +217,7 @@ async function directory(){
   try{const r=await call('onechat.calling.extensions.directory');if(alive)agents.value=r.rows||[]}
   catch(e){dialogError.value=errorMessage(e)}
 }
-function showCreate(){creating.value=true;createKind.value='DM';chosen.value=[];groupTitle.value='';agentQuery.value='';dialogError.value='';createAttempt=null;directory()}
+function showCreate(){internalInbox.newDialog=0;creating.value=true;createKind.value='DM';chosen.value=[];groupTitle.value='';agentQuery.value='';dialogError.value='';createAttempt=null;directory()}
 function selectAgent(user){if(createKind.value==='DM')chosen.value=[user];else if(chosen.value.includes(user))chosen.value=chosen.value.filter(u=>u!==user);else if(chosen.value.length<31)chosen.value=[...chosen.value,user]}
 watch(createKind,()=>{chosen.value=[];createAttempt=null})
 async function createConversation(){
@@ -270,7 +233,7 @@ async function createConversation(){
       row=await rpc('create_group',{...request,nonce:createAttempt.nonce})
     }
     if(!alive)return
-    creating.value=false;await router.push({name:'InternalConversations',params:{thread:row.name}});loadList()
+    creating.value=false;await router.push({name:'InternalConversations',params:{thread:row.name},query:route.query});loadInternal(inbox)
   }catch(e){dialogError.value=errorMessage(e)}finally{dialogBusy.value=false}
 }
 function showMembers(){membersOpen.value=true;agentQuery.value='';dialogError.value='';directory()}
@@ -279,15 +242,16 @@ function changeMember(user,adding){
   ui.confirm({title:adding?__('Add member?'):__('Remove member?'),message:adding?__('This person will gain access to new conversation activity.'):__('This person will lose access to the conversation.'),action:adding?__('Add'):__('Remove'),onConfirm:async()=>{
     if(thread!==selected.value||dialogBusy.value)return
     dialogBusy.value=true;dialogError.value=''
-    try{await rpc(adding?'add_member':'remove_member',{thread,user});await loadThread();await loadList()}
+    try{await rpc(adding?'add_member':'remove_member',{thread,user});await loadThread();await loadInternal(inbox)}
     catch(e){dialogError.value=errorMessage(e)}finally{dialogBusy.value=false}
   }})
 }
-watch([query,view],()=>{++listGeneration;listBusy.value=false;list.value=[];listNext.value=null;clearTimeout(searchTimer);searchTimer=setTimeout(()=>loadList(),250)})
 watch(selected,()=>{++generation;replyTo.value=null;mentionUsers.value=[];prefs.value={pinned:false,muted:false};detail.value=null;timeline.value=[];threadNext.value=null;threadError.value='';draft.value='';joined=null;marked=0;threadBusy.value=false;sending.value=false;sendAttempt=null;membersOpen.value=false;loadThread()})
+watch(()=>internalInbox.newDialog,v=>{if(v&&enabled.value)showCreate()})
 onMounted(async()=>{
-  try{const r=await rpc('status');if(!alive)return;enabled.value=r.enabled;if(enabled.value){await loadList();if(!alive)return;loadThread();socket=useSocket();socket.on('onechat_internal_activity',refresh);timer=setInterval(refresh,10000);document.addEventListener('visibilitychange',refresh)}}
+  startInbox();setActive(null)
+  try{const r=await rpc('status');if(!alive)return;enabled.value=r.enabled;if(enabled.value){if(!selected.value&&internalInbox.newDialog)showCreate();if(!alive)return;loadThread();socket=useSocket();socket.on('onechat_internal_activity',refresh);timer=setInterval(refresh,10000);document.addEventListener('visibilitychange',refresh)}}
   catch(e){error.value=errorMessage(e)}finally{checking.value=false}
 })
-onBeforeUnmount(()=>{alive=false;++generation;clearInterval(timer);clearTimeout(searchTimer);socket?.off('onechat_internal_activity',refresh);document.removeEventListener('visibilitychange',refresh)})
+onBeforeUnmount(()=>{alive=false;++generation;clearInterval(timer);socket?.off('onechat_internal_activity',refresh);document.removeEventListener('visibilitychange',refresh)})
 </script>

@@ -76,7 +76,7 @@ def _cursor_int(value):
 
 
 @frappe.whitelist(methods=["POST"])
-def list_threads(before_time=None,before_name=None,before_pin=None,query=None,view=None):
+def list_threads(before_time=None,before_name=None,before_pin=None,query=None,view=None,activity_filter="all"):
     user = t.actor()
     ident = t.identity(user)
     if not ident:
@@ -85,6 +85,17 @@ def list_threads(before_time=None,before_name=None,before_pin=None,query=None,vi
     params = [ident]
     if view not in (None,"all","unread","mentions"):
         frappe.throw(_("Invalid view."))
+    if activity_filter not in ("all","chats","calls","active","missed"):
+        frappe.throw(_("Invalid activity filter."))
+    if activity_filter != "all":
+        kinds={"chats":"Message","calls":"Call","active":"Call","missed":"Call"}
+        condition += " and exists(select 1 from `tabOneChat Thread Activity` a where a.thread=th.name and a.activity_seq>m.joined_seq and a.kind=%s"
+        params.append(kinds[activity_filter])
+        if activity_filter=="active":
+            condition += " and a.call_status in ('Ringing','Connecting','Connected')"
+        elif activity_filter=="missed":
+            condition += " and a.call_status='Missed'"
+        condition += ")"
     if query is not None and (not isinstance(query,str) or len(query)>100):
         frappe.throw(_("Invalid search."))
     if query and query.strip():
@@ -132,6 +143,9 @@ def list_threads(before_time=None,before_name=None,before_pin=None,query=None,vi
         item["unread"]=unread
         item["pinned"]=bool(row.pinned)
         item["muted"]=bool(row.muted)
+        latest=frappe.get_all(t.ACTIVITY,filters={"thread":row.name,"activity_seq":[">",row.joined_seq or 0],"kind":["in",["Message","Call"]]},fields=["kind","body","call_status","creation"],order_by="activity_seq desc",limit_page_length=1)
+        item["preview"]=(keys.decode_body(latest[0].body)[:140] if latest[0].kind=="Message" else _("Call activity")) if latest else ""
+        item["preview_kind"]=latest[0].kind if latest else None
         out.append(item)
     next_page=None
     if len(rows)>PAGE:
@@ -179,4 +193,25 @@ def mark_read(thread: str, sequence):
     new=max(member.read_seq or 0,member.joined_seq or 0,seq)
     if new > (member.read_seq or 0):
         frappe.db.set_value(t.MEMBER,member.name,"read_seq",new,update_modified=False)
+        try: frappe.publish_realtime("onechat_internal_activity",{},user=frappe.session.user,after_commit=True)
+        except Exception: pass
     return {"sequence":new}
+
+
+@frappe.whitelist(methods=["POST"])
+def inbox_counts():
+    user=t.actor()
+    ident=t.identity(user)
+    if not ident:
+        return {"open":0,"unread":0,"mentions":0}
+    result=frappe.db.sql("""
+      select count(*) as open_count,
+        coalesce(sum(case when exists(select 1 from `tabOneChat Thread Activity` a
+          where a.thread=m.thread and a.activity_seq>greatest(m.joined_seq,m.read_seq)
+          and a.actor_identity!=m.identity and a.kind in ('Message','Call')) then 1 else 0 end),0) as unread,
+        coalesce(sum(case when exists(select 1 from `tabOneChat Thread Activity` a
+          where a.thread=m.thread and a.activity_seq>greatest(m.joined_seq,m.read_seq)
+          and a.kind='Message' and locate(%s,a.mentions_json)>0) then 1 else 0 end),0) as mentions
+      from `tabOneChat Thread Member` m where m.identity=%s and m.active=1
+      """,('"'+ident+'"',ident),as_dict=True)[0]
+    return {"open":int(result.open_count),"unread":int(result.unread),"mentions":int(result.mentions)}

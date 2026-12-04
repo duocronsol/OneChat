@@ -144,6 +144,9 @@ Proposed additive data model:
 
 ## 5. Native product design
 
+See [Softphone and Inbox UX](SOFTPHONE_AND_INBOX_UX.md). Remove the separate internal menu; use the same list, All/Internal/External filter and typed row icons. Open includes ongoing internal threads, Unread/Mentions use member-specific state. Customer-only work filters stay scoped.
+
+
 OneChat Inbox has an All conversations view with Internal and External
 filters; native sidebar sections for Direct messages and Channels, optional
 Favorites/pins. New message supports agent lookup and group/channel creation.

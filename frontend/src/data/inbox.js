@@ -1,6 +1,7 @@
 import { computed, reactive } from 'vue'
 import { FileUploadHandler, call, createResource, dayjs, debounce, toast } from 'frappe-ui'
 import { session } from '@/data/session'
+import { internalInbox, checkInternal, refreshInternalCounts } from '@/data/internalInbox'
 import { alertUser, classify, notifications, startNotifications, startTabBadge, startReplyReminders } from '@/data/notifications'
 import { subscribeDoctype, useSocket } from '@/data/socket'
 import { mergeRecentMessages } from './realtimeRecovery.js'
@@ -122,12 +123,12 @@ export function labelMeta(name) {
   return (labels.data || []).find((row) => row.name === name) || { name, label_name: name, color: 'gray' }
 }
 
-export const unreadTotal = computed(() => counts.data?.unread || 0)
+export const unreadTotal = computed(() => (counts.data?.unread || 0) + (!inbox.channel ? internalInbox.counts.unread : 0))
 
 export const inboxCounts = computed(() => ({
-  Unread: counts.data?.unread || 0,
+  Unread: unreadTotal.value,
   'Assigned to me': counts.data?.mine_unread || 0,
-  Open: counts.data?.open || 0,
+  Open: (counts.data?.open || 0) + (!inbox.channel ? internalInbox.counts.open : 0),
   Pending: counts.data?.pending || 0,
   Overdue: counts.data?.overdue || 0,
   'Follow-ups': counts.data?.followups || 0,
@@ -809,6 +810,7 @@ async function recoverInbox(force = false) {
   lastRecovery = Date.now()
   try {
     refreshCounts()
+    refreshInternalCounts()
     if (inbox.loaded && !inbox.loading) await loadConversations()
     const contact = inbox.active
     const state = contact && inbox.threads[contact]
@@ -944,6 +946,8 @@ export function startInbox() {
   const socket = useSocket()
   inbox.connected = socket.connected
   socket.on('onechat_inbox', onInbox)
+  socket.on('onechat_internal_activity', refreshInternalCounts)
+  checkInternal().then(enabled=>{if(enabled)refreshInternalCounts()})
   socket.on('onechat_voice_incoming', refreshActivity)
   socket.on('onechat_call_activity', refreshActivity)
   socket.on('onechat_message_status', onStatus)

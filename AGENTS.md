@@ -334,3 +334,16 @@ Per-agent missed-call review receipts are independent of chat unread state and p
   continue. Do not uninstall Raven or migrate its data without explicit
   approval and acceptance testing. No deployment of code merely to record
   this design.
+
+## Persistent softphone and unified Inbox — user direction 2026-12-04
+
+Follow docs/SOFTPHONE_AND_INBOX_UX.md. Global non-modal dialer with
+explicit minimize/restore and close, icon-only phonebook control, right
+pane Internal/External; phonebook access honors membership, contact
+permissions and hidden accounts/teams. No inferred provider calling
+capabilities or simulated calls. Shared in-call controls are gated by
+actual transport capabilities, active-call ownership, authorized flow
+revision and real audio. Remove separate Internal Conversations menu;
+same Inbox list and filters, typed route identity, internal Open/Unread/
+Mentions, preserve customer-only SLA/assignment and provider behavior.
+Do not expose membership/private history through external APIs.
