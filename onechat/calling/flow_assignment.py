@@ -4,7 +4,6 @@ No assignment on queue entry, no reassignment, no team replacement, no
 message/receipt mutations. Keep provider status and Inbox work off the heartbeat.
 """
 import frappe
-from frappe.utils import cint, get_datetime
 
 
 def pending(doc):
@@ -25,7 +24,10 @@ def schedule(doc):
                 deduplicate=True)
         except Exception:
             pass
-    frappe.db.after_commit.add(enqueue)
+    try:
+        frappe.db.after_commit.add(enqueue)
+    except Exception:
+        pass
 
 
 def outcome(doc, row):
@@ -35,8 +37,7 @@ def outcome(doc, row):
     from onechat.workspace.session import can
     if not row or row.disable or row.channel != "WhatsApp" or row.whatsapp_account != doc.account:
         return "Ineligible"
-    if row.conversation_status == "Resolved" and (not row.resolved_at
-        or get_datetime(row.resolved_at) >= get_datetime(doc.started_at or doc.creation)):
+    if row.conversation_status == "Resolved":
         return "Resolved"
     if row.assigned_to:
         return "Already assigned"
