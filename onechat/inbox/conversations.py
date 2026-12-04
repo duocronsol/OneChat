@@ -302,7 +302,7 @@ def count_where(filters, snoozed=False):
 	query = frappe.qb.from_(table).select(Count("*")).where(where(table, filters, snoozed))
 	if unread:
 		from onechat.inbox.activity import join_unread
-		query = join_unread(query, table, numbers.hidden())
+		query = join_unread(query, table, sorted(set(numbers.hidden()) | accounts.blocked()))
 	return cint(query.run()[0][0])
 
 
@@ -329,7 +329,7 @@ def counts(channel: str | None = None):
 
 def active_channels():
 	filters = {"status": "Active"}
-	hidden = numbers.hidden()
+	hidden = sorted(set(numbers.hidden()) | accounts.blocked())
 	if hidden:
 		filters["name"] = ["not in", hidden]
 	return sorted(set(frappe.get_all(ACCOUNT, filters=filters, pluck="channel")) - {None, ""})
@@ -1493,21 +1493,29 @@ def search_thread(contact: str, query: str, limit: int | str = 100):
 	if len(query) < 2:
 		return []
 
-	limit = min(cint(limit) or 100, 200)
+	limit = max(1, min(cint(limit) or 100, 200))
 	pattern = f"%{query}%"
 
-	messages = frappe.get_all(
+	from onechat.workspace.session import can_read
+
+	hidden = sorted(set(numbers.hidden()) | accounts.blocked())
+	or_filters = (
+		[[MESSAGE, "whatsapp_account", "is", "not set"], [MESSAGE, "whatsapp_account", "not in", hidden]]
+		if hidden else None
+	)
+	messages = frappe.get_list(
 		MESSAGE,
 		filters=[
 			[MESSAGE, "whatsapp_contact", "=", contact],
 			[MESSAGE, "content_type", "!=", "reaction"],
 			[MESSAGE, "message", "like", pattern],
 		],
+		or_filters=or_filters,
 		fields=["name", "type", "message", "creation"],
 		order_by="creation desc",
 		limit_page_length=limit,
-	)
-	notes = frappe.get_all(
+	) if can_read(MESSAGE) else []
+	notes = frappe.get_list(
 		NOTE,
 		filters=[
 			[NOTE, "reference_doctype", "=", CONTACT],
@@ -1517,7 +1525,7 @@ def search_thread(contact: str, query: str, limit: int | str = 100):
 		fields=["name", "content", "creation"],
 		order_by="creation desc",
 		limit_page_length=limit,
-	)
+	) if can_read(NOTE) else []
 
 	results = [
 		{
