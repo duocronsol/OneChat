@@ -1,6 +1,7 @@
 <template>
   <AppHeader :title="__('Internal conversations')">
     <template #actions>
+      <Button variant="ghost" icon-left="lucide-inbox" :label="__('External')" @click="router.push({name:'Inbox'})" />
       <Button v-if="enabled && (!compact || !selected)" icon-left="lucide-plus" variant="solid" :label="__('New conversation')" @click="showCreate" />
     </template>
   </AppHeader>
@@ -12,21 +13,24 @@
   <div v-else class="flex min-h-0 flex-1">
     <aside v-if="!compact || !selected" class="flex min-h-0 flex-col gap-2 border-r p-2" :class="compact?'flex-1':'w-72 shrink-0 2xl:w-80'">
       <div class="flex items-center gap-1 px-1">
-        <FormControl class="min-w-0 flex-1" type="text" v-model="query" :placeholder="__('Search conversations')" />
+        <FormControl class="min-w-0 flex-1" type="search" v-model="query" maxlength="100" :placeholder="__('Search conversations')" />
         <Button icon="lucide-refresh-cw" variant="ghost" :label="__('Refresh')" :loading="listBusy" @click="refresh" />
+      </div>
+      <div class="flex flex-wrap gap-1 px-1" role="group" :aria-label="__('Conversation filter')">
+        <Button v-for="option in views" :key="option.value" size="sm" :label="__(option.label)" :variant="view===option.value?'subtle':'ghost'" :aria-pressed="view===option.value" @click="view=option.value" />
       </div>
       <ErrorMessage :message="listError" />
       <div class="min-h-0 flex-1 overflow-auto">
         <template v-for="category in categories" :key="category.kind">
           <div class="px-2 pb-1 pt-3 text-xs font-medium text-ink-gray-5">{{ __(category.title) }}</div>
-          <RouterLink v-for="row in filtered.filter(r=>category.kinds.includes(r.kind))" :key="row.name"
+          <RouterLink v-for="row in filtered.filter(r=>category.match(r))" :key="row.name"
             :to="{name:'InternalConversations',params:{thread:row.name}}"
             class="flex items-center gap-2 rounded-4 p-2.5 hover:bg-surface-gray-2 focus-visible:focus-ring"
             :class="selected===row.name?'bg-surface-gray-3':''">
             <Avatar v-if="row.kind==='DM'" :label="row.title" size="lg" />
             <span v-else class="flex size-9 shrink-0 items-center justify-center rounded-4 bg-surface-gray-2 text-ink-gray-7"><span :class="row.kind==='Channel'?'lucide-hash':'lucide-users'" class="size-4" aria-hidden="true"/></span>
             <div class="min-w-0 flex-1">
-              <p class="truncate text-sm" :class="row.unread?'font-semibold':'font-medium'">{{ row.title }}</p>
+              <p class="truncate text-sm" :class="row.unread?'font-semibold':'font-medium'">{{ row.title }} <span v-if="row.muted" class="lucide-bell-off ml-1 inline-block size-3 text-ink-gray-5" :title="__('Muted')" /></p>
               <p class="truncate text-xs text-ink-gray-5">{{ row.kind==='DM'?__('Direct message'):(row.members?.length||0)+' '+__('members') }}</p>
             </div>
             <Badge v-if="row.unread" theme="green" variant="solid">{{ countLabel(row.unread) }}</Badge>
@@ -45,6 +49,9 @@
           <p class="truncate text-base font-medium">{{ detail?.title||__('Conversation') }}</p>
           <p v-if="detail" class="text-xs text-ink-gray-5">{{ detail.members.length }} {{ __('members') }} · {{ __(detail.kind) }}</p>
         </div>
+        <Dropdown v-if="detail" :options="preferenceOptions" align="end">
+          <Button icon="lucide-ellipsis" variant="ghost" :label="__('Conversation preferences')" />
+        </Dropdown>
         <Button v-if="detail" icon="lucide-users" variant="ghost" :label="__('Members')" @click="showMembers" />
         <Button v-if="detail" icon="lucide-phone" variant="ghost" disabled :label="__('Internal calling is not yet enabled')" />
       </header>
@@ -59,7 +66,21 @@
               <Avatar v-if="!row.self" :label="row.author" size="md" class="shrink-0"/>
               <div class="max-w-[85%] rounded-6 px-3 py-2" :class="row.self?'bg-surface-gray-3':'bg-surface-gray-2'">
                 <p class="text-xs font-medium text-ink-gray-6">{{ row.self?__('You'):row.author }}</p>
+                <div v-if="row.reply" class="mb-2 border-l-2 border-outline-gray-3 pl-2 text-xs text-ink-gray-6">
+                  <span class="font-medium">{{ __('Reply') }}</span>
+                  <p class="whitespace-pre-wrap break-words">{{ row.reply.body }}</p>
+                </div>
+                <Badge v-if="row.mentioned" theme="blue" size="sm">{{ __('Mentioned you') }}</Badge>
                 <p class="whitespace-pre-wrap break-words text-sm text-ink-gray-9">{{ row.body }}</p>
+                <div class="mt-2 flex flex-wrap items-center gap-1">
+                  <Button v-for="reaction in row.reactions" :key="reaction.reaction" size="sm"
+                    :variant="reaction.mine?'subtle':'ghost'" :aria-pressed="reaction.mine" :label="reactionLabel(reaction.reaction)+' '+reaction.count"
+                    :disabled="reactionBusy" @click="react(row,reaction.reaction,!reaction.mine)" />
+                  <Button size="sm" variant="ghost" icon="lucide-reply" :label="__('Reply')" @click="replyTo=row" />
+                  <Dropdown :options="reactionOptions(row)" align="start">
+                    <Button size="sm" variant="ghost" icon="lucide-smile" :label="__('React')" :disabled="reactionBusy" />
+                  </Dropdown>
+                </div>
                 <p class="mt-1 text-right text-2xs text-ink-gray-5">{{ formatDateTime(row.creation) }}</p>
               </div>
             </div>
@@ -72,7 +93,19 @@
         </div>
       </div>
       <div v-if="detail" class="shrink-0 border-t bg-surface-base p-3">
+        <div class="mx-auto max-w-3xl">
+          <div v-if="replyTo" class="mb-2 flex items-center gap-2 rounded-4 bg-surface-gray-2 p-2">
+            <div class="min-w-0 flex-1 text-xs"><p class="font-medium">{{ __('Replying to') }} {{ replyTo.author }}</p><p class="truncate">{{ replyTo.body }}</p></div>
+            <Button variant="ghost" size="sm" icon="lucide-x" :label="__('Cancel reply')" @click="replyTo=null" />
+          </div>
+          <div v-if="mentionUsers.length" class="mb-2 flex flex-wrap gap-1">
+            <Button v-for="person in mentionUsers" :key="person.user" size="sm" variant="subtle" :label="'@'+person.name" icon-right="lucide-x" @click="toggleMention(person)" />
+          </div>
+        </div>
         <div class="mx-auto flex max-w-3xl items-end gap-2">
+          <Dropdown :options="mentionOptions" align="start" side="top">
+            <Button variant="ghost" icon="lucide-at-sign" :label="__('Mention a member')" :disabled="!mentionOptions.length" />
+          </Dropdown>
           <textarea v-model="draft" rows="2" maxlength="4000" :aria-label="__('Message')" :placeholder="__('Write a message…')"
             class="min-h-12 min-w-0 flex-1 resize-y rounded-6 border border-outline-gray-2 bg-surface-base px-3 py-2 text-sm text-ink-gray-9"
             @keydown.enter.exact.prevent="send"/>
@@ -127,7 +160,7 @@
 <script setup>
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { Avatar, Badge, Button, ErrorMessage, FormControl, call } from 'frappe-ui'
+import { Avatar, Badge, Button, Dropdown, ErrorMessage, FormControl, call } from 'frappe-ui'
 import AppHeader from '@/components/Layouts/AppHeader.vue'
 import ResponsiveDialog from '@/components/Common/ResponsiveDialog.vue'
 import { useSocket } from '@/data/socket'
@@ -142,14 +175,25 @@ const enabled=ref(false), checking=ref(true), error=ref('')
 const list=ref([]), listNext=ref(null), listBusy=ref(false), listError=ref(''), query=ref('')
 const detail=ref(null), timeline=ref([]), threadNext=ref(null), threadBusy=ref(false), threadError=ref('')
 const draft=ref(''), sending=ref(false), scroller=ref(null)
+const replyTo=ref(null), mentionUsers=ref([]), reactionBusy=ref(false), preferenceBusy=ref(false), view=ref('all')
+const views=[{value:'all',label:'All'},{value:'unread',label:'Unread'},{value:'mentions',label:'Mentions'}]
+const prefs=ref({pinned:false,muted:false})
 const creating=ref(false),membersOpen=ref(false),agents=ref([]),agentQuery=ref(''),chosen=ref([]),createKind=ref('DM'),groupTitle=ref('')
 const dialogError=ref(''),dialogBusy=ref(false)
 const kindOptions=[{label:__('Direct message'),value:'DM'},{label:__('Private group'),value:'Group'},{label:__('Private channel'),value:'Channel'}]
-const categories=[{kind:'dm',title:'Direct messages',kinds:['DM']},{kind:'group',title:'Groups and channels',kinds:['Group','Channel']}]
-const filtered=computed(()=>list.value.filter(r=>String(r.title||'').toLowerCase().includes(query.value.trim().toLowerCase())))
+const categories=[{kind:'pinned',title:'Pinned',match:r=>r.pinned},{kind:'dm',title:'Direct messages',match:r=>!r.pinned&&r.kind==='DM'},{kind:'group',title:'Groups and channels',match:r=>!r.pinned&&r.kind!=='DM'}]
+const filtered=computed(()=>list.value)
+const mentionOptions=computed(()=>(detail.value?.members||[]).filter(m=>!m.self).map(m=>({label:'@'+m.name, onClick:()=>toggleMention(m)})))
+const preferenceOptions=computed(()=>[{label:prefs.value.pinned?__('Unpin'):__('Pin conversation'),icon:'lucide-pin',onClick:()=>setPreference('pinned')},{label:prefs.value.muted?__('Unmute'):__('Mute conversation'),icon:'lucide-bell-off',onClick:()=>setPreference('muted')}])
+const reactionLabels={like:'👍',heart:'❤️',laugh:'😄',celebrate:'🎉',acknowledge:'✅'}
+function reactionLabel(key){return reactionLabels[key]||key}
+function reactionOptions(row){return Object.keys(reactionLabels).map(key=>({label:reactionLabel(key),onClick:()=>react(row,key,!row.reactions?.some(r=>r.reaction===key&&r.mine))}))}
+function toggleMention(person){mentionUsers.value=mentionUsers.value.some(m=>m.user===person.user)?mentionUsers.value.filter(m=>m.user!==person.user):[...mentionUsers.value,person]}
+async function react(row,reaction,enabled){if(reactionBusy.value||!detail.value)return;const g=generation;reactionBusy.value=true;try{await rpc('set_reaction',{thread:selected.value,name:row.name,reaction,enabled:enabled?1:0});if(g===generation)await loadThread()}catch(e){if(g===generation)threadError.value=errorMessage(e)}finally{reactionBusy.value=false}}
+async function setPreference(field){if(preferenceBusy.value||!detail.value)return;const g=generation;preferenceBusy.value=true;try{const r=await rpc('set_preference',{thread:selected.value,field,enabled:prefs.value[field]?0:1});if(g===generation){prefs.value={...prefs.value,...r};await loadList()}}catch(e){if(g===generation)threadError.value=errorMessage(e)}finally{preferenceBusy.value=false}}
 const availableAgents=computed(()=>agents.value.filter(a=>!a.self&&[a.name,a.extension].some(v=>String(v||'').toLowerCase().includes(agentQuery.value.trim().toLowerCase()))))
 const canManage=computed(()=>detail.value?.kind!=='DM'&&detail.value?.members.some(m=>m.self&&m.role==='Owner'))
-let alive=true, timer, socket, generation=0, joined=null, sendAttempt=null, createAttempt=null, marked=0
+let alive=true, timer, socket, generation=0, joined=null, sendAttempt=null, createAttempt=null, marked=0,listGeneration=0,searchTimer
 const rpc=(method,args={})=>call('onechat.collaboration.api.'+method,args)
 function atBottom(){return !scroller.value||scroller.value.scrollHeight-scroller.value.scrollTop-scroller.value.clientHeight<100}
 async function markRead(){
@@ -161,9 +205,10 @@ function onScroll(){if(atBottom())markRead()}
 async function loadList(more=false){
   if(listBusy.value||!alive||!enabled.value)return
   listBusy.value=true
-  try{const r=await rpc('list_threads',more?(listNext.value||{}):{});if(!alive)return
+  const g=listGeneration
+  try{const r=await rpc('list_threads',{query:query.value.trim(),view:view.value,...(more?(listNext.value||{}):{})});if(!alive||g!==listGeneration)return
     list.value=more?mergeThreadList(list.value,r.rows):r.rows;listNext.value=r.next;listError.value=''
-  }catch(e){if(alive){list.value=[];listNext.value=null;listError.value=errorMessage(e)}}finally{listBusy.value=false}
+  }catch(e){if(alive&&g===listGeneration){list.value=[];listNext.value=null;listError.value=errorMessage(e)}}finally{if(g===listGeneration)listBusy.value=false}
 }
 async function loadThread(more=false){
   const thread=selected.value,g= generation
@@ -177,6 +222,8 @@ async function loadThread(more=false){
     if(changed){timeline.value=[];threadNext.value=null;marked=r.read_seq||0}
     joined=r.joined_seq
     detail.value=r.thread
+    prefs.value={pinned:!!r.pinned,muted:!!r.muted}
+    if(changed){replyTo.value=null;mentionUsers.value=[]}
     const oldest=timeline.value[0]?.sequence
     timeline.value=mergeActivity(timeline.value,r.rows,joined)
     if(more||changed||!oldest||oldest>= (r.rows[0]?.sequence||0))threadNext.value=r.next
@@ -193,10 +240,12 @@ function refresh(){if(document.visibilityState==='visible'){loadList();loadThrea
 async function send(){
   const thread=selected.value, body=draft.value.trim(),g=generation
   if(!body||!detail.value||sending.value)return
-  if(!sendAttempt||sendAttempt.thread!==thread||sendAttempt.body!==body)sendAttempt={thread,body,nonce:nonce()}
+  const request={thread,body,reply_to:replyTo.value?.name||null,mentions:mentionUsers.value.map(m=>m.user).sort()}
+  const fingerprint=JSON.stringify(request)
+  if(!sendAttempt||sendAttempt.fingerprint!==fingerprint)sendAttempt={fingerprint,request:{...request,nonce:nonce()}}
   sending.value=true
-  try{await rpc('send_message',sendAttempt);if(!alive||g!==generation)return
-    if(draft.value.trim()===body)draft.value=''
+  try{await rpc('send_message',sendAttempt.request);if(!alive||g!==generation)return
+    if(draft.value.trim()===body){draft.value='';replyTo.value=null;mentionUsers.value=[]}
     sendAttempt=null;await loadThread();await loadList()
   }catch(e){if(g===generation)threadError.value=errorMessage(e)}
   finally{if(g===generation)sending.value=false}
@@ -234,10 +283,11 @@ function changeMember(user,adding){
     catch(e){dialogError.value=errorMessage(e)}finally{dialogBusy.value=false}
   }})
 }
-watch(selected,()=>{++generation;detail.value=null;timeline.value=[];threadNext.value=null;threadError.value='';draft.value='';joined=null;marked=0;threadBusy.value=false;sending.value=false;sendAttempt=null;membersOpen.value=false;loadThread()})
+watch([query,view],()=>{++listGeneration;listBusy.value=false;list.value=[];listNext.value=null;clearTimeout(searchTimer);searchTimer=setTimeout(()=>loadList(),250)})
+watch(selected,()=>{++generation;replyTo.value=null;mentionUsers.value=[];prefs.value={pinned:false,muted:false};detail.value=null;timeline.value=[];threadNext.value=null;threadError.value='';draft.value='';joined=null;marked=0;threadBusy.value=false;sending.value=false;sendAttempt=null;membersOpen.value=false;loadThread()})
 onMounted(async()=>{
   try{const r=await rpc('status');if(!alive)return;enabled.value=r.enabled;if(enabled.value){await loadList();if(!alive)return;loadThread();socket=useSocket();socket.on('onechat_internal_activity',refresh);timer=setInterval(refresh,10000);document.addEventListener('visibilitychange',refresh)}}
   catch(e){error.value=errorMessage(e)}finally{checking.value=false}
 })
-onBeforeUnmount(()=>{alive=false;++generation;clearInterval(timer);socket?.off('onechat_internal_activity',refresh);document.removeEventListener('visibilitychange',refresh)})
+onBeforeUnmount(()=>{alive=false;++generation;clearInterval(timer);clearTimeout(searchTimer);socket?.off('onechat_internal_activity',refresh);document.removeEventListener('visibilitychange',refresh)})
 </script>

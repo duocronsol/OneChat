@@ -1,4 +1,5 @@
 """Monotonic, typed internal timeline. No provider messages or media credentials."""
+import json
 import frappe
 from frappe import _
 from frappe.utils import now_datetime
@@ -39,7 +40,8 @@ def append(doc, key, kind, actor=None, **fields):
     return row
 
 
-def post(thread, user, body, nonce):
+def post(thread, user, body, nonce, reply_to=None, mentions=None):
+    from onechat.collaboration import productivity as prod
     try:
         body = keys.encode_body(body)
     except ValueError:
@@ -49,12 +51,19 @@ def post(thread, user, body, nonce):
         key = keys.message_key(thread, ident, nonce)
     except ValueError:
         frappe.throw(_("Invalid request."))
-    old = frappe.db.get_value(t.ACTIVITY, key, ["name", "body", "activity_seq"], as_dict=True, for_update=True)
+    mention_ids = prod.mention_identities(thread,prod.parse_mentions(mentions),ident)
+    if reply_to:
+        prod.visible_message(thread,reply_to,member)
+    else:
+        reply_to = None
+    encoded_mentions = json.dumps(mention_ids,separators=(",",":"))
+    old = frappe.db.get_value(t.ACTIVITY, key, ["name", "body", "activity_seq","reply_to","mentions_json"], as_dict=True, for_update=True)
     if old:
-        if old.body != body or old.activity_seq <= member.joined_seq:
+        if (old.body != body or old.activity_seq <= member.joined_seq or (old.reply_to or None)!=reply_to
+            or (old.mentions_json or "[]")!=encoded_mentions):
             frappe.throw(_("Invalid request."))
         return {"name": old.name, "activity_seq": old.activity_seq}
-    row = append(doc, key, "Message", ident, body=body, source_nonce=nonce)
+    row = append(doc, key, "Message", ident, body=body, source_nonce=nonce, reply_to=reply_to, mentions_json=encoded_mentions)
     invalidate(doc)
     return {"name": row.name, "activity_seq": row.activity_seq}
 
@@ -91,7 +100,7 @@ def change_member(thread, user, target, adding):
         joined = int(doc.activity_seq or 0)
         if old:
             frappe.db.set_value(t.MEMBER, key, {"active":1,"joined_seq":joined,
-                "read_seq":joined,"joined_at":now_datetime(),"removed_at":None})
+                "read_seq":joined,"joined_at":now_datetime(),"removed_at":None,"pinned":0,"muted":0})
         else:
             t.add_member_row(thread,target_ident,joined=joined)
         kind = "Member added"
