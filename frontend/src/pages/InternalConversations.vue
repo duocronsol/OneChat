@@ -294,7 +294,7 @@ const publicChannels=ref(false),channelsOpen=ref(false),channelQuery=ref(''),cha
 let channelGeneration=0
 const kindOptions=computed(()=>[{label:__('Direct message'),value:'DM'},{label:__('Private group'),value:'Group'},{label:__('Private channel'),value:'Channel'},...(publicChannels.value?[{label:__('Public channel'),value:'Public'}]:[])])
 function resetChannels(){++channelGeneration;channelRows.value=[];channelNext.value=null;channelBusy.value=false;channelError.value=''}
-watch(channelQuery,resetChannels)
+watch(channelQuery,resetChannels,{flush:'sync'})
 watch(channelsOpen,v=>{if(!v)resetChannels()})
 function openChannels(){channelQuery.value='';resetChannels();channelsOpen.value=true;void findChannels()}
 async function findChannels(more=false){
@@ -420,6 +420,7 @@ function selectAgent(user){if(createKind.value==='DM')chosen.value=[user];else i
 watch(createKind,()=>{chosen.value=[];createAttempt=null})
 async function createConversation(){
   if(dialogBusy.value||(createKind.value!=='Public'&&!chosen.value.length))return
+  const g=generation
   dialogBusy.value=true;dialogError.value=''
   try{
     let row
@@ -430,7 +431,7 @@ async function createConversation(){
       if(!createAttempt||createAttempt.fingerprint!==fingerprint)createAttempt={fingerprint,nonce:nonce()}
       row=createKind.value==='Public'?await call('onechat.collaboration.channels.create',{title:request.title,nonce:createAttempt.nonce}):await rpc('create_group',{...request,nonce:createAttempt.nonce})
     }
-    if(!alive)return
+    if(!alive||g!==generation)return
     creating.value=false;await router.push({name:'InternalConversations',params:{thread:row.name},query:route.query});loadInternal(inbox)
   }catch(e){dialogError.value=errorMessage(e)}finally{dialogBusy.value=false}
 }
