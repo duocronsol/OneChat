@@ -225,3 +225,7 @@ devices before declaring complete.
 No production schema, frontend or server/media changes are needed to approve
 this roadmap. No estimate or claim of full Raven parity until inventory and
 acceptance tests. Existing call and notification release gates remain valid.
+
+## Release-critical security dependency
+
+See [Conversation Security Roadmap](CONVERSATION_SECURITY_ROADMAP.md), SEC-01–10. SEC-04/05/06/08/09 gate private collaboration and group calls; SEC-07/10 and all relevant P0 gates are mandatory for Raven replacement. B103–110 are candidate-only, B111–112 acceptance/rollout pending.

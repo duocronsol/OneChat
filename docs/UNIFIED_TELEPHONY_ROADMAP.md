@@ -113,3 +113,7 @@ This expands the roadmap by 27 separately acceptance-gated planned work
 packages, not completed batches. Do not count these as implemented or
 declare the current WhatsApp incident resolved. No change to the deployed
 media service or live call configuration is required to record this plan.
+
+## Security dependency before multiparty activation
+
+[Conversation Security Roadmap](CONVERSATION_SECURITY_ROADMAP.md) SEC-04/05/06/08/09 gates native calling, group participant expansion, media/device grants and revocation; preserve existing WhatsApp routing. Pending PBX, relay, conference and flow features remain in the delivery plan.
