@@ -169,5 +169,6 @@ def expire_pending():
             frappe.db.rollback()
             frappe.log_error(title="OneChat internal call expiry",message="Internal call expiry failed; retry on next sweep.")
 
-    from onechat.calling.internal_signal import expire_connected
+    from onechat.calling.internal_signal import expire_connected, expire_revoked
+    expire_revoked()
     expire_connected()
