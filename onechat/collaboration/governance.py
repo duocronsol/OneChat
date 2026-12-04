@@ -56,5 +56,5 @@ def leave(thread:str):
     doc.roster_signature=keys.roster([m.identity for m in members]) if len(members)>=2 else None
     key=keys.digest("onechat:membership-event:v1",thread,ident,str(int(doc.activity_seq or 0)+1))
     activity.append(doc,key,"Member removed",ident)
-    activity.invalidate(doc,extra=(user,))
+    activity.invalidate(doc,revoked=(user,))
     return {"ok":True}

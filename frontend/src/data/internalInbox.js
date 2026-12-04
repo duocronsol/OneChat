@@ -6,7 +6,7 @@ import { embedded } from '@/data/embed'
 import { session } from '@/data/session'
 
 export const internalInbox=reactive({enabled:false,checked:false,rows:[],next:null,loading:false,error:'',counts:{open:0,unread:0,mentions:0},type:'all',newDialog:0})
-let checking,token=0
+let checking,token=0,countToken=0
 export async function checkInternal(){
   if(embedded||session.user.name==='Guest')return false
   if(internalInbox.checked)return internalInbox.enabled
@@ -32,8 +32,16 @@ export async function loadInternal(inbox,more=false){
 }
 export async function refreshInternalCounts(){
   if(!internalInbox.enabled)return
-  try{internalInbox.counts=await call('onechat.collaboration.api.inbox_counts')}catch{internalInbox.counts={open:0,unread:0,mentions:0}}
+  const g=++countToken
+  try{const result=await call('onechat.collaboration.api.inbox_counts');if(g===countToken)internalInbox.counts=result}catch{if(g===countToken)internalInbox.counts={open:0,unread:0,mentions:0}}
 }
 export function setConversationType(value){
   if(['all','internal','external'].includes(value))internalInbox.type=value
+}
+
+export function invalidateInternal(inbox){
+  ++token;++countToken
+  internalInbox.rows=[];internalInbox.next=null;internalInbox.loading=false
+  internalInbox.counts={open:0,unread:0,mentions:0}
+  void loadInternal(inbox);void refreshInternalCounts()
 }

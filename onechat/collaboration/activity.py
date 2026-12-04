@@ -7,10 +7,10 @@ from frappe.utils import now_datetime
 from onechat.collaboration import keys, threads as t
 
 
-def invalidate(doc, extra=()):
+def invalidate(doc, extra=(), revoked=()):
     # Advisory event only, scoped to current membership. Removed users receive
     # identifier-free invalidation to clear cached views; reads recheck ACLs.
-    users = set(extra)
+    users = set(extra) | set(revoked)
     try:
         for row in t.member_rows(doc.name, lock=True):
             user = frappe.db.get_value(t.IDENTITY, row.identity, "user")
@@ -20,7 +20,7 @@ def invalidate(doc, extra=()):
         return
     for user in users:
         try:
-            frappe.publish_realtime("onechat_internal_activity", {}, user=user, after_commit=True)
+            frappe.publish_realtime("onechat_internal_access_changed" if user in revoked else "onechat_internal_activity", {}, user=user, after_commit=True)
         except Exception:
             pass
 
@@ -124,5 +124,5 @@ def change_member(thread, user, target, adding):
     doc.roster_signature = signature
     event_key = keys.digest("onechat:membership-event:v1",thread,target_ident,str(int(doc.activity_seq or 0)+1))
     append(doc,event_key,kind,ident)
-    invalidate(doc, extra=(target,))
+    invalidate(doc, extra=(target,), revoked=() if adding else (target,))
     return {"ok":True}

@@ -1,7 +1,7 @@
 import { computed, reactive } from 'vue'
 import { FileUploadHandler, call, createResource, dayjs, debounce, toast } from 'frappe-ui'
 import { session } from '@/data/session'
-import { internalInbox, checkInternal, refreshInternalCounts } from '@/data/internalInbox'
+import { internalInbox, checkInternal, refreshInternalCounts, invalidateInternal } from '@/data/internalInbox'
 import { alertUser, classify, notifications, startNotifications, startTabBadge, startReplyReminders, startInternalAlerts } from '@/data/notifications'
 import { subscribeDoctype, useSocket } from '@/data/socket'
 import { mergeRecentMessages } from './realtimeRecovery.js'
@@ -239,11 +239,12 @@ function accessChanged(){
   clearLegacyInboxCache()
   // Revoke the currently displayed data immediately, not only after a
   // successful request; a failed connection must not restore old content.
-  ++request;++accessEpoch
+  ++request;const epoch=++accessEpoch
   inbox.rows=[];inbox.details={};inbox.threads={};inbox.loaded=false;inbox.loading=false
   const contact=inbox.active
   loadConversations()
   if(contact)call('onechat.inbox.visibility.visible_contacts',{names:[contact]}).then(r=>{
+    if(epoch!==accessEpoch||inbox.active!==contact)return
     if(!r.names.includes(contact))forget(contact)
     else if(inbox.active===contact){loadDetails(contact).catch(()=>{});loadThread(contact).catch(()=>{})}
   }).catch(()=>{})
@@ -952,6 +953,7 @@ export function startInbox() {
   socket.on('onechat_access_changed', accessChanged)
   socket.on('onechat_inbox', onInbox)
   socket.on('onechat_internal_activity', refreshInternalCounts)
+  socket.on('onechat_internal_access_changed', () => invalidateInternal(inbox))
   checkInternal().then(enabled=>{if(enabled){refreshInternalCounts();const tick=startInternalAlerts(thread=>import('@/router').then(({default:router})=>router.push({name:'InternalConversations',params:{thread}})),()=>internalInbox.enabled);if(tick){socket.on('onechat_internal_message',tick);socket.on('connect',tick)}}})
   socket.on('onechat_voice_incoming', refreshActivity)
   socket.on('onechat_call_activity', refreshActivity)

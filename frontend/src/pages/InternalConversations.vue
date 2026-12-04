@@ -341,6 +341,18 @@ async function loadThread(more=false){
   finally{if(g===generation)threadBusy.value=false}
 }
 function refresh(){if(document.visibilityState==='visible')loadThread()}
+// Membership revocation is not an ordinary new-message refresh. Clear all
+// private state synchronously and invalidate outstanding timeline/search/media
+// requests; only a fresh authorized timeline may populate it again.
+function revokeAccess(){
+  ++generation;++expansionGeneration
+  detail.value=null;timeline.value=[];threadNext.value=null;joined=null;marked=0
+  threadBusy.value=false;sending.value=false;sendAttempt=null;draft.value=''
+  replyTo.value=null;mentionUsers.value=[];membersOpen.value=false
+  expansionOpen.value=false;expansionChoices.value=[];expansionAttempt=null
+  searchOpen.value=false;clearSearch();clearFile();recorder.cancel()
+  void loadThread()
+}
 async function send(){
   const thread=selected.value, body=draft.value.trim(),g=generation,file=pendingFile.value
   if((!body&&!file)||!detail.value||sending.value||recorder.recording.value||recorder.requesting.value)return
@@ -399,8 +411,8 @@ watch(selected,()=>{++generation;expansionOpen.value=false;searchOpen.value=fals
 watch(()=>internalInbox.newDialog,v=>{if(v&&enabled.value)showCreate()})
 onMounted(async()=>{
   startInbox();setActive(null)
-  try{const r=await rpc('status');if(!alive)return;enabled.value=r.enabled;attachmentsEnabled.value=!!r.attachments;if(enabled.value){if(!selected.value&&internalInbox.newDialog)showCreate();if(!alive)return;loadThread();socket=useSocket();socket.on('onechat_internal_activity',refresh);timer=setInterval(refresh,10000);document.addEventListener('visibilitychange',refresh)}}
+  try{const r=await rpc('status');if(!alive)return;enabled.value=r.enabled;attachmentsEnabled.value=!!r.attachments;if(enabled.value){if(!selected.value&&internalInbox.newDialog)showCreate();if(!alive)return;loadThread();socket=useSocket();socket.on('onechat_internal_activity',refresh);socket.on('onechat_internal_access_changed',revokeAccess);socket.on('connect',revokeAccess);timer=setInterval(refresh,10000);document.addEventListener('visibilitychange',refresh)}}
   catch(e){error.value=errorMessage(e)}finally{checking.value=false}
 })
-onBeforeUnmount(()=>{alive=false;++generation;clearFile();recorder.cancel();clearInterval(timer);socket?.off('onechat_internal_activity',refresh);document.removeEventListener('visibilitychange',refresh)})
+onBeforeUnmount(()=>{alive=false;++generation;clearFile();recorder.cancel();clearInterval(timer);socket?.off('onechat_internal_activity',refresh);socket?.off('onechat_internal_access_changed',revokeAccess);socket?.off('connect',revokeAccess);document.removeEventListener('visibilitychange',refresh)})
 </script>
