@@ -41,12 +41,15 @@ def projection(doc,user):
     result.update(role=role,peer_name=frappe.db.get_value("OneChat User",{"user":other},"full_name") or other)
     return result
 
+def call_sequence(doc):
+    from onechat.collaboration import keys
+    return frappe.db.get_value(threads.ACTIVITY,keys.digest("onechat:call-activity:v1",doc.thread,doc.name),"activity_seq")
+
 def current_membership(doc):
     if not doc.thread or not all(calls._registered(u) for u in (doc.caller,doc.callee)):
         return False
     from onechat.collaboration import keys
-    event_key=keys.digest("onechat:call-activity:v1",doc.thread,doc.name)
-    seq=frappe.db.get_value(threads.ACTIVITY,event_key,"activity_seq")
+    seq=call_sequence(doc)
     if not seq:
         return False
     for user in (doc.caller,doc.callee):
@@ -74,7 +77,10 @@ def locked(name,user):
     role=calls._role(doc,user)
     if not doc.thread:
         calls._deny()
-    threads.access(doc.thread,user,lock=True)
+    _thread,_ident,member=threads.access(doc.thread,user,lock=True)
+    seq=call_sequence(doc)
+    if not seq or int(seq)<=int(member.joined_seq or 0):
+        calls._deny()
     if not current_membership(doc):
         terminate_revoked(doc)
         return doc,role
@@ -133,7 +139,10 @@ def incoming():
         pluck="name",order_by="creation desc",limit_page_length=5)
     result=[]
     for name in rows:
-        doc,role=locked(name,user)
+        try:
+            doc,role=locked(name,user)
+        except frappe.PermissionError:
+            continue
         if doc.status=="Ringing":
             result.append(projection(doc,user))
     return {"rows":result}
