@@ -31,6 +31,7 @@
         <Button variant="ghost" size="lg" icon="lucide-ellipsis" :label="__('More actions')" />
       </Dropdown>
       <Button variant="ghost" size="lg" icon="lucide-search" :label="__('Search')" @click="ui.openSearch" />
+      <Button variant="ghost" size="lg" icon="lucide-grid-3x3" :label="__('Dial pad')" @click="ui.dialerDialog = true" />
       <NotificationsBell />
       <Dropdown :options="menuOptions" align="end">
         <Button

@@ -1,6 +1,6 @@
 # Unified internal and external telephony roadmap
 
-Status: planned, not implemented. User direction: every agent gets an
+Status: extension foundation and dial pad lookup delivered in increments; internal calling remains unimplemented. User direction: every agent gets an
 extension; OneChat is the central tool for messaging and calling, including
 internal calls, conferences, transfer and handover. Optional future Raven
 person/channel calling and website click-to-call into a native flow.
@@ -50,12 +50,12 @@ person/channel calling and website click-to-call into a native flow.
 
 | ID | Work package | Acceptance gate | Status |
 |---|---|---|---|
-| TEL-01 | Unified identity, endpoints and extension numbering | Site-unique extension, validated dial plan, atomic allocation, no collision or implicit cross-site dialing | Pending |
-| TEL-02 | Agent directory, presence and extension administration | Role-scoped directory, availability, DND, editable extension assignment, audit and migration | Pending |
+| TEL-01 | Unified identity, endpoints and extension numbering | Site-unique extension, validated dial plan, atomic allocation, no collision or implicit cross-site dialing | Extension foundation implemented (B55); dial-plan namespace expansion pending |
+| TEL-02 | Agent directory, presence and extension administration | Role-scoped directory, availability, DND, editable extension assignment, audit and migration | Directory and assignment implemented (B56); DND and audit gates pending |
 | TEL-03 | Provider-neutral call and participant model | Separate transport from call lifecycle; preserve current WhatsApp call records and permissions | Pending |
 | TEL-04 | Internal authenticated signaling and session ownership | Authenticated invitations, offers and answers, expiring session IDs, idempotence, cross-site denial | Pending |
 | TEL-05 | Internal call lifecycle and busy policy | Ring, accept, decline, cancel, missed, busy and timeout; two-device UAT | Pending |
-| TEL-06 | Native softphone and extension dialer | Consistent global call controls, directory search, keyboard/mobile use, accessible notifications | Pending |
+| TEL-06 | Native softphone and extension dialer | Consistent global call controls, directory search, keyboard/mobile use, accessible notifications | Global dial pad lookup implemented (B57); call initiation, signaling and device UAT pending |
 | TEL-07 | Unified media and relay provisioning | Direct/TURN path, isolated per-site secrets, capacity and connectivity checks; no manual per-agent setup | Pending |
 | TEL-08 | Media quality and device management | Mic/speaker selection, echo cancellation, mute, reconnect, RTP jitter/loss metrics, load and real-device tests | Pending |
 | TEL-09 | Hold, resume, DND and call waiting | Explicit busy/second-call policy, safe hold audio, no unintended simultaneous media | Pending |
