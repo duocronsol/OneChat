@@ -4,6 +4,7 @@ import { activeIntegrations, linkTypes } from '@/data/integrations'
 import { LABEL_DOTS, counts, labels } from '@/data/inbox'
 import { SECTIONS, matches, withLabels, withLinks } from '@/data/navigation'
 import { session } from '@/data/session'
+import { embedded } from '@/data/embed'
 
 export function useSection() {
   const route = useRoute()
@@ -30,7 +31,7 @@ export function useSection() {
           ...group,
           items: group.items.filter(
             (item) =>
-              (!item.integration || active.has(item.integration)) && (!item.channel || channels.includes(item.channel)) && readable(item),
+              (!item.internal || !embedded) && (!item.integration || active.has(item.integration)) && (!item.channel || channels.includes(item.channel)) && readable(item),
           ),
         }))
         .filter((group) => group.items.length),

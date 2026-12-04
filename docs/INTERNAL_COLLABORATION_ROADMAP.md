@@ -171,14 +171,14 @@ WhatsApp identity to use internal messaging or calls.
 
 | ID | Scope | Acceptance gate | Status |
 |---|---|---|---|
-| COL-01 | Durable thread, type and external compatibility adapter | Existing customer route/history/episodes unchanged; schema additive, unique site scope | Planned |
-| COL-02 | Canonical DM and call conversation resolution | A-to-B/B-to-A/new message/dialer reuse same ID, concurrency and duplicate prevention; no fake provider identity | Planned |
-| COL-03 | Private groups and named channels | Stable group ID, exact member-set lookup only when appropriate, ambiguous match selection; same roster can have distinct named channels | Planned |
-| COL-04 | Membership and history authorization | Role/interval rules, add/remove/rejoin, permission checks on list/read/search/files, no cross-site or revoked-member data access | Planned |
-| COL-05 | Native internal messages and composer | Send, pagination, reply, edit/delete policy and safe formatting, no external side effects | Planned |
-| COL-06 | Call-to-thread linkage and typed activity | Atomic resolution/link before call publication; ringing and final activity once; missed calls visible; historical external behavior unchanged | Planned |
-| COL-07 | Unified native Inbox navigation and thread header | DM/Channels/Internal/External views, reusable thread/activity components, mobile and keyboard support | Planned |
-| COL-08 | Read state, mentions and notifications | Per-user unread, read cursor, scoped realtime/recovery and device push; no manual refresh or duplicate alerts | Planned |
+| COL-01 | Durable thread, type and external compatibility adapter | Existing customer route/history/episodes unchanged; schema additive, unique site scope | Private internal thread and stable participant identity foundation (B61–62); external logical adapter pending |
+| COL-02 | Canonical DM and call conversation resolution | A-to-B/B-to-A/new message/dialer reuse same ID, concurrency and duplicate prevention; no fake provider identity | Canonical DM creation and private call linkage (B62/B67); concurrency and public dialing acceptance pending |
+| COL-03 | Private groups and named channels | Stable group ID, exact member-set lookup only when appropriate, ambiguous match selection; same roster can have distinct named channels | Private groups/channels and exact-roster candidate lookup (B64); call selection UI pending |
+| COL-04 | Membership and history authorization | Role/interval rules, add/remove/rejoin, permission checks on list/read/search/files, no cross-site or revoked-member data access | Current membership ACL and join-cutoff (B63/B64); full history intervals, disable/re-enable policy, search/files/media pending |
+| COL-05 | Native internal messages and composer | Send, pagination, reply, edit/delete policy and safe formatting, no external side effects | Bounded plain-text messaging and native composer (B65/B70); rich text, reply/edit/delete pending |
+| COL-06 | Call-to-thread linkage and typed activity | Atomic resolution/link before call publication; ringing and final activity once; missed calls visible; historical external behavior unchanged | Private DM call projection in same thread (B66–67); live signaling, group call linkage and external adapter pending |
+| COL-07 | Unified native Inbox navigation and thread header | DM/Channels/Internal/External views, reusable thread/activity components, mobile and keyboard support | Internal conversation view within native Inbox navigation (B70); merged external/internal list and shared composer pending |
+| COL-08 | Read state, mentions and notifications | Per-user unread, read cursor, scoped realtime/recovery and device push; no manual refresh or duplicate alerts | Per-user read cursor, unread counts, scoped invalidation and polling (B68–69); mentions, push and device UAT pending |
 | COL-09 | Attachments, voice notes, replies and reactions | Private file ACLs, validated content, revocation and accessible rendering | Planned |
 | COL-10 | In-call add members and group expansion | DM-to-group continuity without leaking old DM, group membership and invite atomic, call leave separate from membership | Planned |
 | COL-11 | Channel calls and multiparty media | Explicit subset invite, membership-gated join/rejoin, same-thread call events, revoke media and device claim on removal | Planned |
