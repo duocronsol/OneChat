@@ -1010,3 +1010,33 @@ same-session destination, context, pinned version after republish,
 cycle and live-call rejection; no provider sends, no permanent test rows.
 Final build/deployment gated.
 Final Vite/PWA build passed in job job_01M90529G500VFJR85A2269WM5.
+
+## B94 deployment follow-up
+PR #60 merged 66f89005911bdfac8719c325211a48a775d484cb. Portal page HTTP 200,
+served template references assets/index-DKpa8wRz.js (B95 audit).
+No change to provider routing or republishing of user flows.
+
+## B95–B102 — private collaboration media, message search and DM expansion
+B95 private transactional attachment DocType, no generic File URL or
+role permissions, bounded base64 content and validated file type/signature;
+B96 file/image composer and metadata projection; B97 on-demand authorized
+preview/download with object URL cleanup; B98 explicit microphone consent,
+60-second browser recording, local preview, cancel/send and audio controls;
+B99 same-message idempotence, reply/mention/notification integration;
+B100 membership-interval-scoped message/caption search, literal wildcard
+escape and paged results, jump to already loaded message; B101 explicit
+DM-to-private-group expansion without copying prior DM history; B102
+matching private group candidates and deliberate selection, exact roster
+rechecked under locks; named channels never implicitly merged.
+Limits: one file per message, 4 MiB, PDF/PNG/JPEG/WebP/UTF-8 text/CSV/common
+audio containers; content validation is not antivirus or full media
+decoding. Encoded bytes stored transactionally in private DB rows, not
+public URLs; production large media storage, quota, scanning and retention
+are separate work. Browser audio playback/recording UAT pending, downloaded
+files cannot be recalled. Real multi-party call and live group expansion
+not implemented. B103–104 remain pending; do not count as complete.
+415 Python and 26 Node regression tests passed (job
+job_01M905PRJX00X1RXC6807H0D78); initial Vite/PWA build passed
+(job job_01M905NYNM00PQVPD3V1C3JB2T). Database backup completed 147.0 MiB
+(job job_01M905QKPE002ZCSJWAMVPWAXJ). Final build and actual site integration
+after additive private DocType reload required. No provider traffic.

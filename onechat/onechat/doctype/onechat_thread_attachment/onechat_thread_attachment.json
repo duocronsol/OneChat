@@ -1,0 +1,80 @@
+{
+ "doctype": "DocType",
+ "name": "OneChat Thread Attachment",
+ "module": "OneChat",
+ "engine": "InnoDB",
+ "autoname": "field:activity",
+ "naming_rule": "By fieldname",
+ "field_order": [
+  "activity",
+  "thread",
+  "filename",
+  "mime",
+  "size_bytes",
+  "sha256",
+  "voice_note",
+  "payload"
+ ],
+ "fields": [
+  {
+   "fieldname": "activity",
+   "label": "Activity",
+   "fieldtype": "Link",
+   "options": "OneChat Thread Activity",
+   "reqd": 1,
+   "unique": 1
+  },
+  {
+   "fieldname": "thread",
+   "label": "Thread",
+   "fieldtype": "Link",
+   "options": "OneChat Thread",
+   "reqd": 1,
+   "search_index": 1
+  },
+  {
+   "fieldname": "filename",
+   "label": "Filename",
+   "fieldtype": "Data",
+   "reqd": 1
+  },
+  {
+   "fieldname": "mime",
+   "label": "Content type",
+   "fieldtype": "Data",
+   "reqd": 1
+  },
+  {
+   "fieldname": "size_bytes",
+   "label": "Bytes",
+   "fieldtype": "Int",
+   "reqd": 1
+  },
+  {
+   "fieldname": "sha256",
+   "label": "Digest",
+   "fieldtype": "Data",
+   "reqd": 1
+  },
+  {
+   "fieldname": "voice_note",
+   "label": "Voice note",
+   "fieldtype": "Check",
+   "default": "0"
+  },
+  {
+   "fieldname": "payload",
+   "label": "Private encoded content",
+   "fieldtype": "Long Text",
+   "reqd": 1
+  }
+ ],
+ "permissions": [],
+ "track_changes": 0,
+ "allow_rename": 0,
+ "creation": "2026-12-04 00:00:00.000000",
+ "modified": "2026-12-04 00:00:00.000000",
+ "modified_by": "Administrator",
+ "owner": "Administrator",
+ "index_web_pages_for_search": 0
+}

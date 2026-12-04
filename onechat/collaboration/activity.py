@@ -40,7 +40,7 @@ def append(doc, key, kind, actor=None, **fields):
     return row
 
 
-def post(thread, user, body, nonce, reply_to=None, mentions=None):
+def post(thread, user, body, nonce, reply_to=None, mentions=None, attachment=None):
     from onechat.collaboration import productivity as prod
     try:
         body = keys.encode_body(body)
@@ -58,12 +58,18 @@ def post(thread, user, body, nonce, reply_to=None, mentions=None):
         reply_to = None
     encoded_mentions = json.dumps(mention_ids,separators=(",",":"))
     old = frappe.db.get_value(t.ACTIVITY, key, ["name", "body", "activity_seq","reply_to","mentions_json"], as_dict=True, for_update=True)
+    from onechat.collaboration import media
     if old:
+        saved=frappe.db.get_value(media.ATTACHMENT,old.name,["filename","mime","size_bytes","sha256","voice_note"],as_dict=True) if media.ready() else None
+        if bool(saved)!=bool(attachment) or (saved and any(saved[k]!=attachment[k] for k in ("filename","mime","size_bytes","sha256","voice_note"))):
+            frappe.throw(_("Invalid request."))
         if (old.body != body or old.activity_seq <= member.joined_seq or (old.reply_to or None)!=reply_to
             or (old.mentions_json or "[]")!=encoded_mentions):
             frappe.throw(_("Invalid request."))
         return {"name": old.name, "activity_seq": old.activity_seq}
     row = append(doc, key, "Message", ident, body=body, source_nonce=nonce, reply_to=reply_to, mentions_json=encoded_mentions)
+    if attachment:
+        frappe.get_doc({"doctype":media.ATTACHMENT,"activity":row.name,"thread":thread,**attachment}).insert(ignore_permissions=True)
     invalidate(doc)
     from onechat.collaboration import alerts
     alerts.publish(doc,row)
