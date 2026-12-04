@@ -2,7 +2,7 @@
 import frappe
 from frappe import _
 from frappe.utils import cint, now_datetime
-from onechat.collaboration import threads as t, keys, activity, channel_policy
+from onechat.collaboration import threads as t, keys, activity, channel_policy, audit
 
 LIMIT = 40
 
@@ -94,6 +94,7 @@ def create(title: str, nonce: str, team=None, role=None, department=None):
         "channel_visibility":visibility,**policy,"title":title.strip(),"created_by_identity":ident,
         "last_activity":now_datetime()}).insert(ignore_permissions=True)
     t.add_member_row(name,ident,"Owner")
+    audit.seed_initial(doc,ident,[(ident,"Owner")])
     activity.invalidate(doc)
     return t.describe(doc,ident)
 
@@ -122,6 +123,6 @@ def join(thread: str):
     members = t.member_rows(thread,lock=True)
     doc.roster_signature=keys.roster([m.identity for m in members]) if len(members)>=2 else None
     event_key=keys.digest("onechat:membership-event:v1",thread,ident,str(joined+1))
-    activity.append(doc,event_key,"Member added",ident)
+    activity.append(doc,event_key,"Member added",ident,**audit.fields(ident,"self_join",new="Member"))
     activity.invalidate(doc,extra=(user,))
     return t.describe(doc,ident)
