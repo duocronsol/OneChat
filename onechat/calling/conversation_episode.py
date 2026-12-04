@@ -38,6 +38,9 @@ def attach(name):
     doc = ledger.lock(name)
     if not doc or doc.conversation or not doc.contact:
         return
+    # Old queued projection jobs must not write a call still awaiting media.
+    if getattr(doc, "status", None) == "Ringing" and not getattr(doc, "prepared", False):
+        return
     contact = frappe.db.get_value(CONTACT, doc.contact,
         ["name", "channel", "whatsapp_account", "disable", "assigned_to",
          "team", "conversation_status", "resolved_at"], as_dict=True, for_update=True)

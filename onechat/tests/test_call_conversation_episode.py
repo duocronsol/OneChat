@@ -81,3 +81,9 @@ class TestCallConversationEpisode(TestCase):
         with patch.object(e.frappe,"enqueue",side_effect=RuntimeError("private")),patch.object(e.frappe.db,"after_commit") as commit:
             e.schedule(call(),"call")
             commit.add.call_args.args[0]()
+
+    def test_unprepared_call_does_not_compete_with_media_preparation(self):
+        with patch.object(e.ledger,"lock",return_value=call(status="Ringing",prepared=0)), patch.object(e.frappe.db,"get_value") as read, patch.object(e.frappe.db,"set_value") as write:
+            self.assertIsNone(e.attach("call"))
+            read.assert_not_called()
+            write.assert_not_called()
