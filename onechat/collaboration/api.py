@@ -22,7 +22,7 @@ def status():
 @frappe.whitelist(methods=["POST"])
 def open_dm(user: str):
     actor = t.actor()
-    thread = t.get_or_create_dm(actor,user)
+    thread = t.get_or_create_dm(actor,user,reopen=True)
     doc,ident,_member = t.access(thread,actor,lock=True)
     activity.invalidate(doc)
     return t.describe(doc,ident)
