@@ -28,15 +28,19 @@ def offboard(user):
     """Called inside the native user/agent transaction, including disable/delete."""
     if not user or not t.ready():
         return 0
-    ident=frappe.db.get_value(t.IDENTITY,{"user":user},"name")
-    if not ident:
-        return 0
-    names=frappe.get_all(t.MEMBER,filters={"identity":ident,"active":1},
-        pluck="thread",order_by="thread asc")
+    # This is a trusted lifecycle transaction, not a user's conversation
+    # listing. Resolve current rows through the indexed identity relation.
+    rows=frappe.db.sql("""
+        select m.thread, m.identity
+        from `tabOneChat Thread Member` m
+        join `tabOneChat Participant Identity` i on i.name=m.identity
+        where i.user=%s and m.active=1
+        order by m.thread asc
+        """,(user,),as_dict=True)
     closed=0
-    for name in names:
-        doc=t.lock_thread(name)
-        closed+=int(close_membership(doc,ident,user,"offboard"))
+    for row in rows:
+        doc=t.lock_thread(row.thread)
+        closed+=int(close_membership(doc,row.identity,user,"offboard"))
     return closed
 
 
