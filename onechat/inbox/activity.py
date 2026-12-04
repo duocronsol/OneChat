@@ -6,7 +6,7 @@ Filter and order before pagination. The call ledger remains authoritative.
 import frappe
 from frappe.query_builder.functions import Coalesce, IfNull, Max, Sum
 from pypika import Case, CustomFunction
-from pypika.terms import ValueWrapper
+from pypika.terms import ExistsCriterion, ValueWrapper
 from onechat.calling import reviews
 from onechat.inbox import accounts, visibility
 from onechat.workspace import numbers
@@ -78,7 +78,10 @@ def apply(query, contact, activity="all", hidden=None, unread_only=False):
         row = frappe.qb.DocType("OneChat Contact Account")
         latest = (frappe.qb.from_(row).select(Max(row.last_message_at))
             .where((row.parent == contact.name) & (row.parenttype == CONTACT) & row.account.notin(hidden)))
-        chat = Coalesce(latest, Case().when(numbers.excluded(contact.whatsapp_account, hidden), contact.last_message_at).else_(None))
+        history = (frappe.qb.from_(row).select(row.name)
+            .where((row.parent == contact.name) & (row.parenttype == CONTACT)))
+        fallback = ~ExistsCriterion(history) & numbers.excluded(contact.whatsapp_account, hidden)
+        chat = Coalesce(latest, Case().when(fallback, contact.last_message_at).else_(None))
     if not frappe.db.table_exists(CALL):
         if activity in ("calls", "active", "missed"):
             query = query.where(contact.name == "")
