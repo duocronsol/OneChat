@@ -4,12 +4,13 @@ import {call} from 'frappe-ui'
 import {gatherVoiceIce} from './voiceIce'
 import {useVoiceCall} from './useVoiceCall'
 import {nonce} from '@/utils/internalConversation'
+import {relayCandidate,readinessLabel,browserVoiceSupport} from '@/utils/internalCallReadiness'
 const API='onechat.calling.internal_signal.'
 const activeStatus=new Set(['Ringing','Connecting','Connected'])
 function token(){return nonce()+nonce()}
 let instance
 function create(){
-  const enabled=ref(false),active=ref(null),incoming=ref(null),busy=ref(false),muted=ref(false),remote=shallowRef(null),error=ref('')
+  const enabled=ref(false),reason=ref('unavailable'),checking=ref(false),active=ref(null),incoming=ref(null),busy=ref(false),muted=ref(false),remote=shallowRef(null),error=ref('')
   let device,peer,stream,controller,generation=0,polling=false,refreshing=false,lastOk=0,offerSent=false,answerSent=false,disconnectedAt=0
   const external=useVoiceCall()
   const rpc=(method,args={})=>call(API+method,args)
@@ -19,7 +20,13 @@ function create(){
     stream?.getTracks().forEach(t=>t.stop());stream=null;remote.value=null
     active.value=null;incoming.value=null;device=null;busy.value=false;muted.value=false;offerSent=false;answerSent=false;lastOk=0;disconnectedAt=0
   }
-  async function status(){const g=generation;try{const r=await rpc('status');if(g===generation)enabled.value=!!r.enabled}catch{if(g===generation)enabled.value=false}}
+  let statusEpoch=0
+  async function status(){
+    const g=generation,request=++statusEpoch;checking.value=true
+    try{const r=await rpc('status');if(g===generation&&request===statusEpoch){enabled.value=!!r.enabled;reason.value=r.reason||(r.enabled?'ready':'unavailable')}}
+    catch{if(g===generation&&request===statusEpoch){enabled.value=false;reason.value='unavailable'}}
+    finally{if(request===statusEpoch)checking.value=false}
+  }
   async function revoke(){cleanup();enabled.value=false;await status();if(enabled.value)await refresh()}
   async function refresh(){
     if(!enabled.value||active.value||busy.value||refreshing)return
@@ -29,7 +36,7 @@ function create(){
   async function initPeer(g){
     controller=new AbortController()
     const signal=controller.signal
-    if(!navigator.mediaDevices?.getUserMedia||!window.RTCPeerConnection)throw new Error('Secure microphone access is required.')
+    if(!browserVoiceSupport())throw new Error('Secure microphone access is required.')
     const audio=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true},video:false})
     if(g!==generation||signal.aborted){audio.getTracks().forEach(t=>t.stop());throw new Error('Call cancelled')}
     stream=audio
@@ -47,7 +54,7 @@ function create(){
     await pc.setLocalDescription(await (kind==='offer'?pc.createOffer():pc.createAnswer()))
     await gatherVoiceIce(pc,controller.signal,{relayConfigured:true})
     if(g!==generation)throw new Error('Call cancelled')
-    if(!/^a=candidate:.* typ relay(?: |\r?$)/m.test(pc.localDescription.sdp))throw new Error('No relay candidate available.')
+    if(!relayCandidate(pc.localDescription?.sdp))throw new Error('No relay candidate available.')
     await rpc('put_description',{name:active.value.name,token:device,kind,sdp:pc.localDescription.sdp})
     if(g!==generation)return
     if(kind==='offer')offerSent=true;else answerSent=true
@@ -59,7 +66,8 @@ function create(){
   }
   function endOp(row){return row.status==='Ringing'?(row.role==='caller'?'cancel':'reject'):'hangup'}
   async function start(extension){
-    if(!enabled.value||active.value||busy.value||external.active.value||external.busy.value)return
+    if(!enabled.value){error.value=readinessLabel(reason.value);return}
+    if(active.value||busy.value||external.active.value||external.busy.value)return
     const g=++generation;busy.value=true;error.value='';device=token()
     const claim=device
     try{
@@ -115,6 +123,6 @@ function create(){
     finally{polling=false}
   }
   function toggleMute(){if(!stream)return;muted.value=!muted.value;stream.getAudioTracks().forEach(t=>t.enabled=!muted.value)}
-  return {enabled,active,incoming,busy,muted,remote,error,status,refresh,revoke,start,accept,reject,tick,toggleMute,cleanup,end:()=>active.value&&finish(endOp(active.value))}
+  return {enabled,reason,checking,active,incoming,busy,muted,remote,error,status,refresh,revoke,start,accept,reject,tick,toggleMute,cleanup,end:()=>active.value&&finish(endOp(active.value))}
 }
 export function useInternalCall(){return instance||(instance=create())}
