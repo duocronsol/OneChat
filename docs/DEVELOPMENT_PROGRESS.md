@@ -1112,3 +1112,12 @@ These are implementation increments within the existing roadmap, not ten newly a
 - 415/415 standalone Python regression checks passed at 4b8ece9 (job job_01M90JWSE300A57G9Z5E8ZJ6WG); 26/26 Node tests and candidate Vite/PWA build completed, 132 precache entries. Later changes were test scripts only. The full Frappe integration suite and specific new enrichment/label/native log direct-resource cases still need coverage.
 - Separate authenticated HTTP/browser test provisioning was blocked by the execution environment. Production preflight was also blocked. No merge, backup, production migration, deployment or live configuration change this cycle. Portal observed at c1b79f0 / B102, HTTP 200 before changes. B111 partial, B112 pending. Do not count isolated database acceptance as live browser certification.
 - Eight code/test commits plus isolated provisioning and acceptance constitute ten work increments, not ten closed roadmap batches. Public/restricted channels, lifecycle and conference work remain on the roadmap.
+
+
+### SEC-07 — public channel implementation increment (2026-12-04)
+- Added Private-default channel visibility and public self-join removal restriction fields (3bda5d7, ad7f6ae).
+- Explicit opt-in create/discover/join endpoints (3e3b043); no pre-join message access, no private discovery or admin bypass. Membership cap 32. Existing channels remain private.
+- Reinvitation resets role and join boundary, voluntary leave permits rejoin, moderator removal blocks self-join (65a4566, 0acfa54, 7f40ccf, adcff6d).
+- Public channel creation and browse/search/paginated join UI, stale-response invalidation (a06511e, ffc71de).
+- Isolated migrated DocTypes and six public channel acceptance checks (15cbceb); all six plus previous nineteen security checks passed (job job_01M90N94CX00AEARQHDM92CSNM). Fixture data rolled back.
+- Final regression/build job job_01M90NADVJ00QDZTYF7M76XJEF started at ffc71de; record terminal results separately. No production changes. Restricted team/role/department channels, full employee offboarding and authenticated browser/device acceptance remain pending. SEC-07 partial; B111/B112 remain gated. PR #63 remains the candidate.
