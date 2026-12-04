@@ -15,12 +15,8 @@ def configured_ice(user):
         frappe.conf.get("onechat_voice_browser_turn"),frappe.conf.get("onechat_voice_turn_secret"),user)
 
 def ready():
-    if (not cint(frappe.conf.get("onechat_internal_voice_enabled")) or
-        cint(frappe.conf.get("onechat_voice_emergency_stop")) or not threads.enabled()):
-        return False
-    if not frappe.db.table_exists(calls.DOCTYPE) or not all(frappe.db.has_column(calls.DOCTYPE,f) for f in ("caller_claim","callee_claim","caller_seen","callee_seen","caller_media","callee_media")):
-        return False
-    return any(r.get("credential") for r in configured_ice(frappe.session.user))
+    from onechat.calling.internal_readiness import status_for
+    return status_for(frappe.session.user)["enabled"]
 
 def actor():
     user=frappe.session.user
@@ -115,9 +111,8 @@ def clear(doc):
 
 @frappe.whitelist(methods=["POST"])
 def status():
-    from onechat.workspace.session import require_app_user
-    require_app_user()
-    return {"enabled":bool(ready() and calls._registered(frappe.session.user))}
+    from onechat.calling.internal_readiness import status as readiness_status
+    return readiness_status()
 
 @frappe.whitelist(methods=["POST"])
 def start(extension:str,nonce:str,token:str):
