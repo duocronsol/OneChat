@@ -41,6 +41,35 @@ def projection(doc,user):
     result.update(role=role,peer_name=frappe.db.get_value("OneChat User",{"user":other},"full_name") or other)
     return result
 
+def call_sequence(doc):
+    from onechat.collaboration import keys
+    return frappe.db.get_value(threads.ACTIVITY,keys.digest("onechat:call-activity:v1",doc.thread,doc.name),"activity_seq")
+
+def current_membership(doc):
+    if not doc.thread or not all(calls._registered(u) for u in (doc.caller,doc.callee)):
+        return False
+    from onechat.collaboration import keys
+    seq=call_sequence(doc)
+    if not seq:
+        return False
+    for user in (doc.caller,doc.callee):
+        ident=threads.identity(user)
+        if not ident:
+            return False
+        row=frappe.db.get_value(threads.MEMBER,keys.member_key(doc.thread,ident),["active","joined_seq"],as_dict=True,for_update=True)
+        if not row or not row.active or int(seq)<=int(row.joined_seq or 0):
+            return False
+    return True
+
+def terminate_revoked(doc):
+    if doc.status in state.ACTIVE:
+        if doc.status=="Ringing":
+            calls._apply(doc,"cancel","caller")
+        else:
+            calls._apply(doc,"media_failed","service")
+        clear(doc)
+        notice(doc)
+
 def locked(name,user):
     doc=calls._lock(name)
     if not doc:
@@ -48,17 +77,16 @@ def locked(name,user):
     role=calls._role(doc,user)
     if not doc.thread:
         calls._deny()
-    threads.access(doc.thread,user,lock=True)
-    if not calls._registered(doc.caller) or not calls._registered(doc.callee):
-        if doc.status in state.ACTIVE:
-            if doc.status=="Ringing":
-                calls._apply(doc,"cancel","caller")
-            else:
-                calls._apply(doc,"media_failed","service")
-            notice(doc)
+    _thread,_ident,member=threads.access(doc.thread,user,lock=True)
+    seq=call_sequence(doc)
+    if not seq or int(seq)<=int(member.joined_seq or 0):
+        calls._deny()
+    if not current_membership(doc):
+        terminate_revoked(doc)
         return doc,role
     if doc.status in ("Ringing","Connecting") and doc.deadline and get_datetime(doc.deadline)<=now_datetime():
         calls._apply(doc,"expire","service")
+        clear(doc)
         notice(doc)
     return doc,role
 
@@ -111,7 +139,10 @@ def incoming():
         pluck="name",order_by="creation desc",limit_page_length=5)
     result=[]
     for name in rows:
-        doc,role=locked(name,user)
+        try:
+            doc,role=locked(name,user)
+        except frappe.PermissionError:
+            continue
         if doc.status=="Ringing":
             result.append(projection(doc,user))
     return {"rows":result}
@@ -190,6 +221,30 @@ def poll(name:str,token:str,media=0):
     if doc.status=="Connecting":
         result["description"]=frappe.cache().get_value(key(doc,"answer" if role=="caller" else "offer"))
     return result
+
+def expire_revoked():
+    """Sweep active sessions in pages. The scheduler owns commits."""
+    if not frappe.db.table_exists(calls.DOCTYPE) or not threads.ready():
+        return
+    cursor=""
+    while True:
+        names=frappe.get_all(calls.DOCTYPE,filters={"status":["in",list(state.ACTIVE)],"name":[">",cursor]},
+            pluck="name",order_by="name asc",limit_page_length=100)
+        if not names:
+            break
+        for name in names:
+            try:
+                doc=calls._lock(name)
+                if doc and doc.status in state.ACTIVE and doc.thread:
+                    threads.lock_thread(doc.thread)
+                    if not current_membership(doc):
+                        terminate_revoked(doc)
+                frappe.db.commit()
+            except Exception:
+                frappe.db.rollback()
+        cursor=names[-1]
+        if len(names)<100:
+            break
 
 def expire_connected():
     """Release orphaned claimed pilot calls; never touch unclaimed legacy rows."""

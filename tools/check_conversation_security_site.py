@@ -1,4 +1,5 @@
 """B111 rollback-only acceptance on a schema-compatible site; no provider traffic."""
+import base64
 import json
 from pathlib import Path
 import secrets
@@ -8,7 +9,8 @@ from unittest.mock import patch
 import frappe
 from onechat.inbox import visibility as v, conversations as inbox
 from onechat.workspace import session
-from onechat.collaboration import api, governance, threads as t
+from onechat.collaboration import api, governance, media, alerts, search, threads as t
+from onechat.workspace import push_policy, push_outbox
 
 
 def deny(fn):
@@ -44,7 +46,7 @@ def run():
     users = [u for u in v.app_users() if t.registered(u) and not session.is_admin(u)]
     assert len(users) >= 3, "Need three registered ordinary agents"
     a, b, c = users[:3]
-    tables = [v.CONTACT, "OneChat Message", v.MEMBER, "OneChat Team", *t.TABLES]
+    tables = [v.CONTACT, "OneChat Message", v.MEMBER, "OneChat Team", *t.TABLES, media.ATTACHMENT, push_outbox.DELIVERY]
     before = {dt: frappe.db.count(dt) for dt in tables}
 
     def insert(dt, name, **fields):
@@ -72,7 +74,7 @@ def run():
         assert set(v.visible_contacts(expected + denied)["names"]) == set(expected)
 
     try:
-        with patch.object(frappe, "publish_realtime") as publish:
+        with patch.object(frappe, "publish_realtime") as publish, patch.object(push_outbox, "enqueue"):
             ta = insert("OneChat Team", tag + "-A", team_name=tag + "-A")
             tb = insert("OneChat Team", tag + "-B", team_name=tag + "-B")
             for index, (user, team) in enumerate(((a, ta), (b, ta), (c, tb))):
@@ -101,9 +103,17 @@ def run():
             print("external_account_specific_message_history PASS")
             frappe.set_user(a)
             assert not v.allowed({"assigned_to": None, "team": None}, "Guest")
+            publish.reset_mock()
             v.broadcast("b111_probe", {"secret": tag}, assigned_a, "unused", removed={"removed": assigned_a})
-            calls = [call for call in publish.call_args_list if call.args and call.args[0] == "b111_probe"]
-            assert calls and all(call.kwargs.get("user") != c and not call.kwargs.get("room") for call in calls)
+            calls = publish.call_args_list
+            assert calls and all(not call.kwargs.get("room") for call in calls)
+            for user in (a,b):
+                assert any(call.kwargs.get("user")==user and call.args[0] in ("b111_probe","onechat_access_changed") for call in calls)
+            for call in calls:
+                if call.args[0]=="b111_probe":
+                    assert call.kwargs.get("user") != c
+                else:
+                    assert call.args == ("onechat_access_changed", {})
             print("external_realtime_recipient_scope PASS")
             thread = api.create_group([b, c], tag, "Channel", secrets.token_hex(16))["name"]
             invalid(lambda: governance.leave(thread))
@@ -112,8 +122,29 @@ def run():
             deny(lambda: governance.set_role(thread, c, "Moderator"))
             deny(lambda: governance.transfer_ownership(thread, c))
             frappe.set_user(a)
-            api.remove_member(thread, b)
-            api.add_member(thread, b)
+            encoded = base64.b64encode(b"synthetic private attachment").decode()
+            sent = media.send(thread, "private.txt", encoded, secrets.token_hex(16), caption=tag)
+            frappe.set_user(b)
+            assert media.fetch(thread, sent["name"])["payload"] == encoded
+            assert alerts.eligible(sent["name"], b)
+            with patch.object(push_policy, "permitted", return_value={"internal_messages": True}):
+                assert push_policy.eligible("internal_message", sent["name"], b)
+                frappe.set_user(a)
+                publish.reset_mock()
+                api.remove_member(thread, b)
+                assert any(call.args == ("onechat_internal_access_changed", {}) and call.kwargs.get("user") == b for call in publish.call_args_list)
+                assert not alerts.eligible(sent["name"], b)
+                assert not push_policy.eligible("internal_message", sent["name"], b)
+                frappe.set_user(b)
+                deny(lambda: media.fetch(thread, sent["name"]))
+                deny(lambda: search.messages(thread, tag))
+                frappe.set_user(a)
+                api.add_member(thread, b)
+                frappe.set_user(b)
+                deny(lambda: media.fetch(thread, sent["name"]))
+                assert not push_policy.eligible("internal_message", sent["name"], b)
+                frappe.set_user(a)
+            print("private_attachment_search_push_revocation_and_rejoin PASS")
             assert next(m for m in t.describe(*t.access(thread, a)[:2])["members"] if m["user"] == b)["role"] == "Member"
             governance.set_role(thread, b, "Moderator")
             governance.transfer_ownership(thread, b)

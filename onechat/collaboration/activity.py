@@ -7,20 +7,22 @@ from frappe.utils import now_datetime
 from onechat.collaboration import keys, threads as t
 
 
-def invalidate(doc, extra=()):
+def invalidate(doc, extra=(), revoked=()):
     # Advisory event only, scoped to current membership. Removed users receive
     # identifier-free invalidation to clear cached views; reads recheck ACLs.
-    users = set(extra)
+    from onechat.collaboration import channel_policy
+    users = set(revoked) | {u for u in extra if t.registered(u) and channel_policy.eligible(doc,u)}
     try:
         for row in t.member_rows(doc.name, lock=True):
             user = frappe.db.get_value(t.IDENTITY, row.identity, "user")
-            if user and t.registered(user):
+            if user and t.registered(user) and channel_policy.eligible(doc,user):
                 users.add(user)
     except Exception:
-        return
+        # A failed roster projection must never suppress explicit revocation.
+        users = set(revoked)
     for user in users:
         try:
-            frappe.publish_realtime("onechat_internal_activity", {}, user=user, after_commit=True)
+            frappe.publish_realtime("onechat_internal_access_changed" if user in revoked else "onechat_internal_activity", {}, user=user, after_commit=True)
         except Exception:
             pass
 
@@ -47,6 +49,9 @@ def post(thread, user, body, nonce, reply_to=None, mentions=None, attachment=Non
     except ValueError:
         frappe.throw(_("Message must contain 1–4000 characters."))
     doc, ident, member = t.access(thread, user, lock=True)
+    from onechat.collaboration.lifecycle import dm_can_post
+    if not dm_can_post(doc):
+        frappe.throw(_("Both participants must reopen this direct conversation before sending."))
     try:
         key = keys.message_key(thread, ident, nonce)
     except ValueError:
@@ -99,6 +104,9 @@ def change_member(thread, user, target, adding):
     key = keys.member_key(thread, target_ident)
     old = frappe.db.get_value(t.MEMBER, key, ["name","active","member_role"], as_dict=True, for_update=True)
     if adding:
+        from onechat.collaboration import channel_policy
+        if not channel_policy.eligible(doc,target):
+            t.deny()
         if old and old.active:
             return {"ok": True}
         if len(t.member_rows(thread, lock=True)) >= 32:
@@ -107,8 +115,11 @@ def change_member(thread, user, target, adding):
         # private history. Full interval history/audit is a later gate.
         joined = int(doc.activity_seq or 0)
         if old:
-            frappe.db.set_value(t.MEMBER, key, {"active":1,"joined_seq":joined,
-                "read_seq":joined,"joined_at":now_datetime(),"removed_at":None,"pinned":0,"muted":0,"member_role":"Member"})
+            values={"active":1,"joined_seq":joined,"read_seq":joined,"joined_at":now_datetime(),
+                "removed_at":None,"pinned":0,"muted":0,"member_role":"Member"}
+            if frappe.db.has_column(t.MEMBER,"join_blocked"):
+                values["join_blocked"]=0
+            frappe.db.set_value(t.MEMBER,key,values)
         else:
             t.add_member_row(thread,target_ident,joined=joined)
         kind = "Member added"
@@ -117,12 +128,15 @@ def change_member(thread, user, target, adding):
             return {"ok": True}
         if old.member_role == "Owner" or (member.member_role=="Moderator" and old.member_role!="Member"):
             t.deny()
-        frappe.db.set_value(t.MEMBER,key,{"active":0,"removed_at":now_datetime()})
+        values={"active":0,"removed_at":now_datetime()}
+        if doc.get("channel_visibility") in ("Public","Team restricted") and frappe.db.has_column(t.MEMBER,"join_blocked"):
+            values["join_blocked"]=1
+        frappe.db.set_value(t.MEMBER,key,values)
         kind = "Member removed"
     members = t.member_rows(thread, lock=True)
     signature = keys.roster([m.identity for m in members]) if len(members) >= 2 else None
     doc.roster_signature = signature
     event_key = keys.digest("onechat:membership-event:v1",thread,target_ident,str(int(doc.activity_seq or 0)+1))
     append(doc,event_key,kind,ident)
-    invalidate(doc, extra=(target,))
+    invalidate(doc, extra=(target,), revoked=() if adding else (target,))
     return {"ok":True}

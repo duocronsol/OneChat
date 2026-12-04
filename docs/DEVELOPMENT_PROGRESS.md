@@ -1067,3 +1067,77 @@ Node tests passed (job job_01M90DEFNK0006DYBVG1AXGTSN).
 Combined unittest discovery is not valid for these stand-alone Frappe
 mock harnesses; isolated rerun resolved the discovery contamination.
 Draft PR #63 tracks B103–111. Live Portal remains on c1b79f0 (B102).
+
+
+### B111 continued — external search, account previews and delayed delivery
+- Candidate PR #63 now enforces account restrictions and native document permissions in external message/note search; unread queries and active channel discovery respect account restrictions.
+- Suppress aggregate last-message preview, unread count and activity timestamp when all known account history is hidden. Do not fall back to an aggregate from a different account.
+- Follow-up, SLA and payment alerts reauthorize recipients at delivery time. Payment tests include denied-recipient coverage.
+- New repeatable rollback-only check: tools/check_external_search_alert_security_site.py. On Portal's actual database using isolated candidate checkout a50a58e, external search/history, hidden aggregate preview/timestamp/unread scope, delayed follow-up recipient scope, payment recipient scope and synthetic fixture rollback passed (job job_01M90FCNM900NT4B805Z5FP0RX). No provider delivery. Initial payment test cache mock interfered with permission checks; corrected harness uses an isolated test key with cleanup.
+- Final candidate compile and 415/415 standalone Python regression checks passed. These are not the full Frappe integration suite. SLA delivery-specific acceptance, native REST contact aggregate/child-field privacy and separate HTTP/browser tests remain pending.
+- Previous internal revocation changes remain preserved in the separate Pilot development working tree (six modified files; prior commit/push was blocked). They are not yet incorporated in this PR. Do not treat separate candidate evidence as a combined release certification.
+- B111 stays open; B112 remains gated. No production migration or visibility-setting change.
+
+
+### B111 / SEC-02,03,08,09 — ten incremental work packages (2026-12-04)
+These are implementation increments within the existing roadmap, not ten newly accepted numbered milestones. Preserve B112 as the release gate.
+
+| Increment | Implementation | Evidence |
+|---|---|---|
+| 1 | Rebase and publish the six preserved private-revocation files | bc7410c; combined acceptance 11/11 |
+| 2 | Native contact aggregate fields use manager-only permlevel 1 | 8c53c4a; candidate metadata overlay |
+| 3 | Raw child account history fields use matching permlevel 1 | 865cb3c; candidate metadata overlay |
+| 4 | Native Message/Note queries and linked-document access deny disabled users | 04dde0c |
+| 5 | Explicit OneChat disable applies even to System Manager; admin/session endpoints guard access | fa91bf4 |
+| 6 | Timeline/detail/related-contact reads respect native document and account permissions | 925ee7d |
+| 7 | Native Desk team changes invalidate membership and account visibility | 7e03ba8 |
+| 8 | Agent disable/delete/reactivation publishes identifier-free targeted invalidation after commit | 46e287f |
+| 9 | Internal call browser revocation closes media and rejects stale incoming data; terminal signaling cleared | a2f1905, 028a1d3, 589324b |
+| 10 | Stored OneChat notification feed, unread count and mark-read recheck current document permission | a08a54c, 6413f5d |
+
+- Combined branch acceptance at bc7410c: 11/11 passed (job job_01M90H6RJJ00TTB1RFQDKVKC63). Repeated at 8c50895 before new tests. New native/lifecycle acceptance at ee4a48f: 6/6 passed (job job_01M90HQG1900CRH8WEY3CR9E7R). Includes native metadata overlay, notification query and count, SLA recipient denial, disabled-admin access and targeted events, team invalidation, rollback. No live metadata migration; notifications/realtime mocked for synthetic tests. Frappe v16 aggregate dict syntax fixed after initial test failure.
+- Combined Python standalone regression suite 415/415, frontend 26/26, Vite/PWA build passed (job job_01M90HNYHE00KH5G739F4KNQFB, frontend identical at ee4a48f; subsequent change only Python aggregate query and test). 132 precache entries.
+- Conservative native field policy: ordinary agents use scoped OneChat projections rather than raw aggregate/child fields even when all accounts are permitted; native managers retain oversight. Check installed custom DocPerm overrides and real migrated native REST/list/Desk, including filter/order side channels and native Notification Log outside OneChat. Existing downloaded content cannot be recalled.
+- SEC-08/09 partial: targeted browser revocation implemented, but permanent membership intervals, explicit rejoin/ownership recovery, actual socket delivery/peer-device tests, group calling and media revocation are not certified. Public/restricted channels remain pending.
+- PR #63 remains draft, B111 remains open pending isolated migrated schema plus separate authenticated HTTP/browser sessions. B112 not executed. Portal continues at c1b79f0 (B102); no Meta or live configuration changes. Do not count these ten increments as ten closed roadmap milestones.
+
+
+### B111/B112 — release hardening and isolated acceptance (2026-12-04)
+- 9eb2d53: bind reply/reaction enrichment to exact account and contact; separate permission-aware interactive single-message reads from trusted webhook projection.
+- 93cc3aa / 0e60eb3: native Notification Log permission query and document checks protect linked OneChat conversations/messages/notes; unrelated log types remain outside this restriction.
+- 5c1846e / 5a74048: permission-scoped label counts, source-document authorization for realtime payloads, identifier-free refresh fallback.
+- 4b8ece9: clear inbox snapshots and cached count data on reconnect.
+- Created disposable isolated Frappe 16.61.0 + OneChat site on Pilot, separate MariaDB and Redis, scheduler disabled, no copied Portal records or provider setup. Actual installed field permlevels and governance Select metadata verified.
+- 89b19b5 / aa4824a: isolated schema acceptance runner with rollback-only non-login fixture users and corrected realtime fallback assertion. All 19 checks passed at aa4824a (job job_01M90JZRM100FQ6CYW2DMJ8K7A).
+- 415/415 standalone Python regression checks passed at 4b8ece9 (job job_01M90JWSE300A57G9Z5E8ZJ6WG); 26/26 Node tests and candidate Vite/PWA build completed, 132 precache entries. Later changes were test scripts only. The full Frappe integration suite and specific new enrichment/label/native log direct-resource cases still need coverage.
+- Separate authenticated HTTP/browser test provisioning was blocked by the execution environment. Production preflight was also blocked. No merge, backup, production migration, deployment or live configuration change this cycle. Portal observed at c1b79f0 / B102, HTTP 200 before changes. B111 partial, B112 pending. Do not count isolated database acceptance as live browser certification.
+- Eight code/test commits plus isolated provisioning and acceptance constitute ten work increments, not ten closed roadmap batches. Public/restricted channels, lifecycle and conference work remain on the roadmap.
+
+
+### SEC-07 — public channel implementation increment (2026-12-04)
+- Added Private-default channel visibility and public self-join removal restriction fields (3bda5d7, ad7f6ae).
+- Explicit opt-in create/discover/join endpoints (3e3b043); no pre-join message access, no private discovery or admin bypass. Membership cap 32. Existing channels remain private.
+- Reinvitation resets role and join boundary, voluntary leave permits rejoin, moderator removal blocks self-join (65a4566, 0acfa54, 7f40ccf, adcff6d).
+- Public channel creation and browse/search/paginated join UI, stale-response invalidation (a06511e, ffc71de).
+- Isolated migrated DocTypes and six public channel acceptance checks (15cbceb); all six plus previous nineteen security checks passed (job job_01M90N94CX00AEARQHDM92CSNM). Fixture data rolled back.
+- Final regression/build job job_01M90NADVJ00QDZTYF7M76XJEF started at ffc71de; record terminal results separately. No production changes. Restricted team/role/department channels, full employee offboarding and authenticated browser/device acceptance remain pending. SEC-07 partial; B111/B112 remain gated. PR #63 remains the candidate.
+
+
+### SEC-07 — team-restricted channels (2026-12-04)
+- Previous public-channel production build and 415 Python / 26 frontend regressions confirmed passing (ffc71de).
+- Team restriction metadata and central policy service (e9c519d, 606b6f3).
+- Enforced team eligibility on thread access, membership, invitations, governance, native team saves and linked team deletion (b57744b, 245452a, b446a92, 9325d13).
+- Team-scoped directory, creation and explicit self-join; permission-scoped list/count/alert/mention paths (e74752d, 18093ad, d80e396, 240bb08).
+- Restricted channel creator UI with eligible-team selector (f3e69c7); isolated acceptance runner (bfb0053).
+- At bfb0053: all 31 isolated security checks passed (6 restricted, 6 public, 19 baseline), job job_01M90XS3NC008Z0JBP6Q9QMDY1. All 415 standalone Python checks, 26 frontend tests and Vite/PWA build passed, job job_01M90XTF5400SVY26FDP1CRFN2 (132 precache entries).
+- Updated security roadmap at 06a8bd4. SEC-07 partial: role/department eligibility, provisioning, owner recovery, low-level mutation and concurrency checks remain. Authenticated browser/device tests and B111/B112 release gate remain outstanding; no production change, merge or feature activation. Public/restricted directory remains opt-in.
+
+
+### SEC-08 / SEC-09 membership lifecycle increment — 2026-12-04
+- Discovered that PR #63 was merged before its later commits: version-1 05c396f did not contain the 38-file candidate diff at c6d2b2c. Preserved all tested commits in new branch feature/sec08-membership-lifecycle and PR #64, with merge base integration at 7ac8859.
+- Lifecycle service closes all active memberships for a disabled/deleted OneChat agent, preserves message data and existing join bans, resets role/preferences and emits targeted invalidation. Native disabled saves are idempotent; explicit DM reopening restores only the requesting participant's membership at a new history boundary. An incomplete DM is read-only; no sending until both current members are registered.
+- Existing moderator can recover orphan ownership under thread lock only when no active owner row exists. No administrative bypass or automatic promotion. UI exposes recovery/read-only state.
+- Internal signaling checks the activity sequence against each participant's current membership interval; old sessions cannot be reused after rejoin. Scheduler expires revoked sessions and clears transient signaling. P2P media revocation still needs separate-device acceptance.
+- Acceptance initially failed due to noncanonical synthetic OneChat User document names (autoname field:user). Corrected fixture naming, retained assertions for actual native save, membership state, targeted notification, history, old call denial and moderator recovery. All 38 isolated acceptance checks passed at 830bc43 (job job_01M911GJRF00S2PAYEKHNN9HT5). 415 Python tests, 26 frontend tests, compile/diff checks and production Vite/PWA build (132 entries) passed (job job_01M911HRHB000ZNGAXQVGCE8XA).
+- Fifteen development work increments: branch reconciliation; membership closure; native disabled/deleted save integration; explicit DM reopen; API integration; server send gate; moderator recovery; signaling interval validation; prior-session rejection; scheduler cleanup; owner projection; native composer/recovery UI; idempotent disabled-state repair; revocation fallback; real-schema lifecycle acceptance and fixture correction. These are implementation increments, not fifteen closed roadmap milestones.
+- Production preflight confirmed clean existing B102 c1b79f0, Portal installed OneChat, normal HTTP redirect (job job_01M911K9HP00KDR7P6AMA8B9AR). No live configuration changes or production activation of unvalidated optional features. Authenticated multiuser browser, separate-device media, role/department provisioning, no-moderator recovery and concurrent lifecycle transitions remain open. Record actual deployment separately.

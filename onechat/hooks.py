@@ -38,6 +38,7 @@ app_include_css = "onechat_desk.bundle.css"
 boot_session = "onechat.workspace.desk.boot_session"
 
 permission_query_conditions = {
+	"Notification Log": "onechat.workspace.notifications.notification_query",
 	"OneChat Contact": "onechat.inbox.visibility.contact_query",
 	"OneChat Message": "onechat.inbox.visibility.message_query",
 	"OneChat Note": "onechat.inbox.visibility.note_query",
@@ -48,6 +49,7 @@ permission_query_conditions = {
 }
 
 has_permission = {
+	"Notification Log": "onechat.workspace.notifications.notification_permission",
 	"OneChat Contact": "onechat.inbox.visibility.contact_permission",
 	"OneChat Message": "onechat.inbox.visibility.message_permission",
 	"OneChat Note": "onechat.inbox.visibility.note_permission",

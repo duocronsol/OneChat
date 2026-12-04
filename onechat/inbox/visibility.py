@@ -161,6 +161,8 @@ def contact_query(user=None):
 
 def message_query(user=None):
 	user = user or frappe.session.user
+	if not can_use_app(user):
+		return "1=0"
 	condition = contact_query(user)
 	parts = []
 	if condition:
@@ -172,6 +174,9 @@ def message_query(user=None):
 
 
 def note_query(user=None):
+	user = user or frappe.session.user
+	if not can_use_app(user):
+		return "1=0"
 	condition = contact_query(user)
 	if not condition:
 		return ""
@@ -188,12 +193,12 @@ def contact_permission(doc, ptype=None, user=None, debug=False):
 def message_permission(doc, ptype=None, user=None, debug=False):
 	user = user or frappe.session.user
 	return bool(can_use_app(user) and accounts.can_use(doc.get("whatsapp_account"),user)
-		and (not doc.get("whatsapp_contact") or can_see(doc.whatsapp_contact,user)))
+		and (not doc.get("whatsapp_contact") or recipient(doc.whatsapp_contact,user)))
 
 
 def note_permission(doc, ptype=None, user=None, debug=False):
 	return bool(can_use_app(user) and (doc.get("reference_doctype") != CONTACT
-		or can_see(doc.reference_docname,user)))
+		or recipient(doc.reference_docname,user)))
 
 
 def recipient(contact,user):
@@ -220,18 +225,19 @@ def audience(contact):
 	return seeing, hidden
 
 
-def broadcast(event, payload, contact, room, removed=None, after_commit=True, account=None):
+def broadcast(event, payload, contact, room, removed=None, after_commit=True, account=None, source_doctype=None, source_name=None):
 	"""Never publish private contact content to a shared room or hidden users.
 
 	For restricted multi-account contacts, use an identifier-free refresh
 	instead of forwarding a snapshot containing a different account's data.
 	"""
+	from onechat.workspace.session import can_read
 	seeing, hidden = audience(contact)
 	for user in seeing:
 		blocked=accounts.blocked(user)
 		if account and account in blocked:
 			continue
-		if blocked:
+		if blocked or (source_doctype and (not source_name or not can_read(source_doctype, source_name, user))):
 			frappe.publish_realtime("onechat_access_changed",{},user=user,after_commit=after_commit)
 			continue
 		frappe.publish_realtime(event, payload, user=user, after_commit=after_commit)

@@ -8,6 +8,8 @@
  "field_order": [
   "record_key",
   "kind",
+  "channel_visibility",
+  "channel_team",
   "title",
   "created_by_identity",
   "roster_signature",
@@ -28,6 +30,22 @@
    "fieldtype": "Select",
    "options": "DM\nGroup\nChannel",
    "reqd": 1
+  },
+  {
+   "fieldname": "channel_visibility",
+   "label": "Channel visibility",
+   "fieldtype": "Select",
+   "options": "Private\nPublic\nTeam restricted",
+   "default": "Private",
+   "search_index": 1
+  },
+  {
+   "fieldname": "channel_team",
+   "label": "Eligible team",
+   "fieldtype": "Link",
+   "options": "OneChat Team",
+   "search_index": 1,
+   "depends_on": "eval:doc.channel_visibility=='Team restricted'"
   },
   {
    "fieldname": "title",

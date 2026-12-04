@@ -4,6 +4,7 @@ import frappe
 
 from onechat.tests.compat import IntegrationTestCase
 from onechat.workspace import notifications
+from onechat.inbox import visibility
 
 CONTACT = "OneChat Contact"
 
@@ -23,10 +24,11 @@ def make_contact(**values):
 
 
 class TestPaymentAlert(IntegrationTestCase):
-	def alert(self, contact, senders=(), settings=None, key=None):
+	def alert(self, contact, senders=(), settings=None, key=None, authorized=True):
 		key = key or frappe.generate_hash(length=10)
 		with (
 			patch.object(notifications, "stored", return_value=settings or {}),
+			patch.object(visibility, "recipient", return_value=authorized),
 			patch.object(notifications, "notify") as notify,
 			patch.object(frappe, "publish_realtime") as realtime,
 		):
@@ -76,3 +78,10 @@ class TestPaymentAlert(IntegrationTestCase):
 
 		self.assertEqual(told, [])
 		notify.assert_not_called()
+
+	def test_revoked_recipient_is_not_told(self):
+		contact = make_contact(assigned_to="agent@example.com")
+		told, notify, realtime = self.alert(contact, authorized=False)
+		self.assertEqual(told, [])
+		notify.assert_not_called()
+		realtime.assert_not_called()

@@ -15,8 +15,6 @@ def can_use_app(user=None):
 		return False
 
 	roles = set(frappe.get_roles(user))
-	if "System Manager" in roles:
-		return True
 	if not APP_ROLES & roles:
 		return False
 	enabled = frappe.db.get_value("OneChat User", {"user": user}, "enabled")
@@ -37,7 +35,7 @@ def require_app_user():
 
 
 def require_admin():
-	if not is_admin():
+	if not can_use_app() or not is_admin():
 		frappe.throw(_("Only OneChat admins can do this."), frappe.PermissionError)
 
 
@@ -108,6 +106,7 @@ def voice_enabled():
 
 @frappe.whitelist()
 def me():
+	require_app_user()
 	user = frappe.get_cached_doc("User", frappe.session.user)
 
 	return {
@@ -161,6 +160,7 @@ def set_language(language: str):
 
 @frappe.whitelist()
 def boot():
+	require_app_user()
 	return {
 		"csrf_token": frappe.sessions.get_csrf_token(),
 		"site_name": frappe.local.site,

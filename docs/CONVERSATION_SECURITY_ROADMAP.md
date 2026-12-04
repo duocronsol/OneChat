@@ -65,3 +65,78 @@ pending; the candidate is not merged or deployed and the live external
 visibility setting has not been changed. Further security coverage must
 be tested, not inferred from the candidate. Existing telephony, relay,
 conference, transfer and flow-composition work is resequenced, not removed.
+
+
+## SEC-07 public channel increment — 2026-12-04
+
+Candidate adds explicit Public/Private channel visibility, default Private, gated by
+`onechat_public_channels_enabled` plus internal collaboration and schema readiness.
+Public means discoverable by registered enabled OneChat employees only, not by
+guests or unregistered administrators. Discovery exposes channel name/title and
+the caller's membership status, never member lists or message previews.
+Creating a public channel starts with its owner; current cap is 32 members.
+Joining is explicit, transactional and starts at the current activity sequence.
+Voluntary leave permits a new join, with a new history boundary. Owner/moderator
+removal blocks self-join and discovery for the removed person until explicit
+reinvitation; reinvitation resets privilege to Member. No conversion of existing
+private channels to public. The browser uses native-style controls and rejects
+stale directory/creation responses. Public directory creation/join remain off
+by default in production. Turning off the public directory flag stops discovery,
+creation and self-join; existing members retain membership-based access.
+
+Six public-channel checks and the previous nineteen isolated-security checks
+passed on the disposable site with the two updated DocTypes installed
+(job job_01M90N94CX00AEARQHDM92CSNM, candidate 15cbceb).
+No authenticated browser or live socket certification. Restricted role/team/
+department eligibility, provisioning and membership revocation remain pending;
+do not advertise full SEC-07 or Raven replacement. B111/B112 release gates
+remain open. Portal remains on the last verified B102 release.
+
+
+## SEC-07 team-restricted channel increment — 2026-12-04
+
+The previous public channel build completed successfully at ffc71de (415 Python,
+26 frontend regressions, Vite/PWA build; job job_01M90NADVJ00QDZTYF7M76XJEF).
+Added explicit Team restricted visibility, with an immutable OneChat Team
+reference and no conversion from existing private channels. Only eligible
+registered members of the selected team may create/discover/join or be
+invited. Membership remains a separate required gate. Timeline, search,
+posting, media RPCs (through shared thread access), mentions, governance,
+counts, inbox, alert eligibility and pending notifications respect team
+eligibility. Native OneChat Team saves close removed users' channel
+membership intervals, reset roles and emit targeted identifier-free
+revocation; subsequent team readdition does not restore membership or prior
+history. Team deletion is denied while linked restricted channels exist.
+The public-channel feature flag also gates restricted-channel directory,
+creation and self-join. Existing conversations and the public directory
+response format remain compatible.
+
+Six restricted-channel checks plus six public and nineteen baseline
+security checks passed on the isolated site with updated DocType schema
+(job job_01M90XS3NC008Z0JBP6Q9QMDY1, candidate bfb0053).
+Limitations: team-only restrictions so far; role/department eligibility,
+automatic provisioning, ownership recovery following owner team removal,
+direct low-level team-row mutation interval reconciliation, concurrent
+team changes, authenticated browser/realtime and device acceptance
+remain unverified or pending. Owner removal revokes access without
+automatically elevating another user; use explicit ownership transfer
+before changing the owner's team. No production activation or deployment.
+
+
+## SEC-08/09 lifecycle increment — 2026-12-04
+
+PR #64 recovers post-merge PR #63 commits and adds native agent disable/delete
+membership closure, explicit own-DM reopening at the current sequence, read-only
+incomplete DMs, moderator-only explicit orphan ownership recovery and current
+membership-interval checks for one-to-one signaling. The scheduled sweep closes
+revoked sessions. No silent restoration of historical messages or privileges.
+An orphan with no active moderator still requires a deliberate recovery design;
+do not grant a manager/administrator membership bypass. No multiparty calls
+or Raven replacement certification yet.
+
+38 isolated DB checks and 415 Python / 26 frontend regressions passed at
+830bc43, with production build success. Earlier fixture failure was traced to
+OneChat User autoname inconsistency and corrected. Browser/HTTP authenticated
+multi-agent and separate-device media acceptance remain open. Any explicitly
+authorized code rollout must preserve live feature flags and provider account
+configuration, and be separately recorded; it does not certify the open gates.

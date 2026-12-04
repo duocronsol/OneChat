@@ -17,13 +17,14 @@ function create(){
     ++generation;controller?.abort();controller=null
     if(peer){peer.ontrack=null;peer.close()}peer=null
     stream?.getTracks().forEach(t=>t.stop());stream=null;remote.value=null
-    active.value=null;device=null;busy.value=false;muted.value=false;offerSent=false;answerSent=false;lastOk=0;disconnectedAt=0
+    active.value=null;incoming.value=null;device=null;busy.value=false;muted.value=false;offerSent=false;answerSent=false;lastOk=0;disconnectedAt=0
   }
-  async function status(){try{enabled.value=!!(await rpc('status')).enabled}catch{enabled.value=false}}
+  async function status(){const g=generation;try{const r=await rpc('status');if(g===generation)enabled.value=!!r.enabled}catch{if(g===generation)enabled.value=false}}
+  async function revoke(){cleanup();enabled.value=false;await status();if(enabled.value)await refresh()}
   async function refresh(){
     if(!enabled.value||active.value||busy.value||refreshing)return
-    refreshing=true
-    try{const r=await rpc('incoming');if(!active.value&&!busy.value)incoming.value=r.rows?.[0]||null}catch{incoming.value=null}finally{refreshing=false}
+    const g=generation;refreshing=true
+    try{const r=await rpc('incoming');if(g===generation&&enabled.value&&!active.value&&!busy.value)incoming.value=r.rows?.[0]||null}catch{if(g===generation)incoming.value=null}finally{refreshing=false}
   }
   async function initPeer(g){
     controller=new AbortController()
@@ -114,6 +115,6 @@ function create(){
     finally{polling=false}
   }
   function toggleMute(){if(!stream)return;muted.value=!muted.value;stream.getAudioTracks().forEach(t=>t.enabled=!muted.value)}
-  return {enabled,active,incoming,busy,muted,remote,error,status,refresh,start,accept,reject,tick,toggleMute,cleanup,end:()=>active.value&&finish(endOp(active.value))}
+  return {enabled,active,incoming,busy,muted,remote,error,status,refresh,revoke,start,accept,reject,tick,toggleMute,cleanup,end:()=>active.value&&finish(endOp(active.value))}
 }
 export function useInternalCall(){return instance||(instance=create())}

@@ -34,11 +34,13 @@ def parse_mentions(value):
 def mention_identities(thread, users, author):
     if not users:
         return []
+    from onechat.collaboration import channel_policy
+    doc=frappe.get_doc(t.THREAD,thread)
     current = {m.identity for m in t.member_rows(thread,lock=True)}
     result=[]
     for user in users:
         ident=t.identity(user)
-        if not ident or ident not in current or ident==author:
+        if not ident or ident not in current or ident==author or not channel_policy.eligible(doc,user):
             t.deny()
         result.append(ident)
     return sorted(set(result))

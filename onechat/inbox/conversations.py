@@ -64,6 +64,7 @@ BULK_ACTIONS = ("assign", "status", "add_label", "remove_label", "read")
 
 MESSAGE_FIELDS = [
 	"name",
+	"whatsapp_contact",
 	"type",
 	"whatsapp_account",
 	"status",
@@ -302,7 +303,7 @@ def count_where(filters, snoozed=False):
 	query = frappe.qb.from_(table).select(Count("*")).where(where(table, filters, snoozed))
 	if unread:
 		from onechat.inbox.activity import join_unread
-		query = join_unread(query, table, numbers.hidden())
+		query = join_unread(query, table, sorted(set(numbers.hidden()) | accounts.blocked()))
 	return cint(query.run()[0][0])
 
 
@@ -329,7 +330,7 @@ def counts(channel: str | None = None):
 
 def active_channels():
 	filters = {"status": "Active"}
-	hidden = numbers.hidden()
+	hidden = sorted(set(numbers.hidden()) | accounts.blocked())
 	if hidden:
 		filters["name"] = ["not in", hidden]
 	return sorted(set(frappe.get_all(ACCOUNT, filters=filters, pluck="channel")) - {None, ""})
@@ -354,15 +355,16 @@ def conversation(contact: str):
 	data=contact_accounts.overlay([frappe._dict(data)],hidden)[0]
 	data["accounts"] = [row for row in contact_accounts.rows_of(contact) if row.account not in hidden]
 	data["also_on"] = same_person(doc)
+	from onechat.workspace.session import can_read
 	data["notes"] = note_rows(
-		frappe.get_all(
+		frappe.get_list(
 			NOTE,
 			filters={"reference_doctype": CONTACT, "reference_docname": contact},
 			fields=NOTE_FIELDS,
 			order_by="creation desc",
 			limit_page_length=0,
 		)
-	)
+	) if can_read(NOTE) else []
 	data["cards"] = integrations.cards(doc)
 	data["actions"] = integrations.actions(doc)
 	data["links"] = links.public(doc)
@@ -395,7 +397,7 @@ def same_person(doc):
 		],
 		order_by="last_message_at desc",
 	)
-	rows = [row for row in rows if row.whatsapp_account not in hidden and visibility.allowed(row)]
+	rows = [row for row in rows if row.whatsapp_account not in hidden and visibility.recipient(row.name, frappe.session.user)]
 	labels = {
 		row.name: row.account_name or row.name
 		for row in frappe.get_all(
@@ -439,7 +441,7 @@ def messages(contact: str, before: str | None = None, limit: int | str = 40):
 		else None
 	)
 
-	rows = frappe.get_all(
+	rows = frappe.get_list(
 		MESSAGE,
 		filters=filters,
 		or_filters=or_filters,
@@ -458,7 +460,7 @@ def messages(contact: str, before: str | None = None, limit: int | str = 40):
 
 	notes = (
 		note_rows(
-			frappe.get_all(
+			frappe.get_list(
 				NOTE, filters=note_filters, fields=NOTE_FIELDS, order_by="creation asc", limit_page_length=0
 			)
 		)
@@ -622,7 +624,8 @@ def delete_note(name: str):
 
 def publish_note(contact, note, deleted=False):
 	visibility.broadcast(
-		"onechat_note", {"contact": contact, "note": note, "deleted": deleted}, contact, ROOM
+		"onechat_note", {"contact": contact, "note": note, "deleted": deleted}, contact, ROOM,
+		source_doctype=NOTE, source_name=None if deleted else note.get("name"),
 	)
 
 
@@ -659,29 +662,35 @@ def note_deleted(doc, method=None):
 MEDIA_HEADERS = ("IMAGE", "VIDEO", "DOCUMENT")
 
 
-def enrich(rows):
+def enrich(rows, trusted=False):
+	# Provider message IDs are not a cross-account or cross-contact capability.
+	# Even in trusted webhook projections, a reply/reaction must share scope.
+	query = frappe.get_all if trusted else frappe.get_list
+	def scope(row, field):
+		return (row.get("whatsapp_contact") or "", row.get("whatsapp_account") or "", row.get(field))
+
 	ids = [row.message_id for row in rows if row.message_id]
+	contacts = list({row.whatsapp_contact for row in rows if row.whatsapp_contact})
 	reactions = {}
-	if ids:
-		for reaction in frappe.get_all(
+	if ids and contacts:
+		for reaction in query(
 			MESSAGE,
-			filters={"content_type": "reaction", "reply_to_message_id": ["in", ids]},
-			fields=["reply_to_message_id", "message", "type"],
-			order_by="creation asc",
+			filters={"whatsapp_contact": ["in", contacts], "content_type": "reaction", "reply_to_message_id": ["in", ids]},
+			fields=["whatsapp_contact", "whatsapp_account", "reply_to_message_id", "message", "type"],
+			order_by="creation asc", limit_page_length=0,
 		):
-			reactions.setdefault(reaction.reply_to_message_id, {})[reaction.type or "Outgoing"] = (
-				reaction.message
-			)
+			reactions.setdefault(scope(reaction, "reply_to_message_id"), {})[reaction.type or "Outgoing"] = reaction.message
 
 	reply_ids = [row.reply_to_message_id for row in rows if row.is_reply and row.reply_to_message_id]
 	replies = {}
-	if reply_ids:
-		for reply in frappe.get_all(
+	if reply_ids and contacts:
+		for reply in query(
 			MESSAGE,
-			filters={"message_id": ["in", reply_ids]},
-			fields=["name", "message_id", "type", "content_type", "message", "message_type", "template"],
+			filters={"whatsapp_contact": ["in", contacts], "message_id": ["in", reply_ids]},
+			fields=["whatsapp_contact", "whatsapp_account", "name", "message_id", "type", "content_type", "message", "message_type", "template"],
+			limit_page_length=0,
 		):
-			replies[reply.message_id] = {
+			replies[scope(reply, "message_id")] = {
 				"name": reply.name,
 				"type": reply.type,
 				"content_type": reply.content_type,
@@ -691,8 +700,8 @@ def enrich(rows):
 	templates = {}
 	for row in rows:
 		row.kind = "message"
-		row.reactions = [emoji for emoji in reactions.get(row.message_id, {}).values() if emoji]
-		row.reply = replies.get(row.reply_to_message_id) if row.is_reply else None
+		row.reactions = [emoji for emoji in reactions.get(scope(row, "message_id"), {}).values() if emoji]
+		row.reply = replies.get(scope(row, "reply_to_message_id")) if row.is_reply else None
 		if row.message_type == "Template" and row.template:
 			if row.template not in templates:
 				templates[row.template] = frappe.db.get_value(
@@ -804,7 +813,7 @@ def send(
 	if not (message or attach):
 		frappe.throw(_("Write a message or attach a file."))
 
-	account = accounts.pick(contact, account or contact_accounts.reply_account(contact, numbers.hidden()))
+	account = accounts.pick(contact, account or contact_accounts.reply_account(contact, sorted(set(numbers.hidden()) | accounts.blocked())))
 	contact_accounts.require_window(contact, account)
 	doc = frappe.get_doc(CONTACT, contact)
 	reopen(doc)
@@ -1112,9 +1121,10 @@ def templates(search: str | None = None, account: str | None = None):
 	return query.run(as_dict=True)
 
 
-def single(name):
-	row = frappe.get_all(MESSAGE, filters={"name": name}, fields=MESSAGE_FIELDS)
-	return enrich(row)[0] if row else None
+def single(name, trusted=False):
+	query = frappe.get_all if trusted else frappe.get_list
+	row = query(MESSAGE, filters={"name": name}, fields=MESSAGE_FIELDS)
+	return enrich(row, trusted=trusted)[0] if row else None
 
 
 def find_contact(number):
@@ -1323,7 +1333,7 @@ def on_status(doc, method=None):
 		{"contact": contact, "message": doc.name, "status": doc.status, "error_message": doc.error_message},
 		contact,
 		ROOM,
-		account=doc.whatsapp_account,
+		account=doc.whatsapp_account, source_doctype=MESSAGE, source_name=doc.name,
 	)
 
 
@@ -1335,9 +1345,10 @@ def publish(contact, message=None, **event):
 		with_links([row])
 	payload = {"contact": row, **event}
 	if message:
-		payload["message"] = single(message)
+		payload["message"] = single(message, trusted=True)
 
-	visibility.broadcast("onechat_inbox", payload, contact, ROOM, removed={"removed": contact},account=(payload.get("message") or {}).get("whatsapp_account"))
+	visibility.broadcast("onechat_inbox", payload, contact, ROOM, removed={"removed": contact},account=(payload.get("message") or {}).get("whatsapp_account"),
+		source_doctype=MESSAGE if message else None, source_name=message)
 	if row and event.get("assigned"):
 		from onechat.workspace.notifications import notify
 		from onechat.workspace.webhooks import fire
@@ -1361,10 +1372,11 @@ def ensure_admin():
 
 def label_counts():
 	child = frappe.qb.DocType(CONTACT_LABEL)
+	permitted = frappe.get_list(CONTACT, fields=["name"], order_by="name asc", limit_page_length=0, run=False)
 	rows = (
 		frappe.qb.from_(child)
 		.select(child.label, Count("*").as_("count"))
-		.where((child.parenttype == CONTACT) & (child.parentfield == "labels"))
+		.where((child.parenttype == CONTACT) & (child.parentfield == "labels") & child.parent.isin(permitted))
 		.groupby(child.label)
 		.run(as_dict=True)
 	)
@@ -1493,21 +1505,29 @@ def search_thread(contact: str, query: str, limit: int | str = 100):
 	if len(query) < 2:
 		return []
 
-	limit = min(cint(limit) or 100, 200)
+	limit = max(1, min(cint(limit) or 100, 200))
 	pattern = f"%{query}%"
 
-	messages = frappe.get_all(
+	from onechat.workspace.session import can_read
+
+	hidden = sorted(set(numbers.hidden()) | accounts.blocked())
+	or_filters = (
+		[[MESSAGE, "whatsapp_account", "is", "not set"], [MESSAGE, "whatsapp_account", "not in", hidden]]
+		if hidden else None
+	)
+	messages = frappe.get_list(
 		MESSAGE,
 		filters=[
 			[MESSAGE, "whatsapp_contact", "=", contact],
 			[MESSAGE, "content_type", "!=", "reaction"],
 			[MESSAGE, "message", "like", pattern],
 		],
+		or_filters=or_filters,
 		fields=["name", "type", "message", "creation"],
 		order_by="creation desc",
 		limit_page_length=limit,
-	)
-	notes = frappe.get_all(
+	) if can_read(MESSAGE) else []
+	notes = frappe.get_list(
 		NOTE,
 		filters=[
 			[NOTE, "reference_doctype", "=", CONTACT],
@@ -1517,7 +1537,7 @@ def search_thread(contact: str, query: str, limit: int | str = 100):
 		fields=["name", "content", "creation"],
 		order_by="creation desc",
 		limit_page_length=limit,
-	)
+	) if can_read(NOTE) else []
 
 	results = [
 		{

@@ -132,12 +132,16 @@ def rows_for(contacts, exclude=None):
 def overlay(rows, hidden):
 	if not hidden or not rows:
 		return rows
-	grouped = rows_for([row.name for row in rows], exclude=hidden)
+	grouped = rows_for([row.name for row in rows])
+	hidden = set(hidden)
 	for row in rows:
-		shown = grouped.get(row.name)
+		history = grouped.get(row.name, [])
+		shown = [item for item in history if item.account not in hidden]
 		if not shown:
-			if row.get("whatsapp_account") in hidden:
-				row.update({"last_message":None,"last_message_at":None,"last_message_type":None,"unread_count":0})
+			# A primary account is not evidence that the global preview came
+			# from that account. Never reuse it when known history is hidden.
+			if history or row.get("whatsapp_account") in hidden:
+				row.update({"last_message": None, "last_message_at": None, "last_message_type": None, "unread_count": 0})
 			continue
 		newest = shown[0]
 		row.update(

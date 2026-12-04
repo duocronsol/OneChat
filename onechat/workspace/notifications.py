@@ -134,9 +134,11 @@ def payment_alert(key, contact, amount, document, senders=()):
 		for user in dict.fromkeys([row.assigned_to] if row.assigned_to else senders)
 		if user and user != "Guest"
 	]
+	from onechat.inbox.visibility import recipient
+
 	told = []
 	for user in users:
-		if not merged(stored(user))["events"].get("payments"):
+		if not recipient(contact, user) or not merged(stored(user))["events"].get("payments"):
 			continue
 		notify(user, text, "OneChat Contact", contact, "Alert", "Administrator")
 		frappe.publish_realtime(
@@ -163,20 +165,61 @@ def scoped(filters):
 	return filters
 
 
+PROTECTED_LINKS = ("OneChat Contact", "OneChat Message", "OneChat Note")
+
+
+def notification_scope(user=None):
+	"""Native Frappe list/Desk and OneChat feed share this row condition."""
+	from frappe.query_builder.functions import IfNull
+	from onechat.workspace.session import can_read, can_use_app
+
+	user = user or frappe.session.user
+	if user == "Administrator":
+		return None
+	table = frappe.qb.DocType(LOG)
+	scope = None
+	for dt in PROTECTED_LINKS:
+		condition = IfNull(table.document_type, "") != dt
+		if can_use_app(user) and can_read(dt, user=user):
+			permitted = frappe.get_list(dt, fields=["name"], order_by="name asc",
+				limit_page_length=0, run=False, user=user)
+			condition |= table.document_name.isin(permitted)
+		scope = condition if scope is None else scope & condition
+	return scope
+
+
+def notification_query(user=None):
+	return notification_scope(user)
+
+
+def notification_permission(doc, ptype=None, user=None, debug=False):
+	from onechat.workspace.session import can_use_app, can_read
+
+	user = user or frappe.session.user
+	if user == "Administrator" or doc.document_type not in PROTECTED_LINKS:
+		return True
+	return bool(doc.document_name and can_use_app(user)
+		and can_read(doc.document_type, doc.document_name, user))
+
+
+def authorized_query(filters, fields, **kwargs):
+	# The native query hook applies the same protection to other Frappe clients.
+	return frappe.get_list(LOG, filters=filters, fields=fields, run=False, **kwargs)
+
+
 @frappe.whitelist()
 def feed(unread: bool | int | str = 0, start: int | str = 0, limit: int | str = FEED_LIMIT):
 	require_app_user()
 	filters = scoped({"for_user": frappe.session.user})
 	if cint(unread):
 		filters["read"] = 0
-	rows = frappe.get_all(
-		LOG,
-		filters=filters,
-		fields=["name", "subject", "type", "document_type", "document_name", "from_user", "read", "creation"],
-		order_by="creation desc",
-		limit_start=cint(start),
-		limit_page_length=min(cint(limit) or FEED_LIMIT, 100),
-	)
+	rows = authorized_query(
+		filters,
+		["name", "subject", "type", "document_type", "document_name", "from_user", "read", "creation"],
+		order_by="creation desc, name desc",
+		limit_start=max(0, cint(start)),
+		limit_page_length=max(1, min(cint(limit) or FEED_LIMIT, 100)),
+	).run(as_dict=True)
 	for row in rows:
 		row.subject = strip_html(row.subject or "").strip()
 		row.creation = str(row.creation)
@@ -184,7 +227,9 @@ def feed(unread: bool | int | str = 0, start: int | str = 0, limit: int | str = 
 
 
 def unread_count():
-	return frappe.db.count(LOG, scoped({"for_user": frappe.session.user, "read": 0}))
+	rows = authorized_query(scoped({"for_user": frappe.session.user, "read": 0}),
+		[{"COUNT":"*", "as":"total"}], order_by="", limit_page_length=0).run(as_dict=True)
+	return cint(rows[0].total) if rows else 0
 
 
 @frappe.whitelist()
@@ -200,6 +245,6 @@ def mark_read(names: JSON = None):
 	filters = scoped({"for_user": frappe.session.user, "read": 0})
 	if names:
 		filters["name"] = ["in", names]
-	for name in frappe.get_all(LOG, filters=filters, pluck="name"):
-		frappe.db.set_value(LOG, name, "read", 1, update_modified=False)
+	for row in authorized_query(filters, ["name"], order_by="name asc", limit_page_length=0).run(as_dict=True):
+		frappe.db.set_value(LOG, row.name, "read", 1, update_modified=False)
 	return unread_count()

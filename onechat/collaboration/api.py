@@ -3,7 +3,7 @@ import frappe
 from frappe import _
 from frappe.utils import get_datetime
 
-from onechat.collaboration import activity, keys, productivity as prod, threads as t
+from onechat.collaboration import activity, keys, productivity as prod, threads as t, channel_policy
 
 PAGE = 40
 
@@ -12,15 +12,17 @@ PAGE = 40
 def status():
     from onechat.workspace.session import require_app_user
     require_app_user()
-    from onechat.collaboration import media
+    from onechat.collaboration import media, channels
     enabled=bool(t.enabled() and t.registered(frappe.session.user))
-    return {"enabled":enabled,"attachments":bool(enabled and media.ready())}
+    return {"enabled":enabled,"attachments":bool(enabled and media.ready()),
+            "public_channels":bool(enabled and channels.enabled()),
+            "restricted_channels":bool(enabled and channels.restricted_enabled())}
 
 
 @frappe.whitelist(methods=["POST"])
 def open_dm(user: str):
     actor = t.actor()
-    thread = t.get_or_create_dm(actor,user)
+    thread = t.get_or_create_dm(actor,user,reopen=True)
     doc,ident,_member = t.access(thread,actor,lock=True)
     activity.invalidate(doc)
     return t.describe(doc,ident)
@@ -83,8 +85,8 @@ def list_threads(before_time=None,before_name=None,before_pin=None,query=None,vi
     ident = t.identity(user)
     if not ident:
         return {"rows":[],"next":None}
-    condition = ""
-    params = [ident]
+    condition, scope_params = channel_policy.scope(user)
+    params = [ident, *scope_params]
     if view not in (None,"all","unread","mentions"):
         frappe.throw(_("Invalid view."))
     if activity_filter not in ("all","chats","calls","active","missed"):
@@ -208,6 +210,7 @@ def inbox_counts():
     ident=t.identity(user)
     if not ident:
         return {"open":0,"unread":0,"mentions":0}
+    restriction, scope_params = channel_policy.scope(user)
     result=frappe.db.sql("""
       select count(*) as open_count,
         coalesce(sum(case when exists(select 1 from `tabOneChat Thread Activity` a
@@ -216,6 +219,6 @@ def inbox_counts():
         coalesce(sum(case when exists(select 1 from `tabOneChat Thread Activity` a
           where a.thread=m.thread and a.activity_seq>greatest(m.joined_seq,m.read_seq)
           and a.kind='Message' and locate(%s,a.mentions_json)>0) then 1 else 0 end),0) as mentions
-      from `tabOneChat Thread Member` m where m.identity=%s and m.active=1
-      """,('"'+ident+'"',ident),as_dict=True)[0]
+      from `tabOneChat Thread Member` m join `tabOneChat Thread` th on th.name=m.thread where m.identity=%s and m.active=1
+      """+restriction,('"'+ident+'"',ident,*scope_params),as_dict=True)[0]
     return {"open":int(result.open_count),"unread":int(result.unread),"mentions":int(result.mentions)}
