@@ -985,3 +985,28 @@ remain pending, not counted. No Raven changes.
 Final Vite/PWA build (132 precache entries) passed in job
 job_01M903C71N00QZ1TYK8CY8A2A2. Portal backup (146.9 MiB) completed
 job_01M903BC3W0049F4GRA3F9TGTB. Production release gate remains off.
+
+## B92–B94 — Inbox launch and reusable messaging flows
+
+PR #59 / B91 deployed dd13d8f; two incoming WhatsApp calls completed
+after PR #58, as recorded by the provider ledger. Internal voice still
+gated off (TURN and two-device UAT). User testing: Start flow showed
+No flows to start despite active Sales Enquiry Flow; original API only
+listed Manual trigger. Actual Portal has Sales Enquiry Flow v4
+(WhatsApp Incoming) and WhatsApp IVR welcome menu v3 (WhatsApp Call).
+B92 uses context-bound published entry discovery/start authorization,
+agent-start opt-out, revision check, native confirm, fresh per-thread menu.
+B93 messaging Go to flow uses the same session and context, terminal tail
+handoff, bounded history, pinned published target across wait/reply;
+B94 reusable entry label, precise compatible linked picker and guidance.
+Existing voice routing unchanged. No automatic migration or publication
+of customer flows. No nested return, arbitrary mixed-runtime execution,
+or full cross-flow analytics yet. Attachment, voice-note and group-call
+packages deferred/resequenced, not counted as complete.
+409 Python and 24 frontend checks passed in job
+job_01M905090W00PJ4Y79GF7ZZYG4. Actual rollback-only site test
+job_01M904Z2BF00E8K0HSN9F02Y5E passed for exact screenshot conversation,
+same-session destination, context, pinned version after republish,
+cycle and live-call rejection; no provider sends, no permanent test rows.
+Final build/deployment gated.
+Final Vite/PWA build passed in job job_01M90529G500VFJR85A2269WM5.

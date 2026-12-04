@@ -276,26 +276,48 @@ def get_execution_log(log_name: str):
 
 
 @frappe.whitelist()
-def manual_flows():
+def manual_flows(contact: str | None = None):
 	require_app_user()
-	return frappe.get_all(
-		FLOW,
-		filters={"is_active": 1, "trigger_type": "Manual"},
-		fields=["name", "flow_name", "description"],
-		order_by="flow_name asc",
-	)
+	from onechat.automation import composition
+	if contact:
+		return composition.choices(contact)
+	# Preserve the legacy no-contact API without exposing other account scopes.
+	return frappe.get_all(FLOW, filters={"is_active":1,"trigger_type":"Manual"},
+		fields=["name","flow_name","description"],order_by="flow_name asc")
 
 
 @frappe.whitelist(methods=["POST"])
-def start_for_contact(flow: str, contact: str):
-	require_app_user()
-	require("OneChat Message", "create")
-	if frappe.db.get_value(FLOW, flow, "trigger_type") != "Manual" or not frappe.db.get_value(
-		FLOW, flow, "is_active"
-	):
-		frappe.throw(_("This flow can't be started from the inbox."))
+def linked_conversation_flows():
+	require_admin()
+	from onechat.automation import composition
+	rows=frappe.get_all(FLOW,filters={"is_active":1,"trigger_type":["in",["Manual","WhatsApp Incoming"]]},fields=["name","flow_name"],order_by="flow_name asc",limit_page_length=500)
+	result=[]
+	for row in rows:
+		try:
+			_r,_rev,version,_cfg=composition.published(row.name)
+			result.append({"name":row.name,"flow_name":row.flow_name,"version":version})
+		except (ValueError,TypeError,KeyError):
+			continue
+	return result
 
-	session = engine.start_manual(flow, contact)
+
+@frappe.whitelist(methods=["POST"])
+def start_for_contact(flow: str, contact: str, expected_version: int | None = None):
+	require_app_user()
+	from onechat.automation import composition
+	try:
+		account,version=composition.authorize_start(flow,contact)
+	except ValueError as exc:
+		frappe.throw(str(exc))
+	# Serialize agent starts against each other for the same conversation.
+	frappe.db.get_value("OneChat Contact",contact,"name",for_update=True)
+	try:
+		account,version=composition.authorize_start(flow,contact)
+	except ValueError as exc:
+		frappe.throw(str(exc))
+	if expected_version is not None and cint(expected_version) != version:
+		frappe.throw(_("This flow has been republished. Reopen Start flow to choose the new version."))
+	session = engine.start_manual(flow, contact, account=account, version=version)
 	if session.status == "Failed":
 		frappe.throw(_("The flow could not start: {0}").format(session.stop_reason or _("unknown error")))
 	return {"session": session.name, "status": session.status}
@@ -356,7 +378,9 @@ def validate_flow(graph_json: JSON):
 	from onechat.calling.graph import GraphError
 	try:
 		validate_graph_invites(graph)
-	except GraphError as exc:
+		from onechat.automation.composition import validate_links
+		validate_links(graph)
+	except (GraphError, ValueError) as exc:
 		errors.append(str(exc))
 	if not graph.nodes:
 		errors.append(_("Add at least one step."))

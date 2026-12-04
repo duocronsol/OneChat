@@ -239,6 +239,12 @@ class Run:
 				continue
 
 			result = self.step(node_id, node)
+			if getattr(result,"destination",None):
+				from onechat.automation.composition import apply_target
+				entry=apply_target(self,result.destination)
+				queue.clear()
+				queue.append(entry)
+				continue
 			if result.end:
 				self.ended = True
 				break
@@ -281,7 +287,7 @@ class Run:
 				self.log(node_id, kind, "Success", output=result.output)
 				return result
 			except Exception as error:
-				if kind != "invite_customer_call" and attempt < RETRIES and not self.simulate and safety.transient(error):
+				if kind not in ("invite_customer_call","go_to_flow") and attempt < RETRIES and not self.simulate and safety.transient(error):
 					attempt += 1
 					time.sleep(attempt)
 					continue
@@ -512,16 +518,20 @@ def sync_contact(session):
 	publish(session.contact)
 
 
-def start(flow_name, context, contact=None, phone=None, account=None):
+def start(flow_name, context, contact=None, phone=None, account=None, version=None):
 	with run_as.as_automation_user():
-		return start_run(flow_name, context, contact, phone, account)
+		return start_run(flow_name, context, contact, phone, account, version)
 
 
-def start_run(flow_name, context, contact=None, phone=None, account=None):
+def start_run(flow_name, context, contact=None, phone=None, account=None, version=None):
 	flow = load_flow(flow_name)
 	from onechat.calling.unified import require_chat_graph
 	require_chat_graph(flow.graph_json or "{}")
 	graph = Graph(flow.graph_json or "{}")
+	if version is not None:
+		from onechat.automation.composition import published
+		_row,revision,_number,_config=published(flow_name,version)
+		graph=Graph(revision.graph_json)
 	trigger = graph.trigger()
 	if not trigger:
 		raise FlowError(_("Flow {0} has no trigger.").format(flow_name))
@@ -548,6 +558,9 @@ def start_run(flow_name, context, contact=None, phone=None, account=None):
 	context.setdefault("answers", {})
 	context.setdefault("vars", {})
 	run = Run(flow, graph, context, session=session)
+	if version is not None:
+		run.state["flow_origin"]=flow.name
+		run.state["flow_origin_version"]=version
 	error = None
 	try:
 		run.execute([trigger])
@@ -570,6 +583,19 @@ def resume_run(session, event):
 		end_session(session, "Stopped", _("The flow now requires the voice runtime."))
 		return session
 	graph = Graph(flow.graph_json or "{}")
+	saved = json.loads(session.context_json or "{}")
+	saved_state=saved.get("state") or {}
+	from onechat.automation.composition import pinned_graph,published
+	try:
+		pinned=pinned_graph(session.flow,saved_state)
+		if pinned is not None:
+			graph=pinned
+		elif saved_state.get("flow_origin_version"):
+			_row,revision,_v,_cfg=published(session.flow,saved_state["flow_origin_version"])
+			graph=Graph(revision.graph_json)
+	except ValueError:
+		end_session(session,"Stopped",_("The linked flow publication is unavailable."))
+		return session
 	if session.current_node and session.current_node not in graph.nodes:
 		end_session(
 			session,
@@ -577,7 +603,6 @@ def resume_run(session, event):
 			_("The step this chat was waiting on was removed from the flow"),
 		)
 		return session
-	saved = json.loads(session.context_json or "{}")
 	context = saved.get("context") or {}
 	if session.contact:
 		context["contact"] = contact_context(session.contact)
@@ -1096,8 +1121,8 @@ def run_doc_event(flow, context, phone_field=None, send_from=None, account=None)
 		frappe.log_error(title=f"OneChat flow {flow}")
 
 
-def start_manual(flow, contact):
-	return start(flow, {"trigger": "manual"}, contact=contact)
+def start_manual(flow, contact, account=None, version=None):
+	return start(flow, {"trigger": "manual"}, contact=contact, account=account, version=version)
 
 
 def stop_contact(contact, reason):
@@ -1247,6 +1272,14 @@ def simulate(graph_json, state=None, reply=None, contact=None, live=False):
 	trigger = graph.trigger()
 	if fresh and trigger and Graph.kind(graph.nodes[trigger]) == "order_placed":
 		context["order"] = sample_order()
+	from onechat.automation.composition import pinned_graph
+	history=(state.get("state") or {}).get("flow_handoffs") or []
+	if history:
+		try:
+			graph=pinned_graph(history[-1]["flow"],state["state"])
+			flow=load_flow(history[-1]["flow"])
+		except ValueError as exc:
+			return {"messages":[{"from":"error","text":str(exc)}],"done":True,"state":None,"path":[]}
 	run = Run(flow, graph, context, state=state.get("state"), simulate=True)
 
 	try:

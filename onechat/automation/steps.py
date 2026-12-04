@@ -1576,7 +1576,17 @@ def invite_customer_call(run, node_id, config):
 	return run_step(run, node_id, config)
 
 
+def go_to_flow(run,node_id,config):
+	from onechat.automation.composition import next_target
+	target=next_target(run,config.get("flow"))
+	row,_graph,version=target
+	result=Result(output={"destination_flow":row.name,"published_version":version})
+	result.destination=target
+	return result
+
+
 STEPS = {
+	"go_to_flow": go_to_flow,
 	"message_received": trigger,
 	"button_clicked": trigger,
 	"form_submitted": trigger,

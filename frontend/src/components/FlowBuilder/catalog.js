@@ -103,6 +103,7 @@ export const CATALOG = [
         ],
       },
       accountField,
+      { key: 'allow_agent_start', label: 'Allow agents to start from Inbox', type: 'switch', default: true, description: 'Starts this published journey without waiting for a customer keyword. Account and channel restrictions still apply.' },
       {
         key: 'match',
         label: 'Start when the message',
@@ -338,14 +339,14 @@ export const CATALOG = [
   },
   {
     type: 'manual_trigger',
-    label: 'Started by an agent',
-    description: 'From Start flow in the inbox',
+    label: 'Started by an agent or another flow',
+    description: 'Reusable conversation entry',
     icon: 'lucide-hand',
     color: 'purple',
     category: 'trigger',
     triggerType: 'Manual',
-    hint: 'Agents see this flow under Start flow in a conversation.',
-    fields: [],
+    hint: 'Start from the Inbox or use Go to flow from another messaging journey.',
+    fields: [{key:'channel',label:'On',type:'select',default:'Any',options:[{label:'Any messaging channel',value:'Any'},{label:'WhatsApp',value:'WhatsApp'},{label:'Instagram',value:'Instagram'}]}, accountField, {key:'allow_agent_start',label:'Allow agents to start from Inbox',type:'switch',default:true,description:'Turn off for a linked-only reusable flow.'}],
   },
 
   {
@@ -704,6 +705,17 @@ export const CATALOG = [
     outputs: [],
   },
 
+  {
+    type: 'go_to_flow',
+    label: 'Go to flow',
+    description: 'Continue in another published messaging flow',
+    icon: 'lucide-git-fork',
+    color: 'purple',
+    category: 'logic',
+    hint: 'Transfers the same conversation and saved answers to the destination. Does not return to this flow. Use Invite customer to call to switch to a voice journey.',
+    fields: [{ key: 'flow', label: 'Destination flow', type: 'chat_flow', required: true }],
+    outputs: [{ id: 'error', label: 'On error', muted: true }],
+  },
   {
     type: 'condition',
     label: 'Condition',
