@@ -245,7 +245,7 @@ def conversations(
 			| table.instagram_username.like(pattern)
 		)
 
-	hidden = numbers.hidden()
+	hidden = sorted(set(numbers.hidden()) | accounts.blocked())
 	from onechat.inbox.activity import apply
 
 	query, stamp = apply(query, table, activity, hidden, unread_only=view == "unread")
@@ -258,7 +258,7 @@ def conversations(
 		.run(as_dict=True)
 	)
 
-	return with_labels(contact_accounts.attach(contact_accounts.overlay(rows, hidden)))
+	return with_labels(contact_accounts.attach(contact_accounts.overlay(rows, hidden),exclude=hidden))
 
 
 def where(table, filters, snoozed=False):
@@ -266,6 +266,8 @@ def where(table, filters, snoozed=False):
 	scope = visibility.shown(table)
 	if scope is not None:
 		condition = condition & scope
+	permitted = frappe.get_list(CONTACT,fields=["name"],order_by="name asc",limit_page_length=0,run=False)
+	condition &= table.name.isin(permitted)
 	if snoozed is not None:
 		now = now_datetime()
 		part = (
@@ -348,7 +350,9 @@ def conversation(contact: str):
 	doc = frappe.get_doc(CONTACT, contact)
 	data = {field: doc.get(field) for field in CONTACT_FIELDS}
 	data["labels"] = [row.label for row in doc.get("labels") or []]
-	data["accounts"] = contact_accounts.rows_of(contact)
+	hidden=sorted(set(numbers.hidden()) | accounts.blocked())
+	data=contact_accounts.overlay([frappe._dict(data)],hidden)[0]
+	data["accounts"] = [row for row in contact_accounts.rows_of(contact) if row.account not in hidden]
 	data["also_on"] = same_person(doc)
 	data["notes"] = note_rows(
 		frappe.get_all(
@@ -421,14 +425,14 @@ def messages(contact: str, before: str | None = None, limit: int | str = 40):
 
 	require_read(MESSAGE)
 
-	limit = cint(limit) or 40
+	limit = min(100,max(1,cint(limit) or 40))
 	filters = [
 		[MESSAGE, "whatsapp_contact", "=", contact],
 		[MESSAGE, "content_type", "!=", "reaction"],
 	]
 	if before:
 		filters.append([MESSAGE, "creation", "<", before])
-	hidden = numbers.hidden()
+	hidden = sorted(set(numbers.hidden()) | accounts.blocked())
 	or_filters = (
 		[[MESSAGE, "whatsapp_account", "is", "not set"], [MESSAGE, "whatsapp_account", "not in", hidden]]
 		if hidden
@@ -519,7 +523,7 @@ def notify_mentions(contact, users, text):
 	name = frappe.db.get_value(CONTACT, contact, "contact_name") or contact
 	excerpt = text.strip()[:160]
 	for user in users:
-		if user == frappe.session.user:
+		if user == frappe.session.user or not visibility.recipient(contact,user):
 			continue
 		frappe.get_doc(
 			{
@@ -886,7 +890,7 @@ def mark_read(contact: str):
 	guard()
 	check_visible(contact)
 
-	contact_accounts.read(contact, numbers.hidden())
+	contact_accounts.read(contact, sorted(set(numbers.hidden()) | accounts.blocked()))
 	publish(contact)
 	from onechat.inbox.read_receipts import on_open
 
@@ -1319,6 +1323,7 @@ def on_status(doc, method=None):
 		{"contact": contact, "message": doc.name, "status": doc.status, "error_message": doc.error_message},
 		contact,
 		ROOM,
+		account=doc.whatsapp_account,
 	)
 
 
@@ -1332,13 +1337,13 @@ def publish(contact, message=None, **event):
 	if message:
 		payload["message"] = single(message)
 
-	visibility.broadcast("onechat_inbox", payload, contact, ROOM, removed={"removed": contact})
+	visibility.broadcast("onechat_inbox", payload, contact, ROOM, removed={"removed": contact},account=(payload.get("message") or {}).get("whatsapp_account"))
 	if row and event.get("assigned"):
 		from onechat.workspace.notifications import notify
 		from onechat.workspace.webhooks import fire
 
 		fire(contact, "assigned")
-		if row.assigned_to:
+		if row.assigned_to and visibility.recipient(contact,row.assigned_to):
 			notify(
 				row.assigned_to,
 				_("{0} was assigned to you").format(row.contact_name or row.mobile_no or contact),

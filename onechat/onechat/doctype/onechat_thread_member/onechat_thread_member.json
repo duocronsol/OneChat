@@ -46,7 +46,7 @@
    "fieldname": "member_role",
    "label": "Role",
    "fieldtype": "Select",
-   "options": "Owner\nMember",
+   "options": "Owner\nModerator\nMember",
    "reqd": 1,
    "default": "Member"
   },

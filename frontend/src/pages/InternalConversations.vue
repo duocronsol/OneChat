@@ -147,8 +147,10 @@
       <div v-for="member in detail.members" :key="member.user" class="flex items-center gap-2">
         <Avatar :label="member.name" size="md"/>
         <div class="min-w-0 flex-1"><p class="truncate text-sm">{{ member.name }}</p><p class="text-xs text-ink-gray-5">{{ __(member.role) }}</p></div>
-        <Button v-if="canManage&&!member.self&&member.role!=='Owner'" variant="ghost" :label="__('Remove')" :disabled="dialogBusy" @click="changeMember(member.user,false)" />
+        <Button v-if="canManage&&!member.self&&member.role!=='Owner'&&(isOwner||member.role==='Member')" variant="ghost" :label="__('Remove')" :disabled="dialogBusy" @click="changeMember(member.user,false)" />
+        <Dropdown v-if="isOwner&&!member.self&&detail.kind!=='DM'" :options="roleOptions(member)" align="end"><Button variant="ghost" icon="lucide-ellipsis" :label="__('Member permissions')" /></Dropdown>
       </div>
+      <Button v-if="detail.kind!=='DM'&&!isOwner" variant="subtle" icon-left="lucide-log-out" :label="__('Leave conversation')" @click="leaveConversation"/>
       <Button v-if="detail.kind==='DM'" variant="subtle" icon-left="lucide-user-plus" :label="__('Add people in a group')" @click="showExpansion"/>
       <template v-if="canManage">
         <div class="border-t pt-3 text-sm font-medium">{{ __('Add members') }}</div>
@@ -283,7 +285,26 @@ function toggleMention(person){mentionUsers.value=mentionUsers.value.some(m=>m.u
 async function react(row,reaction,enabled){if(reactionBusy.value||!detail.value)return;const g=generation;reactionBusy.value=true;try{await rpc('set_reaction',{thread:selected.value,name:row.name,reaction,enabled:enabled?1:0});if(g===generation)await loadThread()}catch(e){if(g===generation)threadError.value=errorMessage(e)}finally{reactionBusy.value=false}}
 async function setPreference(field){if(preferenceBusy.value||!detail.value)return;const g=generation;preferenceBusy.value=true;try{const r=await rpc('set_preference',{thread:selected.value,field,enabled:prefs.value[field]?0:1});if(g===generation){prefs.value={...prefs.value,...r};await loadInternal(inbox)}}catch(e){if(g===generation)threadError.value=errorMessage(e)}finally{preferenceBusy.value=false}}
 const availableAgents=computed(()=>agents.value.filter(a=>!a.self&&[a.name,a.extension].some(v=>String(v||'').toLowerCase().includes(agentQuery.value.trim().toLowerCase()))))
-const canManage=computed(()=>detail.value?.kind!=='DM'&&detail.value?.members.some(m=>m.self&&m.role==='Owner'))
+const isOwner=computed(()=>detail.value?.kind!=='DM'&&detail.value?.members.some(m=>m.self&&m.role==='Owner'))
+const canManage=computed(()=>detail.value?.kind!=='DM'&&detail.value?.members.some(m=>m.self&&['Owner','Moderator'].includes(m.role)))
+function roleOptions(member){return [
+  {label:member.role==='Moderator'?__('Make member'):__('Make moderator'),icon:'lucide-shield',onClick:()=>govern('set_role',{user:member.user,role:member.role==='Moderator'?'Member':'Moderator'},__('Change member role?'))},
+  {label:__('Transfer ownership'),icon:'lucide-user-cog',onClick:()=>govern('transfer_ownership',{user:member.user},__('Transfer ownership?'))}
+]}
+function leaveConversation(){govern('leave',{},__('Leave this conversation?'))}
+function govern(method,args,title){
+  const thread=selected.value
+  ui.confirm({title,message:method==='leave'?__('You will lose access to this private conversation.'):__('This changes who can manage this conversation.'),action:__('Confirm'),onConfirm:async()=>{
+    if(thread!==selected.value||dialogBusy.value)return
+    dialogBusy.value=true;dialogError.value=''
+    try{await call('onechat.collaboration.governance.'+method,{thread,...args})
+      if(method==='leave'){membersOpen.value=false;await router.replace({name:'Inbox',query:route.query})}
+      else await loadThread()
+      await loadInternal(inbox)
+    }catch(e){dialogError.value=errorMessage(e)}finally{dialogBusy.value=false}
+  }})
+}
+
 let alive=true, timer, socket, generation=0, joined=null, sendAttempt=null, createAttempt=null, marked=0
 const rpc=(method,args={})=>call('onechat.collaboration.api.'+method,args)
 function atBottom(){return !scroller.value||scroller.value.scrollHeight-scroller.value.scrollTop-scroller.value.clientHeight<100}

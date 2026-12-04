@@ -119,6 +119,12 @@ def unread_by_account():
 		.where((contact.disable == 0) & (row.unread_count > 0))
 		.groupby(row.account)
 	)
+	from onechat.inbox import visibility
+	permitted=frappe.get_list(CONTACT,fields=["name"],order_by="name asc",limit_page_length=0,run=False)
+	query=query.where(contact.name.isin(permitted))
+	blocked=accounts.blocked()
+	if blocked:
+		query=query.where(row.account.notin(sorted(blocked)))
 	return {item.account: int(item.unread or 0) for item in query.run(as_dict=True)}
 
 
