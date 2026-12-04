@@ -123,6 +123,8 @@ def get_or_create_dm(a, b, reopen=False):
         "last_activity": now_datetime()}).insert(ignore_permissions=True)
     for ident in identities.values():
         add_member_row(doc.name, ident)
+    from onechat.collaboration import audit
+    audit.seed_initial(doc,identities[a],[(i,"Member") for i in identities.values()])
     return doc.name
 
 
@@ -147,8 +149,11 @@ def create_group(user, participants, title, kind, nonce):
     doc = frappe.get_doc({"doctype": THREAD, "record_key": thread, "kind": kind,
         "title": title.strip(), "created_by_identity": ident, "roster_signature": signature,
         "last_activity": now_datetime()}).insert(ignore_permissions=True)
-    for member in identities.values():
-        add_member_row(doc.name, member, "Owner" if member == ident else "Member")
+    roster=[(member,"Owner" if member==ident else "Member") for member in identities.values()]
+    for member,role in roster:
+        add_member_row(doc.name,member,role)
+    from onechat.collaboration import audit
+    audit.seed_initial(doc,ident,roster)
     return doc.name
 
 
