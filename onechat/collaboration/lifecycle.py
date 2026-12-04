@@ -5,7 +5,7 @@ restore group/channel membership or prior private history.
 """
 import frappe
 from frappe.utils import now_datetime
-from onechat.collaboration import threads as t, keys, activity
+from onechat.collaboration import threads as t, keys, activity, audit
 
 
 def close_membership(doc, ident, user, reason):
@@ -19,7 +19,7 @@ def close_membership(doc, ident, user, reason):
     members=t.member_rows(doc.name,lock=True)
     doc.roster_signature=keys.roster([m.identity for m in members]) if len(members)>=2 else None
     event_key=keys.digest("onechat:lifecycle:v1",doc.name,ident,reason,str(int(doc.activity_seq or 0)+1))
-    activity.append(doc,event_key,"Member removed")
+    activity.append(doc,event_key,"Member removed",**audit.fields(ident,reason,previous=row.member_role))
     activity.invalidate(doc,revoked=(user,))
     return True
 
@@ -62,7 +62,7 @@ def reopen_dm(doc,ident):
     members=t.member_rows(doc.name,lock=True)
     doc.roster_signature=keys.roster([m.identity for m in members]) if len(members)>=2 else None
     event_key=keys.digest("onechat:dm-reopen:v1",doc.name,ident,str(joined+1))
-    activity.append(doc,event_key,"Member added",ident)
+    activity.append(doc,event_key,"Member added",ident,**audit.fields(ident,"dm_reopened",new="Member"))
     activity.invalidate(doc)
 
 
