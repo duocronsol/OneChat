@@ -66,7 +66,8 @@
           </div>
         </div>
       </div>
-      <div v-if="detail" class="shrink-0 border-t bg-surface-base p-3">
+      <div v-if="detail?.can_post===false" class="shrink-0 border-t p-3 text-center text-sm text-ink-gray-5">{{ __('Both participants must reopen this direct conversation before sending.') }}</div>
+      <div v-else-if="detail" class="shrink-0 border-t bg-surface-base p-3">
         <div class="mx-auto max-w-3xl">
           <div v-if="replyTo" class="mb-2 flex items-center gap-2 rounded-4 bg-surface-gray-2 p-2">
             <div class="min-w-0 flex-1 text-xs"><p class="font-medium">{{ __('Replying to') }} {{ replyTo.author }}</p><p class="truncate">{{ replyTo.body }}</p></div>
@@ -167,6 +168,7 @@
         <Button v-if="canManage&&!member.self&&member.role!=='Owner'&&(isOwner||member.role==='Member')" variant="ghost" :label="__('Remove')" :disabled="dialogBusy" @click="changeMember(member.user,false)" />
         <Dropdown v-if="isOwner&&!member.self&&detail.kind!=='DM'" :options="roleOptions(member)" align="end"><Button variant="ghost" icon="lucide-ellipsis" :label="__('Member permissions')" /></Dropdown>
       </div>
+      <Button v-if="detail.can_recover_owner" variant="subtle" icon-left="lucide-shield" :label="__('Recover ownership')" @click="govern('recover_ownership',{},__('Recover ownership?'))" />
       <Button v-if="detail.kind!=='DM'&&!isOwner" variant="subtle" icon-left="lucide-log-out" :label="__('Leave conversation')" @click="leaveConversation"/>
       <Button v-if="detail.kind==='DM'" variant="subtle" icon-left="lucide-user-plus" :label="__('Add people in a group')" @click="showExpansion"/>
       <template v-if="canManage">
@@ -397,7 +399,7 @@ function revokeAccess(){
 }
 async function send(){
   const thread=selected.value, body=draft.value.trim(),g=generation,file=pendingFile.value
-  if((!body&&!file)||!detail.value||sending.value||recorder.recording.value||recorder.requesting.value)return
+  if((!body&&!file)||!detail.value||detail.value.can_post===false||sending.value||recorder.recording.value||recorder.requesting.value)return
   const request={thread,body,reply_to:replyTo.value?.name||null,mentions:mentionUsers.value.map(m=>m.user).sort()}
   const fingerprint=JSON.stringify({...request,voice:isVoiceNote.value})
   if(!sendAttempt||sendAttempt.fingerprint!==fingerprint||sendAttempt.file!==file)sendAttempt={fingerprint,file,request:{...request,nonce:nonce()}}
