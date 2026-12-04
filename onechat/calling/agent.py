@@ -141,6 +141,8 @@ def answer(name: str, sdp: str, reservation_token: str | None = None):
 	if user_row:
 		frappe.db.set_value("OneChat User", user_row, "last_voice_assigned_at", doc.agent_seen_at, update_modified=False)
 	frappe.cache().delete_value("onechat:voice:answer:" + name)
+	from onechat.calling.flow_assignment import schedule
+	schedule(doc)
 	return {"sdp": agent_answer, "call": public(doc)}
 
 
