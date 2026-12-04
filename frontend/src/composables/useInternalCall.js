@@ -1,0 +1,119 @@
+// One authenticated browser-owned pilot call across routes. No persisted SDP.
+import {ref,shallowRef} from 'vue'
+import {call} from 'frappe-ui'
+import {gatherVoiceIce} from './voiceIce'
+import {useVoiceCall} from './useVoiceCall'
+import {nonce} from '@/utils/internalConversation'
+const API='onechat.calling.internal_signal.'
+const activeStatus=new Set(['Ringing','Connecting','Connected'])
+function token(){return nonce()+nonce()}
+let instance
+function create(){
+  const enabled=ref(false),active=ref(null),incoming=ref(null),busy=ref(false),muted=ref(false),remote=shallowRef(null),error=ref('')
+  let device,peer,stream,controller,generation=0,polling=false,refreshing=false,lastOk=0,offerSent=false,answerSent=false,disconnectedAt=0
+  const external=useVoiceCall()
+  const rpc=(method,args={})=>call(API+method,args)
+  function cleanup(){
+    ++generation;controller?.abort();controller=null
+    if(peer){peer.ontrack=null;peer.close()}peer=null
+    stream?.getTracks().forEach(t=>t.stop());stream=null;remote.value=null
+    active.value=null;device=null;busy.value=false;muted.value=false;offerSent=false;answerSent=false;lastOk=0;disconnectedAt=0
+  }
+  async function status(){try{enabled.value=!!(await rpc('status')).enabled}catch{enabled.value=false}}
+  async function refresh(){
+    if(!enabled.value||active.value||busy.value||refreshing)return
+    refreshing=true
+    try{const r=await rpc('incoming');if(!active.value&&!busy.value)incoming.value=r.rows?.[0]||null}catch{incoming.value=null}finally{refreshing=false}
+  }
+  async function initPeer(g){
+    controller=new AbortController()
+    const signal=controller.signal
+    if(!navigator.mediaDevices?.getUserMedia||!window.RTCPeerConnection)throw new Error('Secure microphone access is required.')
+    const audio=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true},video:false})
+    if(g!==generation||signal.aborted){audio.getTracks().forEach(t=>t.stop());throw new Error('Call cancelled')}
+    stream=audio
+    const iceServers=await rpc('ice_config',{name:active.value.name,token:device})
+    if(g!==generation||signal.aborted)throw new Error('Call cancelled')
+    if(!iceServers.some(s=>s.credential))throw new Error('Internal media relay is unavailable.')
+    const pc=new RTCPeerConnection({iceServers,iceTransportPolicy:'relay'})
+    peer=pc
+    stream.getAudioTracks().forEach(t=>pc.addTrack(t,stream))
+    pc.ontrack=e=>{if(g===generation)remote.value=e.streams[0]||new MediaStream([e.track])}
+    return pc
+  }
+  async function describe(kind,g){
+    const pc=peer
+    await pc.setLocalDescription(await (kind==='offer'?pc.createOffer():pc.createAnswer()))
+    await gatherVoiceIce(pc,controller.signal,{relayConfigured:true})
+    if(g!==generation)throw new Error('Call cancelled')
+    if(!/^a=candidate:.* typ relay(?: |\r?$)/m.test(pc.localDescription.sdp))throw new Error('No relay candidate available.')
+    await rpc('put_description',{name:active.value.name,token:device,kind,sdp:pc.localDescription.sdp})
+    if(g!==generation)return
+    if(kind==='offer')offerSent=true;else answerSent=true
+  }
+  async function finish(op){
+    const row=active.value,claim=device
+    cleanup()
+    if(row&&claim)try{await rpc('action',{name:row.name,token:claim,op})}catch{}
+  }
+  function endOp(row){return row.status==='Ringing'?(row.role==='caller'?'cancel':'reject'):'hangup'}
+  async function start(extension){
+    if(!enabled.value||active.value||busy.value||external.active.value||external.busy.value)return
+    const g=++generation;busy.value=true;error.value='';device=token()
+    const claim=device
+    try{
+      const row=await rpc('start',{extension,nonce:nonce(),token:claim})
+      if(g!==generation){if(activeStatus.has(row.status))rpc('action',{name:row.name,token:claim,op:endOp(row)}).catch(()=>{});return}
+      if(!activeStatus.has(row.status))throw new Error('Call is no longer available.')
+      active.value=row;incoming.value=null;lastOk=Date.now()
+      await initPeer(g);await describe('offer',g)
+    }catch(e){if(g===generation){error.value=e?.message||'Cannot start call';if(active.value)await finish(endOp(active.value));else cleanup()}}
+    finally{if(g===generation)busy.value=false}
+  }
+  async function accept(){
+    if(!incoming.value||busy.value||active.value||external.active.value||external.busy.value)return
+    const row=incoming.value,g=++generation;busy.value=true;device=token();const claim=device;error.value=''
+    try{
+      const result=await rpc('action',{name:row.name,token:claim,op:'accept'})
+      if(g!==generation){if(activeStatus.has(result.status))rpc('action',{name:result.name,token:claim,op:endOp(result)}).catch(()=>{});return}
+      incoming.value=null
+      if(result.status!=='Connecting')throw new Error('Call is no longer available.')
+      active.value=result;lastOk=Date.now();await initPeer(g)
+    }catch(e){if(g===generation){error.value=e?.message||'Cannot answer call';if(active.value)await finish(endOp(active.value));else cleanup()}}
+    finally{if(g===generation)busy.value=false}
+  }
+  async function reject(){
+    const row=incoming.value
+    if(!row||busy.value)return
+    busy.value=true
+    try{await rpc('action',{name:row.name,token:token(),op:'reject'});incoming.value=null}catch(e){error.value=e?.message||'Call action failed'}finally{busy.value=false}
+  }
+  async function tick(){
+    if(!active.value)return
+    const g=generation
+    if(Date.now()-lastOk>25000){error.value='Call connection lost';await finish(endOp(active.value));return}
+    if(polling)return
+    // Continue status/heartbeat even while browser microphone permission is pending.
+    polling=true
+    try{
+      const p=peer
+      const report=!!(p?.connectionState==='connected'&&remote.value?.getAudioTracks().some(t=>t.readyState==='live')&&p.remoteDescription)
+      const r=await rpc('poll',{name:active.value.name,token:device,media:report?1:0})
+      if(g!==generation)return
+      lastOk=Date.now()
+      if(!activeStatus.has(r.status)){cleanup();return}
+      const {description,...row}=r;active.value=row
+      if(p&&r.status==='Connecting'&&description&&!p.remoteDescription){
+        if(row.role==='caller'&&!offerSent)return
+        await p.setRemoteDescription({type:row.role==='caller'?'answer':'offer',sdp:description})
+        if(row.role==='callee'&&!answerSent)await describe('answer',g)
+      }
+      if(p?.connectionState==='disconnected'){disconnectedAt ||= Date.now()}else disconnectedAt=0
+      if((p?.connectionState==='failed'||(disconnectedAt&&Date.now()-disconnectedAt>15000))&&g===generation){error.value='Media connection failed';await finish(endOp(active.value))}
+    }catch(e){if(g===generation&&Date.now()-lastOk>12000){error.value=e?.message||'Call connection lost';await finish(endOp(active.value))}}
+    finally{polling=false}
+  }
+  function toggleMute(){if(!stream)return;muted.value=!muted.value;stream.getAudioTracks().forEach(t=>t.enabled=!muted.value)}
+  return {enabled,active,incoming,busy,muted,remote,error,status,refresh,start,accept,reject,tick,toggleMute,cleanup,end:()=>active.value&&finish(endOp(active.value))}
+}
+export function useInternalCall(){return instance||(instance=create())}

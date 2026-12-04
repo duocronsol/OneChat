@@ -24,7 +24,7 @@
           <Button icon="lucide-ellipsis" variant="ghost" :label="__('Conversation preferences')" />
         </Dropdown>
         <Button v-if="detail" icon="lucide-users" variant="ghost" :label="__('Members')" @click="showMembers" />
-        <Button v-if="detail" icon="lucide-phone" variant="ghost" disabled :label="__('Internal calling is not yet enabled')" />
+        <Button v-if="detail?.kind==='DM'" icon="lucide-phone" variant="ghost" :disabled="!internalCall.enabled.value||internalCall.busy.value||!!internalCall.active.value" :label="internalCall.enabled.value?__('Call agent'):__('Internal calling is not yet enabled')" @click="dialMember" />
       </header>
       <ErrorMessage class="px-3 py-1" :message="threadError" />
       <div ref="scroller" class="min-h-0 flex-1 overflow-auto px-3 py-4 sm:px-6" @scroll="onScroll">
@@ -140,6 +140,7 @@ import ResponsiveDialog from '@/components/Common/ResponsiveDialog.vue'
 import { useSocket } from '@/data/socket'
 import { useUI } from '@/stores/ui'
 import { countLabel, errorMessage, formatDateTime } from '@/utils/format'
+import { useInternalCall } from '@/composables/useInternalCall'
 import { mergeActivity, nonce } from '@/utils/internalConversation'
 import { translate as __ } from '@/translation'
 const props=defineProps({compact:Boolean})
@@ -147,6 +148,10 @@ const route=useRoute(), router=useRouter(), ui=useUI()
 const selected=computed(()=>route.params.thread||null)
 watch(()=>[route.query.view,route.query.link,route.query.status,route.query.label],([view,link,status,label])=>{setFilters({view:['unread','mine','mentions','overdue','followups','snoozed'].includes(view)?view:'all',link:link||null,status:['open','pending','resolved'].includes(status)?status:null,label:label||null})},{immediate:true})
 const enabled=ref(false), checking=ref(true), error=ref('')
+const internalCall=useInternalCall()
+async function dialMember(){
+  try{const member=detail.value?.members.find(m=>!m.self);if(!member)return;const result=await call('onechat.calling.extensions.directory');const target=result.rows.find(r=>r.user===member.user&&r.extension);if(!target)throw new Error('Agent extension is unavailable.');await internalCall.start(target.extension);if(internalCall.error.value)threadError.value=internalCall.error.value}catch(e){threadError.value=errorMessage(e)}
+}
 const detail=ref(null), timeline=ref([]), threadNext=ref(null), threadBusy=ref(false), threadError=ref('')
 const draft=ref(''), sending=ref(false), scroller=ref(null)
 const replyTo=ref(null), mentionUsers=ref([]), reactionBusy=ref(false), preferenceBusy=ref(false)

@@ -17,7 +17,13 @@
   "accepted_at",
   "connected_at",
   "ended_at",
-  "thread"
+  "thread",
+  "caller_claim",
+  "caller_seen",
+  "caller_media",
+  "callee_claim",
+  "callee_seen",
+  "callee_media"
  ],
  "fields": [
   {
@@ -99,6 +105,38 @@
    "fieldtype": "Link",
    "options": "OneChat Thread",
    "search_index": 1
+  },
+  {
+   "fieldname": "caller_claim",
+   "label": "Caller Device claim digest",
+   "fieldtype": "Data"
+  },
+  {
+   "fieldname": "caller_seen",
+   "label": "Caller Device last seen",
+   "fieldtype": "Datetime"
+  },
+  {
+   "fieldname": "caller_media",
+   "label": "Caller Media reported connected",
+   "fieldtype": "Check",
+   "default": "0"
+  },
+  {
+   "fieldname": "callee_claim",
+   "label": "Callee Device claim digest",
+   "fieldtype": "Data"
+  },
+  {
+   "fieldname": "callee_seen",
+   "label": "Callee Device last seen",
+   "fieldtype": "Datetime"
+  },
+  {
+   "fieldname": "callee_media",
+   "label": "Callee Media reported connected",
+   "fieldtype": "Check",
+   "default": "0"
   }
  ],
  "permissions": [],

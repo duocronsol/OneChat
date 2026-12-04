@@ -1,0 +1,213 @@
+"""Site-gated browser signaling; only authenticated participants/device claims.
+
+No SDP persisted to the DB or emitted in events. Browser reports are not
+independent media certification. Gate remains off pending device UAT.
+"""
+import frappe
+from frappe import _
+from frappe.utils import cint,now_datetime,get_datetime
+from onechat.calling import internal_sessions as calls,session_state as state,internal_signal_policy as policy
+from onechat.collaboration import threads
+
+def configured_ice(user):
+    from onechat.calling.turn import ice_servers
+    return ice_servers(frappe.conf.get("onechat_voice_browser_stun"),
+        frappe.conf.get("onechat_voice_browser_turn"),frappe.conf.get("onechat_voice_turn_secret"),user)
+
+def ready():
+    if (not cint(frappe.conf.get("onechat_internal_voice_enabled")) or
+        cint(frappe.conf.get("onechat_voice_emergency_stop")) or not threads.enabled()):
+        return False
+    if not frappe.db.table_exists(calls.DOCTYPE) or not all(frappe.db.has_column(calls.DOCTYPE,f) for f in ("caller_claim","callee_claim","caller_seen","callee_seen","caller_media","callee_media")):
+        return False
+    return any(r.get("credential") for r in configured_ice(frappe.session.user))
+
+def actor():
+    user=frappe.session.user
+    if not ready() or not calls._registered(user):
+        calls._deny()
+    return user
+
+def notice(doc):
+    for user in (doc.caller,doc.callee):
+        if calls._registered(user):
+            try: frappe.publish_realtime("onechat_internal_call",{},user=user,after_commit=True)
+            except Exception: pass
+
+def projection(doc,user):
+    result=calls.public(doc)
+    role=calls._role(doc,user)
+    other=doc.callee if role=="caller" else doc.caller
+    result.update(role=role,peer_name=frappe.db.get_value("OneChat User",{"user":other},"full_name") or other)
+    return result
+
+def locked(name,user):
+    doc=calls._lock(name)
+    if not doc:
+        calls._deny()
+    role=calls._role(doc,user)
+    if not doc.thread:
+        calls._deny()
+    threads.access(doc.thread,user,lock=True)
+    if not calls._registered(doc.caller) or not calls._registered(doc.callee):
+        if doc.status in state.ACTIVE:
+            if doc.status=="Ringing":
+                calls._apply(doc,"cancel","caller")
+            else:
+                calls._apply(doc,"media_failed","service")
+            notice(doc)
+        return doc,role
+    if doc.status in ("Ringing","Connecting") and doc.deadline and get_datetime(doc.deadline)<=now_datetime():
+        calls._apply(doc,"expire","service")
+        notice(doc)
+    return doc,role
+
+def token_digest(token):
+    try:return policy.claim_digest(token)
+    except ValueError:calls._deny()
+
+def claim(doc,role,token,create=False):
+    digest=token_digest(token)
+    field=role+"_claim"
+    old=doc.get(field)
+    if old and not policy.matches(old,token):
+        calls._deny()
+    if not old:
+        if not create:
+            calls._deny()
+        doc.set(field,digest)
+    doc.set(role+"_seen",now_datetime())
+
+def key(doc,kind):
+    return "onechat:internal:signal:"+doc.name+":"+kind
+
+def clear(doc):
+    for kind in ("offer","answer"):
+        frappe.cache().delete_value(key(doc,kind))
+
+@frappe.whitelist(methods=["POST"])
+def status():
+    from onechat.workspace.session import require_app_user
+    require_app_user()
+    return {"enabled":bool(ready() and calls._registered(frappe.session.user))}
+
+@frappe.whitelist(methods=["POST"])
+def start(extension:str,nonce:str,token:str):
+    user=actor()
+    token_digest(token)
+    result=calls.create(user,extension,nonce)
+    doc,role=locked(result["name"],user)
+    if role!="caller" or doc.status not in state.ACTIVE:
+        return projection(doc,user)
+    claim(doc,role,token,create=True)
+    doc.save(ignore_permissions=True)
+    notice(doc)
+    return projection(doc,user)
+
+@frappe.whitelist(methods=["POST"])
+def incoming():
+    user=actor()
+    rows=frappe.get_all(calls.DOCTYPE,filters={"callee":user,"status":"Ringing","deadline":[">",now_datetime()]},
+        pluck="name",order_by="creation desc",limit_page_length=5)
+    result=[]
+    for name in rows:
+        doc,role=locked(name,user)
+        if doc.status=="Ringing":
+            result.append(projection(doc,user))
+    return {"rows":result}
+
+@frappe.whitelist(methods=["POST"])
+def action(name:str,token:str,op:str):
+    user=actor()
+    if op not in ("accept","reject","cancel","hangup"):
+        calls._deny()
+    doc,role=locked(name,user)
+    if doc.status in state.FINAL:
+        return projection(doc,user)
+    if op=="accept" and role=="callee" and doc.status in ("Connecting","Connected"):
+        claim(doc,role,token)
+        doc.save(ignore_permissions=True)
+        return projection(doc,user)
+    if op in ("accept","reject") and (role!="callee" or doc.status!="Ringing"):
+        calls._deny()
+    claim(doc,role,token,create=op in ("accept","reject"))
+    calls._apply(doc,op,role)
+    if doc.status in state.FINAL:
+        clear(doc)
+    notice(doc)
+    return projection(doc,user)
+
+@frappe.whitelist(methods=["POST"])
+def ice_config(name:str,token:str):
+    user=actor()
+    doc,role=locked(name,user)
+    if doc.status not in state.ACTIVE:
+        calls._deny()
+    claim(doc,role,token)
+    doc.save(ignore_permissions=True)
+    return configured_ice(user)
+
+@frappe.whitelist(methods=["POST"])
+def put_description(name:str,token:str,kind:str,sdp:str):
+    user=actor()
+    doc,role=locked(name,user)
+    if doc.status not in ("Ringing","Connecting") or kind!=("offer" if role=="caller" else "answer"):
+        calls._deny()
+    if kind=="answer" and doc.status!="Connecting":
+        calls._deny()
+    claim(doc,role,token)
+    try: value=policy.validate_sdp(sdp)
+    except ValueError: frappe.throw(_("Invalid audio description."))
+    old=frappe.cache().get_value(key(doc,kind))
+    if old and old!=value:
+        calls._deny()
+    if not old:
+        frappe.cache().set_value(key(doc,kind),value,expires_in_sec=90)
+    doc.save(ignore_permissions=True)
+    notice(doc)
+    return {"ok":True}
+
+@frappe.whitelist(methods=["POST"])
+def poll(name:str,token:str,media=0):
+    user=actor()
+    doc,role=locked(name,user)
+    if doc.status in state.FINAL:
+        clear(doc)
+        return projection(doc,user)
+    claim(doc,role,token)
+    if (cint(media)==1 and doc.status in ("Connecting","Connected") and
+        (doc.status=="Connected" or (frappe.cache().get_value(key(doc,"offer")) and frappe.cache().get_value(key(doc,"answer"))))):
+        doc.set(role+"_media",1)
+    if doc.status=="Connecting" and doc.caller_media and doc.callee_media and frappe.cache().get_value(key(doc,"offer")) and frappe.cache().get_value(key(doc,"answer")):
+        # Both claimed browsers report connected audio. This is not
+        # an independent RTP/media-side proof, hence opt-in rollout.
+        calls._apply(doc,"media_connected","service")
+        clear(doc)
+        notice(doc)
+    else:
+        doc.save(ignore_permissions=True)
+    result=projection(doc,user)
+    if doc.status=="Connecting":
+        result["description"]=frappe.cache().get_value(key(doc,"answer" if role=="caller" else "offer"))
+    return result
+
+def expire_connected():
+    """Release orphaned claimed pilot calls; never touch unclaimed legacy rows."""
+    if not frappe.db.table_exists(calls.DOCTYPE) or not frappe.db.has_column(calls.DOCTYPE,"caller_claim"):
+        return
+    from frappe.utils import add_to_date
+    cutoff=add_to_date(now_datetime(),seconds=-policy.HEARTBEAT_SECONDS)
+    rows=frappe.get_all(calls.DOCTYPE,filters={"status":"Connected","caller_claim":["is","set"]},
+        or_filters={"caller_seen":["<",cutoff],"callee_seen":["<",cutoff]},
+        pluck="name",limit_page_length=100)
+    for name in rows:
+        try:
+            doc=calls._lock(name)
+            if doc and doc.status=="Connected" and doc.caller_claim and (
+                not doc.caller_seen or not doc.callee_seen or min(get_datetime(doc.caller_seen),get_datetime(doc.callee_seen))<cutoff):
+                calls._apply(doc,"media_failed","service")
+                clear(doc)
+                notice(doc)
+            frappe.db.commit()
+        except Exception:
+            frappe.db.rollback()

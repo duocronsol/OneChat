@@ -126,7 +126,8 @@ def directory():
         rows.append({"user":row.user,"name":row.full_name or row.user,
                      "extension":number,"availability":row.availability,
                      "self":row.user==frappe.session.user})
-    return {"rows":rows,"admin":is_admin(),"calling_ready":False}
+    from onechat.calling.internal_signal import ready
+    return {"rows":rows,"admin":is_admin(),"calling_ready":bool(ready() and registered(frappe.session.user))}
 
 
 @frappe.whitelist(methods=["POST"])

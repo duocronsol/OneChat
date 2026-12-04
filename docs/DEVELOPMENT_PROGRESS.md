@@ -954,3 +954,34 @@ configuration unchanged. 406 isolated Python tests passed, including
 snapshot retry, terminal-call preservation and projection ordering.
 Real inbound provider call retest still required. Separate message
 status webhook lost-savepoint errors observed; not part of this hotfix.
+
+## B84 inbound hotfix deployment follow-up
+
+PR #58 merged e1eb8c42909e96c74eb6a745a62b8505487d19a2.
+Dedicated prepare worker restarted with zero active calls; queue health
+one prepare worker, two IVR workers, local media negotiation and HTTP 200
+passed. No fresh provider call recorded after hotfix at start of B85.
+Message-status webhook lost-savepoint problem remains separately open.
+
+## B85–B91 — gated one-to-one internal calling candidate
+B85 authenticated participant-scoped signaling API (site flag off by
+default); B86 exclusive hashed device claims, role-scoped audio-only
+SDP, immutable offer/answer in 90-second site Redis cache; B87 scoped
+incoming advisory event, poll/accept/decline UI and existing ringing
+preferences; B88 relay-only browser WebRTC audio candidate, two claimed
+browser reports before connected status (not independent media proof);
+B89 gated dial pad, phonebook and canonical DM call action; B90 persistent
+minimizable active internal call panel, same conversation navigation;
+B91 mute/hangup, heartbeat/watchdog and orphaned connected session sweep.
+Hold, transfer, group participants and flow actions not implemented.
+No changes to WhatsApp call negotiation or account/provider config.
+Additive claim/seen/media fields on private Call Session. Portal has
+STUN but no valid TURN credential config; onechat_internal_voice_enabled
+must stay off until relay provisioning and two-device real audio test.
+409 Python and 24 frontend tests, initial production build passed;
+final build and rollback-only actual site claim tests required.
+B92–94 file/image attachment, voice notes and group participant management
+remain pending, not counted. No Raven changes.
+Final Vite/PWA build (132 precache entries) passed in job
+job_01M903C71N00QZ1TYK8CY8A2A2. Portal backup (146.9 MiB) completed
+job_01M903BC3W0049F4GRA3F9TGTB. Production release gate remains off.
