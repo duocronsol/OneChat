@@ -195,6 +195,8 @@ def heartbeat(name: str):
 	if doc.status in ("Connected", "Held"):
 		doc.agent_seen_at = now_datetime()
 		doc.save(ignore_permissions=True)
+		from onechat.calling.flow_assignment import schedule
+		schedule(doc)
 	return public(doc)
 
 
@@ -240,6 +242,7 @@ def transfer(name: str, team: str):
 		frappe.throw(_("No other authorized agent in this team can access the conversation."))
 	control(doc, "detach_agent")
 	doc.last_transfer_agent = doc.agent
+	doc.assign_on_connect = 0
 	doc.agent = None
 	doc.agent_seen_at = None
 	doc.queue_team = team
