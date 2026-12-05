@@ -69,3 +69,19 @@ def after_sync():
         print("OneChat internal relay: " + relay["source"] + " (see internal calling readiness).")
     except Exception:
         print("OneChat internal relay: readiness unavailable.")
+
+
+def internal_relay_preflight():
+    """Trusted bench execute diagnostic; never returns secrets or URLs."""
+    from onechat.calling.managed_relay import current
+    from onechat.calling.turn import relay_configured
+    from onechat.calling.internal_readiness import SESSION_FIELDS
+    from frappe.utils import cint
+    relay=current()
+    return {
+        "source":relay["source"],
+        "configured":relay_configured(relay["turn"],relay["secret"]),
+        "schema":bool(frappe.db.table_exists("OneChat Call Session") and
+            all(frappe.db.has_column("OneChat Call Session",f) for f in SESSION_FIELDS)),
+        "emergency_stop":bool(cint(frappe.conf.get("onechat_voice_emergency_stop"))),
+    }

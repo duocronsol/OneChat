@@ -6,6 +6,7 @@ On migration this reuses the relay, never rotates secrets or restarts Meet.
 """
 import argparse
 import os
+import json
 from pathlib import Path
 import pwd
 import grp
@@ -37,6 +38,8 @@ def main():
     if not (bench/"apps/onechat/onechat").is_dir() or not (bench/"sites"/a.site/"site_config.json").is_file():
         raise ValueError("Prepared bench, OneChat checkout and target site required.")
     if not a.bench_command.is_absolute():raise ValueError("Specify the absolute Bench executable.")
+    if a.node_bin and (not a.node_bin.is_absolute() or not (a.node_bin/"node").is_file()):
+        raise ValueError("Invalid Node bin directory.")
     tools=Path(__file__).resolve().parent
     root_args=[sys.executable,str(tools/("adopt_media_relay.py" if a.adopt_config else "provision_media_relay.py")),"--site",a.site,"--group",group]
     root_args+=["--config",str(a.adopt_config)] if a.adopt_config else ["--public-ip",a.public_ip]
@@ -51,7 +54,6 @@ def main():
     # If Bench uses NVM, choose the Node directory from the environment only
     # when explicitly supplied as an absolute path by the deployment operator.
     if a.node_bin:
-        if not a.node_bin.is_absolute() or not (a.node_bin/"node").is_file():raise ValueError("Invalid Node bin directory.")
         env_path=str(a.node_bin)+":"+env_path
     env=os.environ.copy();env["HOME"]=user.pw_dir
     def bench_cmd(*args,capture=False):
@@ -62,6 +64,9 @@ def main():
     bench_cmd("--site",a.site,"migrate")
     bench_cmd("build","--app","onechat")
     if a.enable_internal:
+        state=json.loads(bench_cmd("--site",a.site,"execute","onechat.calling.deployment.internal_relay_preflight",capture=True).stdout.strip().splitlines()[-1])
+        if state.get("source")!="host" or not state.get("configured") or not state.get("schema") or state.get("emergency_stop"):
+            raise ValueError("Effective site configuration is not ready for managed activation.")
         call("runuser","-u",a.owner,"--",sys.executable,str(tools/"check_managed_media_relay.py"))
         # Keep an explicit emergency stop intact; this does not change it.
         bench_cmd("--site",a.site,"set-config","onechat_internal_collaboration_enabled","1","--parse")
