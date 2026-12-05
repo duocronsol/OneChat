@@ -1,5 +1,6 @@
 // Independent authorized cursors prevent a busy DM stream hiding channels.
 import { reactive } from 'vue'
+import {reconcileRows,accessFailure,sameSnapshot} from '@/utils/stableRefresh'
 import { call } from 'frappe-ui'
 import { embedded } from '@/data/embed'
 import { session } from '@/data/session'
@@ -14,6 +15,8 @@ export const internalInbox=reactive({
 let checking,scope='',epoch=0,countToken=0
 const tokens=Object.fromEntries(INTERNAL_SECTIONS.map(({kind})=>[kind,0]))
 const REFRESH_DEPTH=4
+const running=new Map()
+const lastSuccess=new Map()
 
 export async function checkInternal(){
   if(embedded||session.user.name==='Guest')return false
@@ -27,15 +30,17 @@ export function internalAllowed(inbox){
 }
 export function externalAllowed(inbox){return internalInbox.type!=='internal'||!compatibleScope(inbox)}
 function clearSections(){
-  ++epoch
+  ++epoch;running.clear();lastSuccess.clear()
   internalInbox.sections=emptySections()
 }
 async function loadSection(inbox,kind,more){
   const section=internalInbox.sections[kind]
-  if(!section||section.loading||(more&&!section.next))return
+  if(!section||running.has(kind)||(more&&!section.next))return
   const g=++tokens[kind],e=epoch
   const current=()=>g===tokens[kind]&&e===epoch
-  section.loading=true;section.error=''
+  running.set(kind,g)
+  const foreground=more||!section.loaded
+  if(foreground){section.loading=true;section.error=''}
   const args={kind,query:String(inbox.search||'').slice(0,100),view:inbox.view,activity_filter:inbox.activity}
   let rows=more?section.rows:[],next=more?section.next:null
   // Refresh already loaded pages from authorized server data, never retain
@@ -48,9 +53,9 @@ async function loadSection(inbox,kind,more){
       rows=mergePage(rows,r.rows||[],kind);next=r.next
       if(!next)break
     }
-    if(current()){section.rows=rows;section.next=next;section.depth=more?section.depth+1:pages}
-  }catch(e){if(current()){section.rows=[];section.next=null;section.depth=1;section.error=e?.messages?.[0]||e?.message||'Could not load internal conversations'}}
-  finally{if(current())section.loading=false}
+    if(current()){section.rows=reconcileRows(section.rows,rows);section.next=next;section.depth=more?section.depth+1:pages;section.loaded=true;section.error='';lastSuccess.set(kind,Date.now())}
+  }catch(e){if(current()){if(accessFailure(e)||!section.loaded||Date.now()-(lastSuccess.get(kind)||0)>60000){section.rows=[];section.next=null;section.depth=1;section.loaded=false;section.error=e?.messages?.[0]||'Could not load internal conversations'}}}
+  finally{if(running.get(kind)===g)running.delete(kind);if(current())section.loading=false}
 }
 export async function loadInternal(inbox,more=false,kind=null){
   const key=scopeKey(inbox,internalInbox.type)
@@ -62,7 +67,7 @@ export async function loadInternal(inbox,more=false,kind=null){
 export async function refreshInternalCounts(){
   if(!internalInbox.enabled)return
   const g=++countToken
-  try{const result=await call('onechat.collaboration.api.inbox_counts');if(g===countToken)internalInbox.counts=result}catch{if(g===countToken)internalInbox.counts={open:0,unread:0,mentions:0}}
+  try{const result=await call('onechat.collaboration.api.inbox_counts');if(g===countToken&&!sameSnapshot(internalInbox.counts,result))internalInbox.counts=result}catch(e){if(g===countToken&&accessFailure(e))internalInbox.counts={open:0,unread:0,mentions:0}}
 }
 export function setConversationType(value){
   if(['all','internal','external'].includes(value))internalInbox.type=value

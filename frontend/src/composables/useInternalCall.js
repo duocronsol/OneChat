@@ -8,6 +8,7 @@ import {audioConstraints,audioDevices,replaceMicrophone,inboundAudioStats,audioQ
 import {relayCandidate,readinessLabel,browserVoiceSupport} from '@/utils/internalCallReadiness'
 import {holdPaused,applyAudioGate,mergeHold} from '@/utils/internalHold'
 import {retryCallRequest,callError} from '@/utils/internalCallRetry'
+import {sameSnapshot,accessFailure} from '@/utils/stableRefresh'
 const API='onechat.calling.internal_signal.'
 const activeStatus=new Set(['Ringing','Connecting','Connected'])
 function token(){return nonce()+nonce()}
@@ -30,18 +31,18 @@ function create(){
     active.value=null;incoming.value=null;device=null;busy.value=false;muted.value=false;offerSent=false;answerSent=false;lastOk=0;disconnectedAt=0
     microphones.value=[];microphone.value='';switching.value=false;mediaError.value='';elapsed.value=0;connectedSince=0;speakers.value=[];quality.value=null;previousStats=null;lastSample=0;statsPending=false;deviceEpoch++;holdBusy.value=false;holdBlocked.value=false;holdError.value='';holdIntent.value=null
   }
-  let statusEpoch=0
-  async function status(){
-    const g=generation,request=++statusEpoch;checking.value=true
-    try{const r=await rpc('status');if(g===generation&&request===statusEpoch){enabled.value=!!r.enabled;reason.value=r.reason||(r.enabled?'ready':'unavailable')}}
-    catch{if(g===generation&&request===statusEpoch){enabled.value=false;reason.value='unavailable'}}
+  let statusEpoch=0,lastIncomingOk=0
+  async function status(silent=false){
+    const g=generation,request=++statusEpoch;if(!silent)checking.value=true
+    try{const r=await rpc('status');if(g===generation&&request===statusEpoch){enabled.value=!!r.enabled;reason.value=r.reason||(r.enabled?'ready':'unavailable');return true}return false}
+    catch(e){if(g===generation&&request===statusEpoch&&(!silent||accessFailure(e))){enabled.value=false;reason.value='unavailable';return true}return false}
     finally{if(request===statusEpoch)checking.value=false}
   }
   async function revoke(){cleanup();enabled.value=false;await status();if(enabled.value)await refresh()}
   async function refresh(){
     if(!enabled.value||active.value||busy.value||refreshing)return
     const g=generation;refreshing=true
-    try{const r=await rpc('incoming');if(g===generation&&enabled.value&&!active.value&&!busy.value)incoming.value=r.rows?.[0]||null}catch{if(g===generation)incoming.value=null}finally{refreshing=false}
+    try{const r=await rpc('incoming');if(g===generation&&enabled.value&&!active.value&&!busy.value){const next=r.rows?.[0]||null;lastIncomingOk=Date.now();if(!sameSnapshot(incoming.value,next))incoming.value=next}}catch(e){if(g===generation&&(accessFailure(e)||Date.now()-lastIncomingOk>10000))incoming.value=null}finally{refreshing=false}
   }
   async function initPeer(g){
     controller=new AbortController()
@@ -154,7 +155,7 @@ function create(){
       if(g!==generation)return
       lastOk=Date.now()
       if(!activeStatus.has(r.status)){cleanup();return}
-      const {description,...row}=r;active.value=mergeHold(active.value,row);applyGate()
+      const {description,...row}=r;const next=mergeHold(active.value,row);if(!sameSnapshot(active.value,next))active.value=next;applyGate()
       if(row.status==='Connected'&&!connectedSince)connectedSince=Date.now()
       if(p&&r.status==='Connecting'&&description&&!p.remoteDescription){
         if(row.role==='caller'&&!offerSent)return

@@ -98,6 +98,7 @@ import {Avatar,Badge,Button,ErrorMessage,FormControl,call} from 'frappe-ui'
 import {exactExtension,normalizeExtension} from '@/utils/extensionDialer'
 import {readinessLabel} from '@/utils/internalCallReadiness'
 import {callPresence,canCallAgent,presenceMessage} from '@/utils/callPresence'
+import {reconcileRows,accessFailure} from '@/utils/stableRefresh'
 import {errorMessage} from '@/utils/format'
 import {translate as __} from '@/translation'
 const open=defineModel('open',{type:Boolean,default:false})
@@ -114,16 +115,16 @@ const target=computed(()=>exactExtension(rows.value,number.value))
 const canDial=computed(()=>internal.enabled.value&&!internal.busy.value&&!internal.active.value&&!selectedExternal.value&&canCallAgent(target.value))
 async function dial(){if(!canDial.value)return;await internal.start(target.value.extension);if(internal.active.value){minimized.value=true;router.push({name:'InternalConversations',params:{thread:internal.active.value.thread}})}else error.value=internal.error.value}
 const internalRows=computed(()=>rows.value.filter(r=>r.extension&&[r.name,r.extension].some(v=>String(v||'').toLowerCase().includes(query.value.trim().toLowerCase()))))
-let generation=0,extGeneration=0,timer
+let generation=0,extGeneration=0,timer,loadingRequest=null,lastDirectoryOk=0
 async function load(silent=false){
-  if(loading.value||dndBusy.value)return
-  const g=++generation;loading.value=true;if(!silent)error.value=''
-  try{const r=await call('onechat.calling.extensions.directory');if(g!==generation||!open.value)return;rows.value=r.rows||[]
+  if(loadingRequest!==null||dndBusy.value)return
+  const g=++generation;loadingRequest=g;if(!silent){loading.value=true;error.value=''}
+  try{const r=await call('onechat.calling.extensions.directory');if(g!==generation||!open.value)return;rows.value=reconcileRows(rows.value,r.rows||[],'user');lastDirectoryOk=Date.now()
     if(!silent)try{const s=await call('onechat.collaboration.api.status');if(g===generation)collaborationReady.value=!!s.enabled}catch{}
-  }catch(e){if(g===generation){rows.value=[];if(!silent)error.value=errorMessage(e)}}finally{if(g===generation)loading.value=false}
+  }catch(e){if(g===generation){if(accessFailure(e)||!lastDirectoryOk||Date.now()-lastDirectoryOk>60000)rows.value=[];if(!silent)error.value=errorMessage(e)}}finally{if(loadingRequest===g)loadingRequest=null;if(g===generation)loading.value=false}
 }
 async function toggleDnd(){
-  if(!ownAgent.value||dndBusy.value||loading.value)return
+  if(!ownAgent.value||dndBusy.value||loadingRequest!==null)return
   const g=generation;dndBusy.value=true;error.value=''
   try{const r=await call('onechat.calling.extensions.set_internal_dnd',{enabled:ownAgent.value.internal_dnd?0:1});if(g===generation&&open.value&&ownAgent.value)ownAgent.value.internal_dnd=!!r.internal_dnd}catch(e){if(g===generation)error.value=errorMessage(e)}
   finally{dndBusy.value=false;if(g===generation&&open.value)void load(true)}
@@ -150,7 +151,7 @@ async function openConversation(){
 }
 function close(){open.value=false}
 watch([book,mode,query],()=>{++extGeneration;externalBusy.value=false;externalRows.value=[];externalNext.value=null;clearTimeout(timer);if(book.value&&mode.value==='External')timer=setTimeout(()=>loadExternal(),250)})
-watch(open,v=>{clearInterval(presenceTimer);if(v){minimized.value=false;load();void internal.status();presenceTimer=setInterval(()=>{if(!minimized.value&&mode.value==='Internal'&&document.visibilityState==='visible')void load(true)},15000)}else{++generation;++extGeneration;clearTimeout(timer);number.value='';selectedExternal.value=null;book.value=false;query.value='';mode.value='Internal';rows.value=[];externalRows.value=[];loading.value=false;externalBusy.value=false;minimized.value=false;error.value='';collaborationReady.value=false}})
+watch(open,v=>{clearInterval(presenceTimer);if(v){minimized.value=false;load();void internal.status();presenceTimer=setInterval(()=>{if(!minimized.value&&mode.value==='Internal'&&document.visibilityState==='visible')void load(true)},15000)}else{++generation;++extGeneration;loadingRequest=null;lastDirectoryOk=0;clearTimeout(timer);number.value='';selectedExternal.value=null;book.value=false;query.value='';mode.value='Internal';rows.value=[];externalRows.value=[];loading.value=false;externalBusy.value=false;minimized.value=false;error.value='';collaborationReady.value=false}})
 onBeforeUnmount(()=>{++generation;++extGeneration;clearTimeout(timer);clearInterval(presenceTimer)})
 </script>
 <style scoped>

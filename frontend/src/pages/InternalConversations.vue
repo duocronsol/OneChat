@@ -237,6 +237,7 @@ import ConversationComposerFrame from '@/components/Inbox/ConversationComposerFr
 import ConversationHeaderFrame from '@/components/Inbox/ConversationHeaderFrame.vue'
 import ConversationSearchButton from '@/components/Inbox/ConversationSearchButton.vue'
 import {isConversationSearchShortcut} from '@/utils/conversationSearch'
+import {reconcileRows,sameSnapshot,accessFailure} from '@/utils/stableRefresh'
 import {internalInbox,loadInternal,refreshInternalCounts} from '@/data/internalInbox'
 import {inbox,startInbox,setFilters,setActive} from '@/data/inbox'
 import ResponsiveDialog from '@/components/Common/ResponsiveDialog.vue'
@@ -404,6 +405,7 @@ function govern(method,args,title){
   }})
 }
 
+let threadRequest=null,lastThreadOk=0
 let alive=true, timer, socket, generation=0, joined=null, sendAttempt=null, createAttempt=null, marked=0
 const rpc=(method,args={})=>call('onechat.collaboration.api.'+method,args)
 function atBottom(){return !scroller.value||scroller.value.scrollHeight-scroller.value.scrollTop-scroller.value.clientHeight<100}
@@ -415,8 +417,9 @@ async function markRead(){
 function onScroll(){if(atBottom())markRead()}
 async function loadThread(more=false){
   const thread=selected.value,g= generation
-  if(!thread||threadBusy.value||!enabled.value||!alive)return
-  threadBusy.value=true
+  if(!thread||threadRequest===g||!enabled.value||!alive)return
+  threadRequest=g
+  if(more||!detail.value)threadBusy.value=true
   const bottom=atBottom(),oldHeight=scroller.value?.scrollHeight||0,oldTop=scroller.value?.scrollTop||0
   try{
     const r=await rpc('timeline',{thread,...(more&&threadNext.value?{before:threadNext.value}:{})})
@@ -424,11 +427,12 @@ async function loadThread(more=false){
     const changed=joined!==r.joined_seq
     if(changed){timeline.value=[];threadNext.value=null;marked=r.read_seq||0}
     joined=r.joined_seq
-    detail.value=r.thread
-    prefs.value={pinned:!!r.pinned,muted:!!r.muted}
+    lastThreadOk=Date.now()
+    if(!sameSnapshot(detail.value,r.thread))detail.value=r.thread
+    const nextPrefs={pinned:!!r.pinned,muted:!!r.muted};if(!sameSnapshot(prefs.value,nextPrefs))prefs.value=nextPrefs
     if(changed){replyTo.value=null;mentionUsers.value=[];searchOpen.value=false;clearSearch();clearFile();recorder.cancel();composerError.value=''}
     const oldest=timeline.value[0]?.sequence
-    timeline.value=mergeActivity(timeline.value,r.rows,joined)
+    timeline.value=reconcileRows(timeline.value,mergeActivity(timeline.value,r.rows,joined))
     if(more||changed||!oldest||oldest>= (r.rows[0]?.sequence||0))threadNext.value=r.next
     threadError.value=''
     await nextTick()
@@ -436,8 +440,8 @@ async function loadThread(more=false){
     if(more&&scroller.value)scroller.value.scrollTop=oldTop+scroller.value.scrollHeight-oldHeight
     else if(bottom&&scroller.value)scroller.value.scrollTop=scroller.value.scrollHeight
     if(!more)markRead()
-  }catch(e){if(alive&&g===generation){detail.value=null;timeline.value=[];threadNext.value=null;draft.value='';searchOpen.value=false;clearSearch();clearFile();recorder.cancel();threadError.value=errorMessage(e)}}
-  finally{if(g===generation)threadBusy.value=false}
+  }catch(e){if(alive&&g===generation&&(accessFailure(e)||!detail.value||Date.now()-lastThreadOk>60000)){detail.value=null;timeline.value=[];threadNext.value=null;draft.value='';searchOpen.value=false;clearSearch();clearFile();recorder.cancel();threadError.value=errorMessage(e)}}
+  finally{if(threadRequest===g)threadRequest=null;if(g===generation)threadBusy.value=false}
 }
 function refresh(){if(document.visibilityState==='visible')loadThread()}
 // Membership revocation is not an ordinary new-message refresh. Clear all
@@ -525,8 +529,8 @@ watch(()=>internalInbox.newDialog,v=>{if(v&&enabled.value)showCreate()})
 onMounted(async()=>{
   document.addEventListener('keydown',conversationSearchKey)
   startInbox();setActive(null)
-  try{const r=await rpc('status');if(!alive)return;enabled.value=r.enabled;attachmentsEnabled.value=!!r.attachments;publicChannels.value=!!r.public_channels;restrictedChannels.value=!!r.restricted_channels;roleChannels.value=!!r.role_channels;departmentChannels.value=!!r.department_channels;if(enabled.value){if(internalInbox.newDialog)showCreate();if(!alive)return;loadThread();socket=useSocket();socket.on('onechat_internal_activity',refresh);socket.on('onechat_internal_access_changed',revokeAccess);socket.on('connect',revokeAccess);timer=setInterval(refresh,10000);document.addEventListener('visibilitychange',refresh)}}
+  try{const r=await rpc('status');if(!alive)return;enabled.value=r.enabled;attachmentsEnabled.value=!!r.attachments;publicChannels.value=!!r.public_channels;restrictedChannels.value=!!r.restricted_channels;roleChannels.value=!!r.role_channels;departmentChannels.value=!!r.department_channels;if(enabled.value){if(internalInbox.newDialog)showCreate();if(!alive)return;loadThread();socket=useSocket();socket.on('onechat_internal_activity',refresh);socket.on('onechat_internal_access_changed',revokeAccess);socket.on('connect',refresh);timer=setInterval(refresh,10000);document.addEventListener('visibilitychange',refresh)}}
   catch(e){error.value=errorMessage(e)}finally{checking.value=false}
 })
-onBeforeUnmount(()=>{alive=false;++generation;++channelGeneration;++policyGeneration;clearFile();recorder.cancel();clearInterval(timer);socket?.off('onechat_internal_activity',refresh);socket?.off('onechat_internal_access_changed',revokeAccess);socket?.off('connect',revokeAccess);document.removeEventListener('visibilitychange',refresh);document.removeEventListener('keydown',conversationSearchKey)})
+onBeforeUnmount(()=>{alive=false;++generation;++channelGeneration;++policyGeneration;clearFile();recorder.cancel();clearInterval(timer);socket?.off('onechat_internal_activity',refresh);socket?.off('onechat_internal_access_changed',revokeAccess);socket?.off('connect',refresh);document.removeEventListener('visibilitychange',refresh);document.removeEventListener('keydown',conversationSearchKey)})
 </script>
