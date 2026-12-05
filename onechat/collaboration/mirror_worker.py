@@ -12,7 +12,9 @@ def account_approved(account):
     # Explicit configuration is an additional restriction, never sufficient
     # to turn on the hard release gate.
     approved=frappe.conf.get("onechat_mirror_approved_accounts")
-    return isinstance(approved,list) and account in approved
+    from onechat.collaboration import communication_policy
+    value,_=communication_policy.read()
+    return isinstance(approved,list) and account in approved and value["mirror_requested"] and account in value["mirror_accounts"]
 
 def prepare(doc,row):
     if not transport.enabled() or not t.enabled() or not account_approved(row.account):
@@ -48,7 +50,7 @@ def preflight(name):
     _,reason=prepare(doc,row)
     return reason or "ready"
 
-def dispatch(name,*,reserve_quota):
+def dispatch(name,*,reserve_quota=None):
     """Trusted worker only. Explicit quota reservation callback required.
     Never called by current production hooks. Provider errors are sanitized.
     A separate deployment gate must address revocation between final check
@@ -59,6 +61,8 @@ def dispatch(name,*,reserve_quota):
     if not row or row.state!="Planned":return "not_planned"
     prepared,reason=prepare(doc,row)
     if reason:return reason
+    if reserve_quota is None:
+        from onechat.collaboration.mirror_quota import reserve as reserve_quota
     if reserve_quota(row.account,row.name) is not True:return "quota"
     claim=ledger.claim(name)
     if not claim:return "cancelled"

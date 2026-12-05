@@ -16,7 +16,11 @@
   "state",
   "provider_key",
   "claim_token",
-  "reason"
+  "reason",
+  "quota_day",
+  "claimed_at",
+  "callback_key",
+  "callback_recipient_key"
  ],
  "fields": [
   {
@@ -92,13 +96,39 @@
    "fieldname": "reason",
    "label": "Failure reason code",
    "fieldtype": "Data"
+  },
+  {
+   "fieldname": "quota_day",
+   "label": "Reserved UTC day",
+   "fieldtype": "Date",
+   "read_only": 1,
+   "search_index": 1
+  },
+  {
+   "fieldname": "claimed_at",
+   "label": "Claimed at",
+   "fieldtype": "Datetime",
+   "read_only": 1
+  },
+  {
+   "fieldname": "callback_key",
+   "label": "Opaque callback key",
+   "fieldtype": "Data",
+   "read_only": 1,
+   "unique": 1
+  },
+  {
+   "fieldname": "callback_recipient_key",
+   "label": "Callback recipient binding",
+   "fieldtype": "Data",
+   "read_only": 1
   }
  ],
  "permissions": [],
  "track_changes": 0,
  "allow_rename": 0,
  "creation": "2026-12-05 00:00:00.000000",
- "modified": "2026-12-05 16:00:00.000000",
+ "modified": "2026-12-05 18:00:00.000000",
  "modified_by": "Administrator",
  "owner": "Administrator",
  "sort_field": "modified",
