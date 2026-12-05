@@ -1387,3 +1387,21 @@ inactive-account/revision/revocation checks and production build passed.
 Provider-authenticated ownership challenge delivery and atomic consumption,
 verified uniqueness, consent revalidation, offboarding and DM sync remain
 pending. No provider traffic or existing contact changes.
+
+### Internal call setup hotfix — MariaDB snapshot conflict
+User reported QueryDeadlockError on ice_config. Portal Error Log confirms
+MariaDB 1020 Record has changed since last read at call-session locking
+reads in poll and put_description. Pilot MariaDB 11.8 snapshot isolation
+ON, REPEATABLE READ retained. ICE lookup no longer touches heartbeat;
+poll writes at most every 5 seconds or on media transition, browser
+setup/hold avoids concurrent local polling, known QueryDeadlockError
+retries use fresh HTTP transactions (bounded, same nonce/claim/payload,
+generation guard). No retries of arbitrary network/permission errors.
+Agent-facing failure hides raw API URL. Profile pending registration
+explicitly distinguishes ownership verification, administrator policy
+and provider calling permission; no approval queue exists.
+470 Python / 58 frontend tests, isolated actual 1020 reproduction and
+fresh-transaction recovery, ICE claim/membership/read-only and sparse
+heartbeat integration checks, existing hold/DND/role/lifecycle checks
+and production build passed. Actual two-agent browser audio UAT pending.
+No schema, global database settings, provider or Meet changes.

@@ -6,6 +6,7 @@ import re
 TOKEN=re.compile(r"[a-f0-9]{64}\Z")
 MAX_SDP=32768
 HEARTBEAT_SECONDS=45
+HEARTBEAT_WRITE_SECONDS=5
 
 def claim_digest(token):
     if not isinstance(token,str) or not TOKEN.fullmatch(token):
