@@ -19,23 +19,50 @@
         </select>
         <ErrorMessage :message="mediaError ? __(mediaError) : ''"/>
       </div>
+      <div v-if="expanded && active.status==='Connected' && supportsOutput && speakers.length" class="mt-2">
+        <label for="internal-call-speaker" class="block text-xs text-ink-gray-6">{{ __('Speaker') }}</label>
+        <select id="internal-call-speaker" class="mt-1 w-full rounded border bg-surface-base px-2 py-1 text-sm" :value="speaker" :disabled="outputBusy" @change="changeSpeaker($event.target.value)">
+          <option value="">{{ __('System default') }}</option>
+          <option v-for="d in speakers" :key="d.id" :value="d.id">{{ d.label }}</option>
+        </select>
+        <ErrorMessage :message="outputError ? __(outputError) : ''"/>
+      </div>
+      <details v-if="expanded && active.status==='Connected'" class="mt-2 text-xs text-ink-gray-6">
+        <summary class="cursor-pointer">{{ __('Incoming audio diagnostics') }}</summary>
+        <p class="mt-1">{{ __('Jitter') }}: {{ quality?.jitter == null ? __('Not available') : quality.jitter + ' ms' }}</p>
+        <p>{{ __('Recent packet loss') }}: {{ quality?.loss == null ? __('Not available') : quality.loss + '%' }}</p>
+        <p>{{ __('Browser measurements, not an audio quality guarantee.') }}</p>
+      </details>
       <div v-if="expanded" class="mt-2 flex flex-wrap gap-2"><Button variant="subtle" :icon-left="muted?'lucide-mic-off':'lucide-mic'" :label="muted?__('Unmute'):__('Mute')" :disabled="active.status!=='Connected'" @click="toggleMute"/><Button variant="subtle" :label="__('Conversation')" @click="router.push({name:'InternalConversations',params:{thread:active.thread}})"/></div>
       <Button class="mt-2 w-full" theme="red" variant="solid" icon-left="lucide-phone-off" :label="__('End call')" @click="end"/>
     </section>
   </Teleport>
 </template>
 <script setup>
-import {ref,watch,onMounted,onBeforeUnmount,nextTick} from 'vue'
+import {ref,computed,watch,onMounted,onBeforeUnmount,nextTick} from 'vue'
 import {useRouter} from 'vue-router'
 import {Button,ErrorMessage} from 'frappe-ui'
 import {useInternalCall} from '@/composables/useInternalCall'
 import {useSocket} from '@/data/socket'
 import {ringIncoming} from '@/data/notifications'
-import {elapsedLabel} from '@/utils/internalMediaControls'
+import {elapsedLabel,selectAudioOutput} from '@/utils/internalMediaControls'
 import {translate as __} from '@/translation'
 const router=useRouter(),api=useInternalCall()
-const {incoming,active,busy,muted,remote,error,accept,reject,end,toggleMute,microphones,microphone,switching,mediaError,elapsed}=api
+const {incoming,active,busy,muted,remote,error,accept,reject,end,toggleMute,microphones,microphone,speakers,quality,switching,mediaError,elapsed}=api
 const audio=ref(null),expanded=ref(true),playbackBlocked=ref(false)
+const speaker=ref(''),outputBusy=ref(false),outputError=ref('')
+const supportsOutput=computed(()=>typeof audio.value?.setSinkId==='function')
+let outputEpoch=0
+watch(()=>active.value?.name,()=>{outputEpoch++;speaker.value='';outputBusy.value=false;outputError.value=''})
+async function changeSpeaker(id){
+ const element=audio.value
+ if(!element||outputBusy.value|| (id&&!speakers.value.some(d=>d.id===id)))return
+ const request=++outputEpoch
+ outputBusy.value=true;outputError.value=''
+ try{if(await selectAudioOutput(element,id)&&request===outputEpoch&&element===audio.value)speaker.value=id}
+ catch{if(request===outputEpoch)outputError.value='Could not select speaker. Use system audio settings.'}
+ finally{if(request===outputEpoch)outputBusy.value=false}
+}
 let socket,timer,ring,desktop,alive=true
 function refresh(){api.refresh()}
 function revoke(){void api.revoke()}

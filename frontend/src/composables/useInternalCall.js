@@ -4,7 +4,7 @@ import {call} from 'frappe-ui'
 import {gatherVoiceIce} from './voiceIce'
 import {useVoiceCall} from './useVoiceCall'
 import {nonce} from '@/utils/internalConversation'
-import {audioConstraints,audioDevices,replaceMicrophone} from '@/utils/internalMediaControls'
+import {audioConstraints,audioDevices,replaceMicrophone,inboundAudioStats,audioQualitySample} from '@/utils/internalMediaControls'
 import {relayCandidate,readinessLabel,browserVoiceSupport} from '@/utils/internalCallReadiness'
 const API='onechat.calling.internal_signal.'
 const activeStatus=new Set(['Ringing','Connecting','Connected'])
@@ -13,7 +13,8 @@ let instance
 function create(){
   const enabled=ref(false),reason=ref('unavailable'),checking=ref(false),active=ref(null),incoming=ref(null),busy=ref(false),muted=ref(false),remote=shallowRef(null),error=ref('')
   const microphones=ref([]),microphone=ref(''),switching=ref(false),mediaError=ref(''),elapsed=ref(0)
-  let connectedSince=0
+  const speakers=ref([]),quality=ref(null)
+  let connectedSince=0,deviceEpoch=0,lastSample=0,previousStats=null,statsPending=false
   let device,peer,stream,controller,generation=0,polling=false,refreshing=false,lastOk=0,offerSent=false,answerSent=false,disconnectedAt=0
   const external=useVoiceCall()
   const rpc=(method,args={})=>call(API+method,args)
@@ -22,7 +23,7 @@ function create(){
     if(peer){peer.ontrack=null;peer.close()}peer=null
     stream?.getTracks().forEach(t=>t.stop());stream=null;remote.value=null
     active.value=null;incoming.value=null;device=null;busy.value=false;muted.value=false;offerSent=false;answerSent=false;lastOk=0;disconnectedAt=0
-    microphones.value=[];microphone.value='';switching.value=false;mediaError.value='';elapsed.value=0;connectedSince=0
+    microphones.value=[];microphone.value='';switching.value=false;mediaError.value='';elapsed.value=0;connectedSince=0;speakers.value=[];quality.value=null;previousStats=null;lastSample=0;statsPending=false;deviceEpoch++
   }
   let statusEpoch=0
   async function status(){
@@ -56,10 +57,10 @@ function create(){
     return pc
   }
   async function refreshDevices(){
-    const g=generation
+    const g=generation,request=++deviceEpoch
     if(!stream||!navigator.mediaDevices?.enumerateDevices)return
     try{const rows=await navigator.mediaDevices.enumerateDevices()
-      if(g===generation&&stream)microphones.value=audioDevices(rows,'audioinput')
+      if(g===generation&&request===deviceEpoch&&stream){microphones.value=audioDevices(rows,'audioinput');speakers.value=audioDevices(rows,'audiooutput')}
     }catch{}
   }
   async function selectMicrophone(id){
@@ -117,12 +118,23 @@ function create(){
   async function reject(){
     const row=incoming.value
     if(!row||busy.value)return
-    busy.value=true
-    try{await rpc('action',{name:row.name,token:token(),op:'reject'});incoming.value=null}catch(e){error.value=e?.message||'Call action failed'}finally{busy.value=false}
+    const g=generation;busy.value=true
+    try{await rpc('action',{name:row.name,token:token(),op:'reject'});if(g===generation)incoming.value=null}catch(e){if(g===generation)error.value=e?.message||'Call action failed'}finally{if(g===generation)busy.value=false}
+  }
+  async function sampleQuality(){
+    if(!peer||statsPending||active.value?.status!=='Connected'||Date.now()-lastSample<5000)return
+    const p=peer,g=generation;statsPending=true;lastSample=Date.now()
+    try{const report=await p.getStats()
+      if(g!==generation||peer!==p)return
+      const next=inboundAudioStats(report)
+      quality.value=audioQualitySample(previousStats,next);previousStats=next
+    }catch{if(g===generation){quality.value=null;previousStats=null}}
+    finally{if(g===generation)statsPending=false}
   }
   async function tick(){
     if(!active.value)return
     if(connectedSince)elapsed.value=Math.floor((Date.now()-connectedSince)/1000)
+    void sampleQuality()
     const g=generation
     if(Date.now()-lastOk>25000){error.value='Call connection lost';await finish(endOp(active.value));return}
     if(polling)return
@@ -148,6 +160,6 @@ function create(){
     finally{polling=false}
   }
   function toggleMute(){if(!stream)return;muted.value=!muted.value;stream.getAudioTracks().forEach(t=>t.enabled=!muted.value)}
-  return {enabled,reason,checking,active,incoming,busy,muted,remote,error,microphones,microphone,switching,mediaError,elapsed,refreshDevices,selectMicrophone,status,refresh,revoke,start,accept,reject,tick,toggleMute,cleanup,end:()=>active.value&&finish(endOp(active.value))}
+  return {enabled,reason,checking,active,incoming,busy,muted,remote,error,microphones,microphone,speakers,quality,switching,mediaError,elapsed,refreshDevices,selectMicrophone,status,refresh,revoke,start,accept,reject,tick,toggleMute,cleanup,end:()=>active.value&&finish(endOp(active.value))}
 }
 export function useInternalCall(){return instance||(instance=create())}
