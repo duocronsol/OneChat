@@ -1343,3 +1343,12 @@ advisory capacity snapshot, not verified online status. DND does not end
 existing calls or change messaging/WhatsApp availability. Physical device
 audio and authenticated browser visual acceptance remain open. Call waiting
 and transfer are not enabled.
+
+### TEL-28–37 agent mobile endpoint roadmap and policy foundation
+User requests agent/admin routing preferences, manual call device switching
+and simultaneous system/WhatsApp ringing. Added prioritized roadmap and
+pure endpoint policy, eligibility, ring planning, race and make-before-break
+handoff contracts. 14 new standalone tests passed. No live signaling,
+provider requests, settings UI or schema change; outbound BIC and media
+bridging approval/qualification remain required, as do persistent
+coordinator and profile verification. Existing calls untouched.
