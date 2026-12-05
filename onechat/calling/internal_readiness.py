@@ -15,6 +15,7 @@ def checks(user):
         and all(frappe.db.has_column(internal_sessions.DOCTYPE,f) for f in SESSION_FIELDS))
     registered=bool(internal_sessions._registered(user))
     extension=bool(registered and frappe.db.table_exists(extensions.DOCTYPE)
+        and frappe.db.has_column(extensions.DOCTYPE,"internal_dnd")
         and frappe.db.get_value(extensions.DOCTYPE,user,"extension"))
     return {
         "collaboration":bool(threads.enabled()),

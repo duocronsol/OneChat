@@ -7,7 +7,8 @@
  "naming_rule": "By fieldname",
  "field_order": [
   "user",
-  "extension"
+  "extension",
+  "internal_dnd"
  ],
  "fields": [
   {
@@ -24,13 +25,19 @@
    "fieldtype": "Data",
    "reqd": 1,
    "unique": 1
+  },
+  {
+   "fieldname": "internal_dnd",
+   "label": "Do not disturb (internal calls)",
+   "fieldtype": "Check",
+   "default": "0"
   }
  ],
  "permissions": [],
  "track_changes": 1,
  "allow_rename": 0,
  "creation": "2026-12-03 00:00:00.000000",
- "modified": "2026-12-03 00:00:00.000000",
+ "modified": "2026-12-05 13:00:00.000000",
  "modified_by": "Administrator",
  "owner": "Administrator",
  "sort_field": "extension",

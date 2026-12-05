@@ -242,6 +242,7 @@ import { useInternalRecorder } from '@/composables/useInternalRecorder'
 import { ATTACHMENT_ACCEPT,MAX_ATTACHMENT_BYTES,encodeAttachment } from '@/utils/internalAttachment'
 import { mergeActivity, nonce } from '@/utils/internalConversation'
 import {shouldSendOnEnter,composerHeight,clipboardImage} from '@/utils/internalComposer'
+import {canCallAgent,presenceMessage} from '@/utils/callPresence'
 import { translate as __ } from '@/translation'
 const props=defineProps({compact:Boolean})
 const route=useRoute(), router=useRouter(), ui=useUI()
@@ -251,7 +252,7 @@ const enabled=ref(false), checking=ref(true), error=ref('')
 const internalCall=useInternalCall(),externalCall=useVoiceCall()
 const microphoneBusy=computed(()=>!!internalCall.active.value||internalCall.busy.value||!!externalCall.active.value||externalCall.busy.value)
 async function dialMember(){
-  try{const member=detail.value?.members.find(m=>!m.self);if(!member)return;const result=await call('onechat.calling.extensions.directory');const target=result.rows.find(r=>r.user===member.user&&r.extension);if(!target)throw new Error('Agent extension is unavailable.');await internalCall.start(target.extension);if(internalCall.error.value)threadError.value=internalCall.error.value}catch(e){threadError.value=errorMessage(e)}
+  try{const member=detail.value?.members.find(m=>!m.self);if(!member)return;const result=await call('onechat.calling.extensions.directory');const target=result.rows.find(r=>r.user===member.user&&r.extension);if(!target)throw new Error('Agent extension is unavailable.');if(!canCallAgent(target))throw new Error(__(presenceMessage(target)||'Agent is unavailable.'));await internalCall.start(target.extension);if(internalCall.error.value)threadError.value=internalCall.error.value}catch(e){threadError.value=errorMessage(e)}
 }
 const detail=ref(null), timeline=ref([]), threadNext=ref(null), threadBusy=ref(false), threadError=ref('')
 const draft=ref(''), sending=ref(false), scroller=ref(null), composerInput=ref(null)

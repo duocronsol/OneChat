@@ -95,6 +95,9 @@ def create(caller, extension, nonce):
         _deny()
     if not available_agent(caller) or not available_agent(callee):
         frappe.throw(_("Agent is unavailable."))
+    # User locks and extension row locks serialize DND changes with a new dial.
+    if frappe.db.get_value(extensions.DOCTYPE,callee,"internal_dnd",for_update=True):
+        frappe.throw(_("Agent is not accepting internal calls (Do Not Disturb)."))
     now = now_datetime()
     if not all(_capacity(u, now) for u in (caller, callee)):
         frappe.throw(_("Agent is busy."))

@@ -116,16 +116,22 @@ def directory():
     from onechat.workspace.session import is_admin
     if not frappe.db.table_exists(DOCTYPE):
         return {"rows":[], "admin":False, "calling_ready":False}
+    from onechat.calling.call_presence import busy_users, presence
+    busy = busy_users()
     rows = []
     for row in frappe.get_all("OneChat User",filters={"enabled":1},
             fields=["user","full_name","availability"],order_by="full_name asc",
             limit_page_length=0):
         if not registered(row.user):
             continue
-        number = frappe.db.get_value(DOCTYPE,row.user,"extension")
+        fields=frappe.db.get_value(DOCTYPE,row.user,["extension","internal_dnd"],as_dict=True)
+        dnd=bool(fields and fields.internal_dnd)
+        number=fields.extension if fields else None
         rows.append({"user":row.user,"name":row.full_name or row.user,
                      "extension":number,"availability":row.availability,
-                     "self":row.user==frappe.session.user})
+                     "call_presence":presence(row.availability,dnd,row.user in busy),
+                     "self":row.user==frappe.session.user,
+                     **({"internal_dnd":dnd} if row.user==frappe.session.user else {})})
     from onechat.calling.internal_signal import ready
     return {"rows":rows,"admin":is_admin(),"calling_ready":bool(ready() and registered(frappe.session.user))}
 
@@ -135,3 +141,23 @@ def set_extension(user: str, extension: str):
     from onechat.workspace.session import require_admin
     require_admin()
     return {"extension":assign(user, validate_number(extension))}
+
+
+@frappe.whitelist(methods=["POST"])
+def set_internal_dnd(enabled):
+    """Agent's own incoming internal calls only. Does not change inbox/WhatsApp availability."""
+    from onechat.calling.call_presence import parse_flag
+    from onechat.calling.reservations import lock_user
+    guard()
+    user=frappe.session.user
+    try:
+        value=parse_flag(enabled)
+    except ValueError:
+        frappe.throw(_("Choose a valid Do Not Disturb setting."))
+    lock_user(user)
+    lock_agent(user)
+    doc=frappe.get_doc(DOCTYPE,user,for_update=True)
+    if bool(doc.internal_dnd)!=value:
+        doc.internal_dnd=int(value)
+        doc.save(ignore_permissions=True)
+    return {"internal_dnd":bool(doc.internal_dnd)}
