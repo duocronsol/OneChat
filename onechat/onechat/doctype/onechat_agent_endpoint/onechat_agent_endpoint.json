@@ -15,7 +15,13 @@
   "revision",
   "message_requested",
   "call_requested",
-  "call_preference"
+  "call_preference",
+  "challenge_lookup",
+  "challenge_digest",
+  "challenge_issued",
+  "challenge_expires",
+  "proof_business_id",
+  "verified_at"
  ],
  "fields": [
   {
@@ -56,7 +62,7 @@
    "fieldname": "state",
    "label": "Registration state",
    "fieldtype": "Select",
-   "options": "Pending\nRevoked",
+   "options": "Pending\nVerified\nRevoked",
    "default": "Pending",
    "reqd": 1
   },
@@ -84,13 +90,50 @@
    "fieldtype": "Select",
    "options": "inherit\nsystem_only\nwhatsapp_only\nparallel\nsystem_first",
    "default": "inherit"
+  },
+  {
+   "fieldname": "challenge_lookup",
+   "label": "Challenge lookup",
+   "fieldtype": "Data",
+   "read_only": 1,
+   "search_index": 1
+  },
+  {
+   "fieldname": "challenge_digest",
+   "label": "Challenge digest",
+   "fieldtype": "Data",
+   "read_only": 1
+  },
+  {
+   "fieldname": "challenge_issued",
+   "label": "Challenge issued",
+   "fieldtype": "Int",
+   "read_only": 1
+  },
+  {
+   "fieldname": "challenge_expires",
+   "label": "Challenge expiry",
+   "fieldtype": "Int",
+   "read_only": 1
+  },
+  {
+   "fieldname": "proof_business_id",
+   "label": "Proof business ID",
+   "fieldtype": "Data",
+   "read_only": 1
+  },
+  {
+   "fieldname": "verified_at",
+   "label": "Verified at",
+   "fieldtype": "Datetime",
+   "read_only": 1
   }
  ],
  "permissions": [],
  "track_changes": 0,
  "allow_rename": 0,
  "creation": "2026-12-05 00:00:00.000000",
- "modified": "2026-12-05 00:00:00.000000",
+ "modified": "2026-12-05 13:00:00.000000",
  "modified_by": "Administrator",
  "owner": "Administrator",
  "sort_field": "modified",

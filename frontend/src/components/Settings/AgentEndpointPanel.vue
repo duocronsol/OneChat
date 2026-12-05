@@ -12,13 +12,17 @@
       <div v-if="current" class="mt-3 space-y-3">
         <div class="flex items-center justify-between gap-2 rounded-md bg-surface-gray-2 p-3">
           <span class="text-sm">{{ current.number || __('No number registered') }}</span>
-          <Badge :theme="current.state==='Pending'?'amber':'gray'" :label="current.state==='Pending'?__('Saved · verification pending'):__(current.state)"/>
+          <Badge :theme="current.verified?'green':current.state==='Pending'?'amber':'gray'" :label="current.state==='Pending'?__('Saved · verification pending'):__(current.state)"/>
         </div>
-        <div v-if="current.state==='Pending'" class="space-y-1 rounded-md border border-outline-gray-2 p-3 text-xs text-ink-gray-6">
-          <p class="font-medium">{{ __('No administrator approval request is waiting.') }}</p>
-          <p>{{ __('1. Verify ownership of your WhatsApp number — verification is not available yet.') }}</p>
-          <p v-if="current.call_requested">{{ __('2. The administrator must enable the calling policy and WhatsApp must grant calling permission — not available yet.') }}</p>
-          <p>{{ __('Your preference is saved but does not change how calls ring today.') }}</p>
+        <div v-if="current.state==='Pending'||current.verified" class="space-y-2 rounded-md border border-outline-gray-2 p-3 text-xs text-ink-gray-6">
+          <p class="font-medium">{{ current.verified?__('WhatsApp ownership verified'):__('Verify your WhatsApp number') }}</p>
+          <template v-if="!current.verified">
+            <p>{{ __('Open WhatsApp and send the generated verification message from your registered number to the company number. The message expires after five minutes.') }}</p>
+            <Button v-if="current.account_available" variant="solid" :label="proof?__('Generate new verification message'):__('Verify with WhatsApp')" :loading="busy" @click="begin"/>
+            <a v-if="proof" :href="'https://wa.me/'+proof.number+'?text='+encodeURIComponent(proof.message)" target="_blank" rel="noopener noreferrer" class="block font-medium text-ink-blue-4 underline">{{ __('Open WhatsApp and send verification message') }}</a>
+            <Button variant="subtle" :label="__('Check verification status')" :disabled="busy" @click="check"/>
+          </template>
+          <p>{{ __('No administrator ownership approval is needed. WhatsApp message sync and mobile calling are still disabled until their routing and permission integration is ready.') }}</p>
         </div>
         <template v-if="current.account_available">
           <FormControl v-model="number" :label="__('WhatsApp number (international format)')" placeholder="+971…" :disabled="busy"/>
@@ -27,7 +31,7 @@
           <FormControl v-if="calling" type="select" v-model="preference" :label="__('Requested calling preference')" :options="modes" :disabled="busy"/>
           <Button variant="solid" :label="__('Save registration request')" :loading="busy" :disabled="!validNumber" @click="save"/>
         </template>
-        <Button v-if="current.state==='Pending'" variant="subtle" theme="red" :label="__('Withdraw request and remove number')" :disabled="busy" @click="withdraw"/>
+        <Button v-if="(current.state==='Pending'||current.verified)" variant="subtle" theme="red" :label="__('Withdraw request and remove number')" :disabled="busy" @click="withdraw"/>
       </div>
     </template>
     <ErrorMessage :message="error"/>
@@ -41,18 +45,27 @@ import {translate as __} from '@/translation'
 import {errorMessage} from '@/utils/format'
 const API='onechat.collaboration.endpoint_registry.'
 const rows=ref([]),account=ref(''),number=ref(''),message=ref(false),calling=ref(false),preference=ref('inherit')
-const loading=ref(true),busy=ref(false),error=ref(''),notice=ref('')
+const loading=ref(true),busy=ref(false),error=ref(''),notice=ref(''),proof=ref(null)
 const options=computed(()=>rows.value.map(r=>({label:r.account,value:r.account})))
 const current=computed(()=>rows.value.find(r=>r.account===account.value))
 const validNumber=computed(()=>/^\+[1-9][0-9]{6,14}$/.test(number.value.trim()))
 const modes=[['inherit','Follow administrator settings'],['system_only','OneChat only'],['whatsapp_only','WhatsApp only'],['parallel','Ring both'],['system_first','OneChat first, then WhatsApp']].map(([value,label])=>({value,label:__(label)}))
 let alive=true
 function reset(){number.value='';message.value=!!current.value?.message_requested;calling.value=!!current.value?.call_requested;preference.value=current.value?.call_preference||'inherit';notice.value=''}
-watch(account,reset)
+watch(account,()=>{proof.value=null;reset()})
 async function load(){loading.value=true;error.value='';try{const data=await call(API+'profile');if(!alive)return;rows.value=data.rows||[];if(!current.value)account.value=rows.value[0]?.account||'';reset()}catch(e){if(alive)error.value=errorMessage(e)}finally{if(alive)loading.value=false}}
-async function change(method,args){if(busy.value||!current.value)return;const selected=account.value;busy.value=true;error.value='';notice.value='';try{const r=await call(API+method,{account:selected,expected_revision:current.value.revision,...args});if(!alive)return;rows.value=rows.value.map(row=>row.account===selected?{...row,...r}:row);reset();notice.value=method==='revoke'?__('Request withdrawn.'):__('Preference saved. Verification and activation are not yet available; no approval request has been submitted.')}catch(e){if(alive)error.value=errorMessage(e)}finally{if(alive)busy.value=false}}
+async function change(method,args){if(busy.value||!current.value)return;const selected=account.value;busy.value=true;error.value='';notice.value='';try{const r=await call(API+method,{account:selected,expected_revision:current.value.revision,...args});if(!alive)return;rows.value=rows.value.map(row=>row.account===selected?{...row,...r}:row);reset();notice.value=method==='revoke'?__('Request withdrawn.'):__('Preference saved. Use Verify with WhatsApp to prove ownership.')}catch(e){if(alive)error.value=errorMessage(e)}finally{if(alive)busy.value=false}}
 function save(){if(validNumber.value)void change('request_registration',{number:number.value.trim(),message_requested:message.value?1:0,call_requested:calling.value?1:0,call_preference:calling.value?preference.value:'inherit'})}
-function withdraw(){void change('revoke',{})}
+function withdraw(){proof.value=null;void change('revoke',{})}
+async function begin(){
+ if(busy.value||!current.value)return
+ const selected=account.value;busy.value=true;error.value='';proof.value=null
+ try{const r=await call('onechat.collaboration.endpoint_proof.begin',{account:selected,expected_revision:current.value.revision})
+ if(!alive||account.value!==selected)return
+ rows.value=rows.value.map(row=>row.account===selected?{...row,...r.registration}:row);proof.value=r
+ }catch(e){if(alive)error.value=errorMessage(e)}finally{if(alive)busy.value=false}
+}
+async function check(){if(busy.value)return;busy.value=true;try{await load();if(current.value?.verified)proof.value=null}finally{if(alive)busy.value=false}}
 onMounted(load)
-onBeforeUnmount(()=>{alive=false;number.value=''})
+onBeforeUnmount(()=>{alive=false;number.value='';proof.value=null})
 </script>
