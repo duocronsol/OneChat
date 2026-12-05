@@ -18,6 +18,9 @@ def run():
             frappe.conf.onechat_voice_emergency_stop=0
             frappe.conf.onechat_voice_browser_turn=[]
             frappe.conf.onechat_voice_turn_secret=None
+            from onechat.calling.deployment import internal_relay_preflight
+            pre=internal_relay_preflight()
+            assert pre=={"source":"site_incomplete","configured":False,"schema":True,"emergency_stop":False}
             frappe.set_user(a)
             assert sig.status()=={"enabled":False,"reason":"relay_missing"}
             deny(lambda:ready.relay_probe())

@@ -11,8 +11,9 @@ from onechat.collaboration import threads
 
 def configured_ice(user):
     from onechat.calling.turn import ice_servers
-    return ice_servers(frappe.conf.get("onechat_voice_browser_stun"),
-        frappe.conf.get("onechat_voice_browser_turn"),frappe.conf.get("onechat_voice_turn_secret"),user)
+    from onechat.calling.managed_relay import current
+    relay=current()
+    return ice_servers(relay["stun"],relay["turn"],relay["secret"],str(frappe.local.site)+":"+user)
 
 def ready():
     from onechat.calling.internal_readiness import status_for

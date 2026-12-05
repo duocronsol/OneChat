@@ -9,6 +9,8 @@ SESSION_FIELDS=("caller_claim","callee_claim","caller_seen","callee_seen","calle
 def checks(user):
     from onechat.calling import extensions, internal_sessions, turn
     from onechat.collaboration import threads
+    from onechat.calling.managed_relay import current
+    relay=current()
     schema=bool(frappe.db.table_exists(internal_sessions.DOCTYPE)
         and all(frappe.db.has_column(internal_sessions.DOCTYPE,f) for f in SESSION_FIELDS))
     registered=bool(internal_sessions._registered(user))
@@ -17,7 +19,7 @@ def checks(user):
     return {
         "collaboration":bool(threads.enabled()),
         "session_schema":schema,
-        "relay_configured":turn.relay_configured(frappe.conf.get("onechat_voice_browser_turn"),frappe.conf.get("onechat_voice_turn_secret")),
+        "relay_configured":turn.relay_configured(relay["turn"],relay["secret"]),
         "activation":bool(cint(frappe.conf.get("onechat_internal_voice_enabled"))),
         "emergency_stop":bool(cint(frappe.conf.get("onechat_voice_emergency_stop"))),
         "registered":registered,
@@ -40,7 +42,8 @@ def reason(state):
 def status_for(user,details=False):
     state=checks(user)
     code=reason(state)
-    return {"enabled":code=="ready","reason":code,**({"checks":state} if details else {})}
+    from onechat.calling.managed_relay import current
+    return {"enabled":code=="ready","reason":code,**({"checks":state,"relay_source":current()["source"]} if details else {})}
 
 
 @frappe.whitelist(methods=["POST"])
@@ -60,6 +63,7 @@ def relay_probe():
     require_admin()
     if cint(frappe.conf.get("onechat_voice_emergency_stop")):
         return {"state":"paused","ice_servers":[]}
-    servers=turn.probe_servers(frappe.conf.get("onechat_voice_browser_turn"),
-        frappe.conf.get("onechat_voice_turn_secret"),frappe.session.user)
+    from onechat.calling.managed_relay import current
+    relay=current()
+    servers=turn.probe_servers(relay["turn"],relay["secret"],str(frappe.local.site)+":"+frappe.session.user)
     return {"state":"configured" if servers else "relay_missing","ice_servers":servers}

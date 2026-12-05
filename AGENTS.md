@@ -347,3 +347,14 @@ revision and real audio. Remove separate Internal Conversations menu;
 same Inbox list and filters, typed route identity, internal Open/Unread/
 Mentions, preserve customer-only SLA/assignment and provider behavior.
 Do not expose membership/private history through external APIs.
+
+## Shared media infrastructure — user decision 2026-12-05
+Treat application prerequisites as install/migrate lifecycle work, not
+per-agent configuration. Use one authenticated shared host STUN/TURN
+service with explicit operator setup/enrollment and existing-relay adoption;
+never silently replace or duplicate another app's TURN, disable Meet's SFU
+or run privileged host commands in Frappe hooks or browser requests.
+Preserve explicit site overrides and emergency stop, no credential exposure.
+OneChat install/migrate discover the host registry and expose sanitized
+readiness; shared relay removal or rotation is a host dependency decision,
+not a site uninstall action. See docs/SHARED_MEDIA_RELAY.md.

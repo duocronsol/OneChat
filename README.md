@@ -102,3 +102,11 @@ bench restart
 ## License
 
 [GNU Affero General Public License v3.0](license.txt) · Copyright (c) 2025–2026 OneBook
+
+### Internal calling and shared STUN/TURN
+
+For managed single-command install/migration with one shared host relay,
+existing TURN adoption, and Frappe Meet coexistence, see
+[Shared media relay setup](docs/SHARED_MEDIA_RELAY.md). Ordinary app install
+and migrate discover an enrolled relay automatically; privileged host
+provisioning belongs to the reviewed administrator setup entrypoint.
