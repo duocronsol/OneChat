@@ -210,3 +210,16 @@ A pending request is NOT verified ownership or active consent; no
 delivery or call routing is authorized. Verification webhook, durable
 single-use proof, uniqueness, verified lifecycle and conversation consent
 remain prerequisites to UNI-07 DM sync. No automatic contact merge.
+
+### Self-service ownership proof and stable realtime experience
+UNI-06 / TEL-29 now includes persisted one-time inbound proof initiated
+from agent Profile. Provider signature, exact account/phone/business and
+registered sender binding, expiration, replay rejection, account-serialized
+ownership uniqueness and revocation are enforced. Existing inbox/flow
+ingestion excludes reserved proof control messages. Ownership verification
+does not authorize mobile calling or message mirroring. Real handset and
+provider acceptance remain required. Shared list/timeline and call controls
+now reconcile background snapshots without recurring skeletons or clearing
+drafts on ordinary transient failures; explicit access revocation still
+clears immediately. Keep these stable-refresh conventions for all future
+conversation and call UI work.

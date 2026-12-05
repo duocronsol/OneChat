@@ -1405,3 +1405,25 @@ fresh-transaction recovery, ICE claim/membership/read-only and sparse
 heartbeat integration checks, existing hold/DND/role/lifecycle checks
 and production build passed. Actual two-agent browser audio UAT pending.
 No schema, global database settings, provider or Meet changes.
+
+### Self-service WhatsApp proof and stable background refresh
+Agent profile now issues a five-minute single-use challenge, opens the
+official business WhatsApp chat with a prefilled control message, and
+checks verification status silently. Inbound proof requires exact sender,
+phone ID, business ID and account-specific signed webhook, a current
+challenge and an eligible registered agent. Account lock serializes
+ownership uniqueness; revoke/re-register invalidates proof. Control
+messages are excluded from inbox and flow ingestion. No outbound delivery
+or call routing is enabled by verification. No provider calls during tests.
+
+Loaded empty internal sections no longer flash skeletons; authoritative
+keyed snapshots preserve unchanged rows, timeline and drafts on transient
+errors; access revocation clears immediately and stale views have bounded
+retention. Softphone, internal-call status and WhatsApp call queue/notice
+refreshes do not show ordinary background loading states. Reconnect
+revalidates without clearing drafts; explicit access revocation retained.
+470 Python / 60 frontend tests, isolated additive schema and endpoint
+ownership/replay/duplicate/withdrawal checks with synthetic signature
+adapter, production build passed. Portal preflight found one configured
+active WhatsApp account and no active calls. Actual handset proof and
+authenticated browser visual/audio acceptance remain open.
