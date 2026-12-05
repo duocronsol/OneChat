@@ -246,3 +246,17 @@ message-window and quota gates, authenticated webhook adapter and inbound
 dedupe, abandoned-claim reconciliation and race/handset testing remain
 required before UNI-09. Do not interpret a stored consent as permission
 to activate mirroring.
+
+### UNI-08 transactional enqueue / signed text reply increment
+The new native text creation path invokes a closed-gate transactional
+enqueue hook. Existing nonce replay returns before enqueue; attachments
+and earlier messages are not backfilled. Signed inbound text adapter
+parses provider bytes, verifies account-specific HMAC and exact business/
+phone, uses ledger quote correlation and account-scoped hashed event key,
+inserts one canonical reply and plans only the other recipient. Invalid
+known quotes are blocked; unrelated traffic remains unrelated. Adapter is
+not connected to live webhook; transport gate is hard closed. 475 Python
+tests and disposable signed-envelope, atomic rollback, deduplication,
+revocation and no-echo checks passed. Provider approval/windows, activation
+boundary, dispatch worker, per-event routing integration, stale claim
+reconciliation, delivery UI and handset acceptance remain required.

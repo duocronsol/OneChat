@@ -1460,3 +1460,24 @@ atomic creation-time enqueue, verified provider eligibility and messaging
 windows, signed receipt/reply adapter with inbound event dedupe, crash/
 uncertain-send reconciliation, dispatch/revocation race and actual
 handset acceptance. No backfill of messages created before activation.
+
+### UNI-08 — transactional enqueue and signed inbound text adapter
+New canonical native text messages call a transactional mirror enqueue
+hook after insert; duplicate client nonce returns before enqueue, no
+backfill, attachments excluded. Release gate hard closed; no configuration
+switch can activate it in this increment. Signed inbound adapter parses
+authenticated provider bytes, binds exact phone/business/account secret,
+correlates known quoted deliveries and checks current sender/consent/
+membership. Account-scoped inbound ID hashes deduplicate canonical replies;
+only other recipient gets a delivery plan for WhatsApp-origin replies.
+Known invalid/revoked quotes are classified blocked, ordinary unrelated
+messages classified unrelated; adapter is not wired into the live webhook.
+Receipt handling is monotonic. 475 standalone Python tests and disposable
+DB checks passed including real synthetic HMAC signatures, wrong secret/
+account/phone/sender, replay, no echo, rollback of event and delivery
+together, no backlog and revoked quote. All synthetic rows rolled back.
+No schema, frontend, live webhook or provider changes. Next: per-account
+activation/consent boundary, provider eligibility and window/quotas,
+bounded dispatch worker and crash reconciliation, fresh dispatch checks,
+safe per-event webhook integration with existing customer path, visible
+delivery states and physical handset acceptance.
