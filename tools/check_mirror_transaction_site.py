@@ -38,7 +38,7 @@ def run():
             signature="sha256="+hmac.new(key.encode(),raw,hashlib.sha256).hexdigest()
             return x.ingest_signed(raw,signature)
         assert envelope({"id":"wamid.off","type":"text"})==[]
-        with patch.object(x,"enabled",return_value=True),patch.object(cls,"get_password",return_value=secret):
+        with patch.object(x,"enabled",return_value=True),patch.object(cls,"get_password",return_value=secret),patch("onechat.collaboration.mirror_worker.account_approved",return_value=True):
             assert activity.post(thread,a,"Closed gate",nonce)["name"]==old
             assert not frappe.db.count(m.DOCTYPE,{"activity":old})
             nonce2=secrets.token_hex(16)
@@ -56,8 +56,10 @@ def run():
             recipient=next(r.name for r in ids if frappe.db.get_value(t.IDENTITY,r.recipient,"user")==b)
             assert m.finish(recipient,m.claim(recipient),outcome="Submitted",provider_id="wamid.quote")
             reply={"id":"wamid.reply","from":"12025550102","type":"text","text":{"body":"Reply from WhatsApp"},"context":{"id":"wamid.quote"}}
-            assert envelope(reply,key="wrong-secret")==[]
-            assert envelope(reply,business="other")==[]
+            for invalid in ({"key":"wrong-secret"},{"business":"other"}):
+                try:envelope(reply,**invalid)
+                except frappe.PermissionError:pass
+                else:raise AssertionError("Account mismatch accepted")
             assert envelope(reply,phone="other")==[]
             assert envelope(dict(reply,**{"from":"12025550101"}))==["blocked"]
             assert envelope(dict(reply,context={}))==["unrelated"]
