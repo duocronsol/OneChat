@@ -60,3 +60,12 @@ def after_sync():
             print("OneChat calling: local WebRTC negotiation not ready; check deployment network permissions and ICE.")
     except Exception:
         print("OneChat calling: deployment preflight unavailable; check account calling readiness.")
+
+    # A host administrator provisions the shared service once. Install/migrate
+    # discovers it without running privileged commands or copying credentials.
+    try:
+        from onechat.calling.managed_relay import current
+        relay=current()
+        print("OneChat internal relay: " + relay["source"] + " (see internal calling readiness).")
+    except Exception:
+        print("OneChat internal relay: readiness unavailable.")

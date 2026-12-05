@@ -7,6 +7,7 @@
       </div>
       <Badge :theme="result?.enabled?'green':'gray'" :label="result?.enabled?__('Available'):__('Not ready')" />
     </div>
+    <p v-if="result?.checks" class="mt-2 text-xs text-ink-gray-6">{{ __(sourceLabels[result.relay_source]||'Relay source unavailable') }}</p>
     <div v-if="result?.checks" class="mt-3 divide-y divide-outline-gray-1">
       <div v-for="check in rows" :key="check.key" class="flex items-center justify-between gap-3 py-2 text-sm">
         <span>{{ __(check.label) }}</span>
@@ -30,6 +31,7 @@ import {readinessLabel} from '@/utils/internalCallReadiness'
 import {testRelay} from '@/utils/relayProbe'
 const result=ref(null),busy=ref(false),testing=ref(false),error=ref(''),probe=ref('untested')
 const labels={collaboration:'Internal collaboration',session_schema:'Call-session database',relay_configured:'Authenticated TURN configuration',activation:'Internal call activation',emergency_stop:'Emergency stop off',registered:'Enabled agent account',extension:'Assigned extension'}
+const sourceLabels={host:'Using shared host STUN/TURN service',site:'Using explicitly configured site TURN service',site_incomplete:'Explicit site TURN configuration is incomplete',missing:'Host relay provisioning is required'}
 const probeLabels={allocated:'Relay candidate obtained from this browser.',relay_missing:'Media relay not configured.',paused:'Calling is paused.',unsupported:'Secure WebRTC browser required.',no_relay:'No relay candidate received.',failed:'Relay allocation failed. Check configuration, firewall and network.',cancelled:'Test cancelled.'}
 const rows=computed(()=>Object.entries(result.value?.checks||{}).filter(([key])=>labels[key]).map(([key,value])=>({key,label:labels[key],ok:key==='emergency_stop'?!value:!!value})))
 let generation=0,controller,alive=true
