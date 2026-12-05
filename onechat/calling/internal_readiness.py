@@ -65,5 +65,5 @@ def relay_probe():
         return {"state":"paused","ice_servers":[]}
     from onechat.calling.managed_relay import current
     relay=current()
-    servers=turn.probe_servers(relay["turn"],relay["secret"],frappe.session.user)
+    servers=turn.probe_servers(relay["turn"],relay["secret"],str(frappe.local.site)+":"+frappe.session.user)
     return {"state":"configured" if servers else "relay_missing","ice_servers":servers}

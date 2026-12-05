@@ -13,7 +13,7 @@ def configured_ice(user):
     from onechat.calling.turn import ice_servers
     from onechat.calling.managed_relay import current
     relay=current()
-    return ice_servers(relay["stun"],relay["turn"],relay["secret"],user)
+    return ice_servers(relay["stun"],relay["turn"],relay["secret"],str(frappe.local.site)+":"+user)
 
 def ready():
     from onechat.calling.internal_readiness import status_for
