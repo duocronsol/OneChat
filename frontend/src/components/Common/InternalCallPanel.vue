@@ -11,6 +11,7 @@
       <ErrorMessage :message="error"/>
       <p v-if="held" class="mt-2 text-sm text-ink-gray-6" role="status">{{ selfHeld && active.peer_held ? __('Both agents have paused this call.') : selfHeld ? __('You have paused this call.') : __('The other agent has paused this call.') }}</p>
       <ErrorMessage :message="holdError ? __(holdError) : ''"/>
+      <Button v-if="holdError && holdIntent!==null" class="mt-1" variant="subtle" :label="holdIntent?__('Retry hold'):__('Retry resume')" :loading="holdBusy" @click="api.retryHold()"/>
       <audio ref="audio" v-show="expanded && !held" autoplay playsinline controls class="mt-2 w-full"/>
       <Button v-if="expanded && playbackBlocked && !held" class="mt-2 w-full" variant="subtle" :label="__('Play remote audio')" @click="playAudio"/>
       <div v-if="expanded && active.status==='Connected'" class="mt-2">
@@ -50,7 +51,7 @@ import {ringIncoming} from '@/data/notifications'
 import {elapsedLabel,selectAudioOutput} from '@/utils/internalMediaControls'
 import {translate as __} from '@/translation'
 const router=useRouter(),api=useInternalCall()
-const {incoming,active,busy,muted,remote,error,accept,reject,end,toggleMute,microphones,microphone,speakers,quality,switching,mediaError,elapsed,toggleHold,holdBusy,holdError,held,selfHeld}=api
+const {incoming,active,busy,muted,remote,error,accept,reject,end,toggleMute,microphones,microphone,speakers,quality,switching,mediaError,elapsed,toggleHold,holdBusy,holdError,holdIntent,held,selfHeld}=api
 const audio=ref(null),expanded=ref(true),playbackBlocked=ref(false)
 const speaker=ref(''),outputBusy=ref(false),outputError=ref('')
 const supportsOutput=computed(()=>typeof audio.value?.setSinkId==='function')

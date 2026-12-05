@@ -15,7 +15,7 @@ function create(){
   const enabled=ref(false),reason=ref('unavailable'),checking=ref(false),active=ref(null),incoming=ref(null),busy=ref(false),muted=ref(false),remote=shallowRef(null),error=ref('')
   const microphones=ref([]),microphone=ref(''),switching=ref(false),mediaError=ref(''),elapsed=ref(0)
   const speakers=ref([]),quality=ref(null)
-  const holdBusy=ref(false),holdBlocked=ref(false),holdError=ref('')
+  const holdBusy=ref(false),holdBlocked=ref(false),holdError=ref(''),holdIntent=ref(null)
   const held=computed(()=>holdPaused(active.value,holdBlocked.value))
   const selfHeld=computed(()=>!!(active.value?.self_held||holdBlocked.value))
   let connectedSince=0,deviceEpoch=0,lastSample=0,previousStats=null,statsPending=false
@@ -27,7 +27,7 @@ function create(){
     if(peer){peer.ontrack=null;peer.close()}peer=null
     stream?.getTracks().forEach(t=>t.stop());stream=null;remote.value=null
     active.value=null;incoming.value=null;device=null;busy.value=false;muted.value=false;offerSent=false;answerSent=false;lastOk=0;disconnectedAt=0
-    microphones.value=[];microphone.value='';switching.value=false;mediaError.value='';elapsed.value=0;connectedSince=0;speakers.value=[];quality.value=null;previousStats=null;lastSample=0;statsPending=false;deviceEpoch++;holdBusy.value=false;holdBlocked.value=false;holdError.value=''
+    microphones.value=[];microphone.value='';switching.value=false;mediaError.value='';elapsed.value=0;connectedSince=0;speakers.value=[];quality.value=null;previousStats=null;lastSample=0;statsPending=false;deviceEpoch++;holdBusy.value=false;holdBlocked.value=false;holdError.value='';holdIntent.value=null
   }
   let statusEpoch=0
   async function status(){
@@ -165,12 +165,11 @@ function create(){
   }
   function applyGate(){applyAudioGate(stream,remote.value,active.value,muted.value,holdBlocked.value)}
   function toggleMute(){if(!stream)return;muted.value=!muted.value;applyGate()}
-  async function toggleHold(){
+  async function setHold(desired){
     const row=active.value,g=generation
     if(!row||row.status!=='Connected'||holdBusy.value)return
-    const desired=!selfHeld.value
     // Stop sending and playing audio immediately; never resume on an uncertain RPC.
-    holdBusy.value=true;holdBlocked.value=true;holdError.value='';applyGate()
+    holdBusy.value=true;holdBlocked.value=true;holdIntent.value=desired;holdError.value='';applyGate()
     try{
       const next=await rpc('set_hold',{name:row.name,token:device,held:desired?1:0,revision:row.hold_revision||0})
       if(g!==generation)return
@@ -180,10 +179,10 @@ function create(){
         holdError.value='Call hold changed. Please retry or resume.'
         return
       }
-      holdBlocked.value=false;applyGate()
-    }catch{if(g===generation)holdError.value='Hold update was not confirmed. Audio remains paused; use Resume to retry.'}
+      holdBlocked.value=false;holdIntent.value=null;applyGate()
+    }catch{if(g===generation)holdError.value='Hold update was not confirmed. Audio remains paused; retry the request or explicitly resume.'}
     finally{if(g===generation)holdBusy.value=false}
   }
-  return {enabled,reason,checking,active,incoming,busy,muted,remote,error,microphones,microphone,speakers,quality,switching,mediaError,elapsed,refreshDevices,selectMicrophone,status,refresh,revoke,start,accept,reject,tick,toggleMute,toggleHold,holdBusy,holdError,held,selfHeld,cleanup,end:()=>active.value&&finish(endOp(active.value))}
+  return {enabled,reason,checking,active,incoming,busy,muted,remote,error,microphones,microphone,speakers,quality,switching,mediaError,elapsed,refreshDevices,selectMicrophone,status,refresh,revoke,start,accept,reject,tick,toggleMute,toggleHold:()=>setHold(!selfHeld.value),retryHold:()=>holdIntent.value!==null&&setHold(holdIntent.value),holdBusy,holdError,holdIntent,held,selfHeld,cleanup,end:()=>active.value&&finish(endOp(active.value))}
 }
 export function useInternalCall(){return instance||(instance=create())}

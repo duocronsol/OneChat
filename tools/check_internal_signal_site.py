@@ -30,6 +30,7 @@ def run():
             row=sig.start(b["extension"],nonce,token_a)
             name=row["name"]
             assert row["thread"] and row["role"]=="caller"
+            deny(lambda:sig.set_hold(name,token_a,1,0))
             assert sig.start(b["extension"],nonce,token_a)["name"]==name
             deny(lambda:sig.start(b["extension"],nonce,other))
             deny(lambda:sig.poll(name,other))
@@ -63,7 +64,29 @@ def run():
                     assert sig.poll(name,token_a)["description"]==AUDIO
                     assert sig.poll(name,token_a,media=1)["status"]=="Connected"
                     assert not cache.rows
-                    assert sig.action(name,token_a,"hangup")["status"]=="Completed"
+                    deny(lambda:sig.set_hold(name,other,1,0))
+                    held=sig.set_hold(name,token_a,1,0)
+                    assert held["self_held"] and not held["peer_held"] and held["hold_revision"]==1
+                    assert held["status"]=="Connected"
+                    assert reservations.capacity_conflict(A,"",now_datetime(),locking=True) is not None
+                    assert sig.set_hold(name,token_a,0,0)["self_held"]
+                    frappe.set_user(C)
+                    deny(lambda:sig.set_hold(name,other,0,1))
+                    frappe.set_user(B)
+                    assert sig.poll(name,token_b)["peer_held"]
+                    both=sig.set_hold(name,token_b,1,1)
+                    assert both["self_held"] and both["peer_held"] and both["hold_revision"]==2
+                    frappe.set_user(A)
+                    resumed=sig.set_hold(name,token_a,0,2)
+                    assert not resumed["self_held"] and resumed["peer_held"]
+                    frappe.set_user(B)
+                    resumed=sig.set_hold(name,token_b,0,3)
+                    assert not resumed["self_held"] and not resumed["peer_held"] and resumed["hold_revision"]==4
+                    frappe.set_user(A)
+                    assert sig.set_hold(name,token_a,1,4)["self_held"]
+                    final=sig.action(name,token_a,"hangup")
+                    assert final["status"]=="Completed" and not final["self_held"] and not final["peer_held"]
+                    print("participant_owned_hold_revision_conflict_capacity_and_terminal_cleanup",True)
                     assert sig.poll(name,token_a)["status"]=="Completed"
                     assert reservations.capacity_conflict(A,"",now_datetime(),locking=True) is None
             print("site_gate_device_claim_role_isolation_immutable_signal_two_reports_hangup",True)
