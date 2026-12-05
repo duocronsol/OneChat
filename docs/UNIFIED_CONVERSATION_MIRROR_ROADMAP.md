@@ -260,3 +260,15 @@ tests and disposable signed-envelope, atomic rollback, deduplication,
 revocation and no-echo checks passed. Provider approval/windows, activation
 boundary, dispatch worker, per-event routing integration, stale claim
 reconciliation, delivery UI and handset acceptance remain required.
+
+### UNI-08 / UNI-03 four delivery preparation increments
+Dormant outbound worker, signed timestamp window evidence, explicit
+account allowlist, closed-gate webhook integration and permission-scoped
+DM delivery indicators implemented. 478 Python, 61 frontend, isolated
+signed envelope/real-schema and production build passed. Actual Graph
+traffic not tested; no scheduler or active delivery. Worker requires a
+durable quota reservation implementation before activation. Abandoned
+claim/early receipt reconciliation, final revocation-race policy,
+activation boundary and provider-approved handset pilot remain release
+gates. UI labels reflect ledger states, not inferred delivery. Retain
+customer workflows and silent background timeline reconciliation.
