@@ -57,7 +57,7 @@ def eligible(doc,row,activity):
         and row.recipient in valid and row.endpoint_revision==valid[row.recipient][0])
 
 
-def plan(thread,activity,expected_epoch):
+def plan(thread,activity,expected_epoch,*,source=None):
     """Internal-only candidate planning, two endpoints for a OneChat message.
     Caller must supply the epoch captured at creation, not a later epoch.
     No active transport is wired to this function in this release.
@@ -67,8 +67,10 @@ def plan(thread,activity,expected_epoch):
     if not settings or type(expected_epoch) is not int or settings.epoch!=expected_epoch:return []
     a=event(doc,activity)
     if not a or a.thread!=thread or a.kind!="Message" or a.activity_seq<=settings.boundary or a.actor_identity not in valid:return []
+    if source is not None and source!=a.actor_identity:return []
     result=[]
     for recipient,binding in sorted(valid.items()):
+        if recipient==source:continue
         name=delivery_key(thread,activity,recipient,expected_epoch)
         if not frappe.db.exists(DOCTYPE,name):
             frappe.get_doc(dict(doctype=DOCTYPE,record_key=name,thread=thread,activity=activity,
