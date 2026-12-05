@@ -71,7 +71,7 @@
       </div>
       <div v-if="detail?.can_post===false" class="shrink-0 border-t p-3 text-center text-sm text-ink-gray-5">{{ __('Both participants must reopen this direct conversation before sending.') }}</div>
       <div v-else-if="detail" class="shrink-0 bg-surface-base px-3 pb-3 pt-1 sm:px-6 sm:pb-4">
-        <div class="mx-auto max-w-3xl rounded-xl border border-outline-gray-2 bg-surface-base shadow-sm transition-colors focus-within:border-outline-gray-4">
+        <ConversationComposerFrame class="mx-auto max-w-3xl">
           <div v-if="replyTo || mentionUsers.length || pendingFile || recorder.recording.value" class="space-y-2 px-3 pt-3">
             <div v-if="replyTo" class="flex items-center gap-2 rounded-md border-l-2 border-outline-gray-4 bg-surface-gray-2 px-3 py-2">
               <span class="lucide-reply size-4 shrink-0 text-ink-gray-5" aria-hidden="true"/>
@@ -97,8 +97,7 @@
           <textarea ref="composerInput" v-model="draft" rows="1" maxlength="4000" :aria-label="__('Message')" :placeholder="composerPlaceholder"
             class="block min-h-[56px] max-h-[180px] w-full resize-none rounded-t-xl border-0 bg-transparent px-3 py-3 text-sm leading-6 text-ink-gray-9 placeholder:text-ink-gray-5 focus:outline-none focus:ring-0 disabled:opacity-60"
             :disabled="sending" @keydown="composerKeydown" @paste="pasteAttachment"/>
-          <div class="flex min-w-0 items-center justify-between gap-2 px-2 pb-2">
-            <div class="flex min-w-0 items-center gap-0.5">
+          <template #tools>
               <input v-if="attachmentsEnabled" ref="fileInput" type="file" class="hidden" :accept="ATTACHMENT_ACCEPT" @change="chooseFile"/>
               <Button v-if="attachmentsEnabled" variant="ghost" icon="lucide-paperclip" :label="__('Attach file')" :tooltip="__('Attach file')" :disabled="sending||recorder.recording.value||recorder.requesting.value||!!pendingFile" @click="fileInput?.click()"/>
               <Button v-if="attachmentsEnabled" variant="ghost" icon="lucide-mic" :label="__('Record voice message')" :tooltip="microphoneBusy?__('Microphone is in use by a call'):__('Record voice message')" :disabled="sending||recorder.recording.value||recorder.requesting.value||!!pendingFile||microphoneBusy" @click="recorder.start"/>
@@ -106,13 +105,12 @@
                 <Button variant="ghost" icon="lucide-at-sign" :label="__('Mention a member')" :tooltip="__('Mention a member')" :disabled="sending||!mentionOptions.length" />
               </Dropdown>
               <span v-if="draft.length>=3600" class="text-2xs tabular-nums text-ink-gray-5">{{ draft.length }}/4000</span>
-            </div>
-            <div class="flex shrink-0 items-center gap-3">
+          </template>
+          <template #actions>
               <span class="hidden text-2xs text-ink-gray-5 lg:inline">{{ __('Shift + Enter for a new line') }}</span>
-              <Button class="!rounded-lg" icon-left="lucide-send" variant="solid" :label="__('Send')" :loading="sending" :disabled="!canSend" @click="send" />
-            </div>
-          </div>
-        </div>
+              <Button class="!rounded-lg" icon-left="lucide-send-horizontal" variant="solid" :label="__('Send')" :loading="sending" :disabled="!canSend" @click="send" />
+          </template>
+        </ConversationComposerFrame>
       </div>
     </section>
     <div v-else-if="!compact" class="flex flex-1 items-center justify-center p-6 text-center text-sm text-ink-gray-5">{{ __('Choose an internal conversation or start a new one.') }}</div>
@@ -229,6 +227,7 @@ import { useRoute, useRouter } from 'vue-router'
 import { Avatar, Badge, Button, Dropdown, ErrorMessage, FormControl, call } from 'frappe-ui'
 import AppHeader from '@/components/Layouts/AppHeader.vue'
 import ConversationList from '@/components/Inbox/ConversationList.vue'
+import ConversationComposerFrame from '@/components/Inbox/ConversationComposerFrame.vue'
 import {internalInbox,loadInternal,refreshInternalCounts} from '@/data/internalInbox'
 import {inbox,startInbox,setFilters,setActive} from '@/data/inbox'
 import ResponsiveDialog from '@/components/Common/ResponsiveDialog.vue'
