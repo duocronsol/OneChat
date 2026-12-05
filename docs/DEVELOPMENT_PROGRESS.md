@@ -1317,3 +1317,29 @@ passed with all synthetic rows rolled back. 436 standalone Python tests and
 49 frontend tests passed; Vite/PWA build completed (132 precache entries;
 outer Gateway job timed out after build output, artifacts checked separately).
 Physical audio/device UAT, call waiting and DND remain pending.
+
+### Internal composer UX and TEL-09 call presence — 2026-12-05
+
+Thirteen implementation/verification increments:
+1. Consolidate internal message composer into one Frappe UI surface.
+2. Auto-grow the textarea with bounded height.
+3. Responsive toolbar and labeled Send action.
+4. Quoted reply context and focus.
+5. Attachment, mention and voice-note previews.
+6. Image-only clipboard paste, retaining ordinary text paste.
+7. IME-safe Enter and Shift+Enter behavior.
+8. Persistent local composer errors and protect pending send context.
+9. Self-service DND for new incoming internal calls only.
+10. Server-side DND gate serialized with new call creation.
+11. Cross-transport call capacity presence, including held calls/leases.
+12. Refresh phonebook presence and disable unavailable dial targets.
+13. Additive extension schema migration, authorization and regression tests.
+
+439 standalone Python and 53 frontend tests passed, isolated database
+migration and DND/hold/busy/participant security checks passed, with all
+synthetic rows rolled back. Production Vite/PWA build succeeded (132 precache
+entries). No WhatsApp routing or Meet settings changed. Presence is an
+advisory capacity snapshot, not verified online status. DND does not end
+existing calls or change messaging/WhatsApp availability. Physical device
+audio and authenticated browser visual acceptance remain open. Call waiting
+and transfer are not enabled.
