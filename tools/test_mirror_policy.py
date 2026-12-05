@@ -39,6 +39,8 @@ class MirrorTest(unittest.TestCase):
         args=dict(kind="group",mode="native_group",participants=(A,B,C))
         self.assertEqual(self.plan(**args).state,"group_not_ready")
         self.assertEqual(self.plan(**args,native_group_ready=True,roster_matches=True).state,"native_group_ready")
+        self.assertEqual(self.plan(**args,native_group_ready=True,roster_matches=True,source=A.identity).state,"ingest_only")
+        self.assertEqual(self.plan(mode="native_group",native_group_ready=True,roster_matches=True).state,"unsupported_mode")
         args["participants"]=(A,B,replace(C,joined=False))
         self.assertEqual(self.plan(**args,native_group_ready=True,roster_matches=True).state,"group_not_ready")
     def test_exact_reply_route_no_ambiguity_or_old_epoch(self):

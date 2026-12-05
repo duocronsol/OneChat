@@ -370,3 +370,16 @@ provider calling permission required. Make-before-break, atomic winner and
 loser cleanup, preserve capacity/thread/identity, no number leakage or
 automatic live activation; provider approval and actual media acceptance
 per context are separate release gates.
+
+## Unified conversation architecture — user priority 2026-12-05
+Follow docs/UNIFIED_CONVERSATION_MIRROR_ROADMAP.md UNI-01–15. Shared
+conversation interface and capability adapters, preserve all existing
+provider/contact and native features, IDs, histories, permissions and
+flows. Identity is not transport. Verified agent binding, explicit
+reconciliation, DM forward-only consented sync with audit epochs,
+explicit group replica mode, mixed groups default requested mirror with
+external indicator, community/topic channels. Official provider APIs only,
+no private notes or history export, no guessed routes, no silent fallback,
+actual provider capability/consent/roster gates and distinct delivery
+status. Keep new delivery modes disabled until durable coordinator,
+verified ownership, provider eligibility and acceptance tests are ready.

@@ -1352,3 +1352,14 @@ handoff contracts. 14 new standalone tests passed. No live signaling,
 provider requests, settings UI or schema change; outbound BIC and media
 bridging approval/qualification remain required, as do persistent
 coordinator and profile verification. Existing calls untouched.
+
+### UNI-01–15 conversation unification and WhatsApp mirror foundation
+Shared ConversationComposerFrame used by both contact and native
+composers; existing external handlers retained, neutral Contact
+conversations heading, common IME-safe send behavior. Pure mirror policy
+with verified/consented membership, forward-only epoch, local-only
+content, native roster, echo prevention, delivery-window and exact
+account/sender/quote matching gates. Eight new Python tests; roadmap
+UNI-01–15, AGENTS.md and collaboration roadmap updated. No new persisted
+settings, no live provider delivery or data reclassification. Full
+authenticated visual, feature parity and provider acceptance remain open.

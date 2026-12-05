@@ -245,3 +245,13 @@ No persistent private previews or roster data in local storage.
 Acceptance: busy DMs cannot starve channel/group pages; revoked rows
 and stale responses cannot reappear; keyboard/mobile and separate
 ordinary-agent browser acceptance remain required.
+
+### Unified conversation and WhatsApp replica priority — 2026-12-05
+See [Unified conversation mirror roadmap](UNIFIED_CONVERSATION_MIRROR_ROADMAP.md)
+UNI-01–15. Common customer/native UI and action capability, identity
+separate from provider origin, consented DM sync, optional internal replica
+groups, mixed groups with external participant badge, community topics.
+Preserve all existing customer functions and native membership permissions;
+no destructive contact/message migration, no automatic export of history,
+no unsupported personal WhatsApp API. Prioritize verified endpoints with
+TEL-29 and roll out capability-gated, forward-only mirroring.

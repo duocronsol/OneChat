@@ -83,11 +83,15 @@ def delivery_plan(*, kind, mode, participants, enabled, epoch, event_epoch,
         # No partial group membership or unexpected audience expansion.
         return Plan("consent_or_identity_pending")
     if mode=="native_group":
+        if kind!="group":
+            return Plan("unsupported_mode")
         # The provider capability check owns the actual group limit including
         # the business account. Do not assume an exact count from this helper.
         if not native_group_ready or not roster_matches or not all(p.joined for p in members):
             return Plan("group_not_ready")
-        return Plan("native_group_ready")
+        # A provider group message is already visible on WhatsApp.
+        # Ingest once; never post it back to the same group.
+        return Plan("ingest_only" if source is not None else "native_group_ready")
     # Relay is a separate explicitly approved mode, never an implicit fallback.
     # A WhatsApp-origin sender already sees their own outgoing message.
     recipients=tuple(p for p in members if p.identity!=source)
