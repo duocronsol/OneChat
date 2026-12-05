@@ -105,3 +105,11 @@ provider request, new database schema or actual ringing. A real coordinator
 must persist state under locks, recheck eligibility and authorization at
 claim/commit, bind each event to account/session/leg, and dispatch teardown
 idempotently. The pure contracts are not evidence of live race safety.
+
+### Shared identity verification foundation (UNI-06 / TEL-29)
+Read-only explicit contact-link review and endpoint challenge primitives
+implemented in collaboration.identity_review and endpoint_verification.
+The same site/account/agent/sender proof will support both messaging and
+calling. Existing CRM links remain unverified candidates. Persistence,
+one-time transactional consumption, provider-authenticated proof, consent,
+revocation and profile settings remain required before any live endpoint use.
