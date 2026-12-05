@@ -14,6 +14,16 @@ def deny(fn):
     try:fn()
     except frappe.PermissionError:return
     raise AssertionError("Expected permission denial")
+def denied_dnd(fn):
+    try:fn()
+    except frappe.ValidationError as exc:
+        assert "Do Not Disturb" in str(exc)
+        return
+    raise AssertionError("DND target accepted an incoming dial")
+
+def directory_row(user):
+    return next(r for r in extensions.directory()["rows"] if r["user"]==user)
+
 def run():
     users=[r for r in extensions.directory()["rows"] if r["extension"] and t.registered(r["user"])]
     a,b,c=users[:3]
@@ -25,11 +35,25 @@ def run():
     try:
         with patch.object(sig,"ready",return_value=True),patch.object(sig,"notice"),patch.object(frappe,"publish_realtime"):
             for u in (A,B):frappe.db.set_value("OneChat User",{"user":u},"availability","Available",update_modified=False)
+            frappe.set_user(B)
+            original=frappe.db.get_value("OneChat User",{"user":B},"availability")
+            assert extensions.set_internal_dnd(1)=={"internal_dnd":True}
+            assert directory_row(B)["internal_dnd"] is True
+            assert frappe.db.get_value("OneChat User",{"user":B},"availability")==original
             frappe.set_user(A)
+            target=directory_row(B)
+            assert target["call_presence"]=="Do not disturb" and "internal_dnd" not in target
+            denied_dnd(lambda:sig.start(b["extension"],secrets.token_hex(16),token_a))
+            frappe.set_user(B)
+            assert extensions.set_internal_dnd(0)=={"internal_dnd":False}
+            frappe.set_user(A)
+            assert directory_row(B)["call_presence"]=="Available"
+            print("self_dnd_privacy_incoming_gate_whatsapp_availability_unchanged",True)
             nonce=secrets.token_hex(16)
             row=sig.start(b["extension"],nonce,token_a)
             name=row["name"]
             assert row["thread"] and row["role"]=="caller"
+            assert directory_row(B)["call_presence"]=="Busy"
             deny(lambda:sig.set_hold(name,token_a,1,0))
             assert sig.start(b["extension"],nonce,token_a)["name"]==name
             deny(lambda:sig.start(b["extension"],nonce,other))
@@ -68,6 +92,7 @@ def run():
                     held=sig.set_hold(name,token_a,1,0)
                     assert held["self_held"] and not held["peer_held"] and held["hold_revision"]==1
                     assert held["status"]=="Connected"
+                    assert directory_row(B)["call_presence"]=="Busy"
                     assert reservations.capacity_conflict(A,"",now_datetime(),locking=True) is not None
                     assert sig.set_hold(name,token_a,0,0)["self_held"]
                     frappe.set_user(C)
@@ -89,6 +114,8 @@ def run():
                     print("participant_owned_hold_revision_conflict_capacity_and_terminal_cleanup",True)
                     assert sig.poll(name,token_a)["status"]=="Completed"
                     assert reservations.capacity_conflict(A,"",now_datetime(),locking=True) is None
+                    assert directory_row(B)["call_presence"]=="Available"
+                    print("directory_busy_includes_ringing_held_and_clears_on_hangup",True)
             print("site_gate_device_claim_role_isolation_immutable_signal_two_reports_hangup",True)
     finally:
         frappe.set_user("Administrator");frappe.db.rollback()

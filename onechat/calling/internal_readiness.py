@@ -12,10 +12,10 @@ def checks(user):
     from onechat.calling.managed_relay import current
     relay=current()
     schema=bool(frappe.db.table_exists(internal_sessions.DOCTYPE)
-        and all(frappe.db.has_column(internal_sessions.DOCTYPE,f) for f in SESSION_FIELDS))
+        and all(frappe.db.has_column(internal_sessions.DOCTYPE,f) for f in SESSION_FIELDS)
+        and frappe.db.table_exists(extensions.DOCTYPE) and frappe.db.has_column(extensions.DOCTYPE,"internal_dnd"))
     registered=bool(internal_sessions._registered(user))
     extension=bool(registered and frappe.db.table_exists(extensions.DOCTYPE)
-        and frappe.db.has_column(extensions.DOCTYPE,"internal_dnd")
         and frappe.db.get_value(extensions.DOCTYPE,user,"extension"))
     return {
         "collaboration":bool(threads.enabled()),

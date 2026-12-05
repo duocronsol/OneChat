@@ -93,6 +93,7 @@
               <Button size="sm" variant="solid" :label="__('Stop')" @click="recorder.stop"/>
             </div>
           </div>
+          <ErrorMessage v-if="composerError" class="px-3 pt-2" :message="composerError"/>
           <textarea ref="composerInput" v-model="draft" rows="1" maxlength="4000" :aria-label="__('Message')" :placeholder="composerPlaceholder"
             class="block min-h-[56px] max-h-[180px] w-full resize-none rounded-t-xl border-0 bg-transparent px-3 py-3 text-sm leading-6 text-ink-gray-9 placeholder:text-ink-gray-5 focus:outline-none focus:ring-0 disabled:opacity-60"
             :disabled="sending" @keydown="composerKeydown" @paste="pasteAttachment"/>
@@ -255,16 +256,18 @@ async function dialMember(){
   try{const member=detail.value?.members.find(m=>!m.self);if(!member)return;const result=await call('onechat.calling.extensions.directory');const target=result.rows.find(r=>r.user===member.user&&r.extension);if(!target)throw new Error('Agent extension is unavailable.');if(!canCallAgent(target))throw new Error(__(presenceMessage(target)||'Agent is unavailable.'));await internalCall.start(target.extension);if(internalCall.error.value)threadError.value=internalCall.error.value}catch(e){threadError.value=errorMessage(e)}
 }
 const detail=ref(null), timeline=ref([]), threadNext=ref(null), threadBusy=ref(false), threadError=ref('')
-const draft=ref(''), sending=ref(false), scroller=ref(null), composerInput=ref(null)
+const draft=ref(''), sending=ref(false), scroller=ref(null), composerInput=ref(null), composerError=ref('')
 const attachmentsEnabled=ref(false),pendingFile=ref(null),fileInput=ref(null),isVoiceNote=ref(false),voicePreview=ref('')
 function clearFile(){pendingFile.value=null;isVoiceNote.value=false;if(voicePreview.value)URL.revokeObjectURL(voicePreview.value);voicePreview.value='';sendAttempt=null}
 function setFile(file,voice=false){
-  if(!file||!file.size||file.size>MAX_ATTACHMENT_BYTES){threadError.value=__('Choose a file up to 4 MiB.');return}
+  if(!detail.value||detail.value.can_post===false||sending.value)return
+  if(!file||!file.size||file.size>MAX_ATTACHMENT_BYTES){composerError.value=__('Choose a file up to 4 MiB.');return}
+  composerError.value=''
   clearFile();pendingFile.value=file;isVoiceNote.value=voice
   if(voice)voicePreview.value=URL.createObjectURL(file)
 }
-function chooseFile(event){const file=event.target.files?.[0];event.target.value='';if(file&&!sending.value&&!pendingFile.value&&detail.value?.can_post!==false)setFile(file)}
-const recorder=useInternalRecorder(file=>setFile(file,true),e=>{threadError.value=errorMessage(e)})
+function chooseFile(event){const file=event.target.files?.[0];event.target.value='';if(file&&!sending.value&&!pendingFile.value&&detail.value&&detail.value.can_post!==false)setFile(file)}
+const recorder=useInternalRecorder(file=>setFile(file,true),e=>{composerError.value=errorMessage(e)})
 watch(microphoneBusy,v=>{if(v)recorder.cancel()})
 const composerPlaceholder=computed(()=>detail.value?.kind==='DM'?__('Message {0}').format(detail.value.title):detail.value?.kind==='Channel'?'# '+detail.value.title:__('Write a message…'))
 const canSend=computed(()=>!!detail.value&&detail.value.can_post!==false&&!sending.value&&!recorder.recording.value&&!recorder.requesting.value&&!!(draft.value.trim()||pendingFile.value))
@@ -273,7 +276,7 @@ watch([draft,composerInput],()=>nextTick(resizeComposer),{flush:'post'})
 function composerKeydown(event){if(!shouldSendOnEnter(event))return;event.preventDefault();if(canSend.value)void send()}
 function beginReply(row){if(sending.value)return;replyTo.value=row;nextTick(()=>composerInput.value?.focus())}
 function pasteAttachment(event){
-  if(!attachmentsEnabled.value||pendingFile.value||sending.value||recorder.recording.value||recorder.requesting.value)return
+  if(!detail.value||detail.value.can_post===false||!attachmentsEnabled.value||pendingFile.value||sending.value||recorder.recording.value||recorder.requesting.value)return
   const file=clipboardImage(event.clipboardData)
   if(!file)return
   event.preventDefault();setFile(file)
@@ -413,7 +416,7 @@ async function loadThread(more=false){
     joined=r.joined_seq
     detail.value=r.thread
     prefs.value={pinned:!!r.pinned,muted:!!r.muted}
-    if(changed){replyTo.value=null;mentionUsers.value=[];searchOpen.value=false;clearSearch();clearFile();recorder.cancel()}
+    if(changed){replyTo.value=null;mentionUsers.value=[];searchOpen.value=false;clearSearch();clearFile();recorder.cancel();composerError.value=''}
     const oldest=timeline.value[0]?.sequence
     timeline.value=mergeActivity(timeline.value,r.rows,joined)
     if(more||changed||!oldest||oldest>= (r.rows[0]?.sequence||0))threadNext.value=r.next
@@ -433,7 +436,7 @@ function refresh(){if(document.visibilityState==='visible')loadThread()}
 function revokeAccess(){
   ++generation;++expansionGeneration;++policyGeneration;creating.value=false;policyBusy.value=false;channelTeam.value='';channelTeams.value=[];channelsOpen.value=false;resetChannels()
   detail.value=null;timeline.value=[];threadNext.value=null;joined=null;marked=0
-  threadBusy.value=false;sending.value=false;sendAttempt=null;draft.value=''
+  threadBusy.value=false;sending.value=false;sendAttempt=null;draft.value='';composerError.value=''
   replyTo.value=null;mentionUsers.value=[];membersOpen.value=false
   expansionOpen.value=false;expansionChoices.value=[];expansionAttempt=null
   searchOpen.value=false;clearSearch();clearFile();recorder.cancel()
@@ -446,7 +449,7 @@ async function send(){
   const fingerprint=JSON.stringify({...request,voice:isVoiceNote.value})
   if(!sendAttempt||sendAttempt.fingerprint!==fingerprint||sendAttempt.file!==file)sendAttempt={fingerprint,file,request:{...request,nonce:nonce()}}
   const attempt=sendAttempt
-  sending.value=true
+  sending.value=true;composerError.value=''
   try{
     if(file){
       const encoded=await encodeAttachment(file)
@@ -457,7 +460,7 @@ async function send(){
     if(!alive||g!==generation)return
     if(draft.value.trim()===body){draft.value='';replyTo.value=null;mentionUsers.value=[]}
     clearFile();sendAttempt=null;await loadThread();await loadInternal(inbox)
-  }catch(e){if(g===generation)threadError.value=errorMessage(e)}
+  }catch(e){if(g===generation)composerError.value=errorMessage(e)}
   finally{if(g===generation){sending.value=false;await nextTick();if(g===generation&&window.matchMedia('(pointer: fine)').matches)composerInput.value?.focus()}}
 }
 async function directory(){
@@ -507,7 +510,7 @@ function changeMember(user,adding){
     catch(e){dialogError.value=errorMessage(e)}finally{dialogBusy.value=false}
   }})
 }
-watch(selected,()=>{++generation;expansionOpen.value=false;searchOpen.value=false;clearSearch();clearFile();recorder.cancel();replyTo.value=null;mentionUsers.value=[];prefs.value={pinned:false,muted:false};detail.value=null;timeline.value=[];threadNext.value=null;threadError.value='';draft.value='';joined=null;marked=0;threadBusy.value=false;sending.value=false;sendAttempt=null;membersOpen.value=false;loadThread()})
+watch(selected,()=>{++generation;expansionOpen.value=false;searchOpen.value=false;clearSearch();clearFile();recorder.cancel();replyTo.value=null;mentionUsers.value=[];prefs.value={pinned:false,muted:false};detail.value=null;timeline.value=[];threadNext.value=null;threadError.value='';composerError.value='';draft.value='';joined=null;marked=0;threadBusy.value=false;sending.value=false;sendAttempt=null;membersOpen.value=false;loadThread()})
 watch(()=>internalInbox.newDialog,v=>{if(v&&enabled.value)showCreate()})
 onMounted(async()=>{
   startInbox();setActive(null)

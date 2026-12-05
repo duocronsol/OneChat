@@ -114,7 +114,7 @@ def directory():
     guard()
     from onechat.calling.direct_agent import registered
     from onechat.workspace.session import is_admin
-    if not frappe.db.table_exists(DOCTYPE):
+    if not frappe.db.table_exists(DOCTYPE) or not frappe.db.has_column(DOCTYPE,"internal_dnd"):
         return {"rows":[], "admin":False, "calling_ready":False}
     from onechat.calling.call_presence import busy_users, presence
     busy = busy_users()

@@ -18,11 +18,12 @@ def busy_users():
     # Match reservations.capacity_conflict's active and lease conditions.
     busy={row[0] for row in frappe.db.sql(
         "select distinct agent from `tabOneChat Voice Call` where agent is not null and status in ('Connected','Held')") if row[0]}
+    now=now_datetime()
     busy.update(row[0] for row in frappe.db.sql("""
         select distinct reservation_owner from `tabOneChat Voice Call`
         where reservation_owner is not null and reservation_until>%s
         and status in ('Ringing','Queued') and (answer_deadline is null or answer_deadline>%s)
-        """,(now_datetime(),now_datetime())) if row[0])
+        """,(now,now)) if row[0])
     if frappe.db.table_exists("OneChat Call Session"):
         for field in ("caller","callee"):
             busy.update(row[0] for row in frappe.db.sql(
