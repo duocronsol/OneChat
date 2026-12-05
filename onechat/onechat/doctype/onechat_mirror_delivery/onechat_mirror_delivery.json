@@ -1,0 +1,107 @@
+{
+ "doctype": "DocType",
+ "name": "OneChat Mirror Delivery",
+ "module": "OneChat",
+ "engine": "InnoDB",
+ "autoname": "field:record_key",
+ "naming_rule": "By fieldname",
+ "field_order": [
+  "record_key",
+  "thread",
+  "activity",
+  "recipient",
+  "account",
+  "epoch",
+  "endpoint_revision",
+  "state",
+  "provider_key",
+  "claim_token",
+  "reason"
+ ],
+ "fields": [
+  {
+   "fieldname": "record_key",
+   "label": "Delivery key",
+   "fieldtype": "Data",
+   "reqd": 1,
+   "unique": 1
+  },
+  {
+   "fieldname": "thread",
+   "label": "Conversation",
+   "fieldtype": "Link",
+   "options": "OneChat Thread",
+   "reqd": 1,
+   "search_index": 1
+  },
+  {
+   "fieldname": "activity",
+   "label": "Canonical message",
+   "fieldtype": "Link",
+   "options": "OneChat Thread Activity",
+   "reqd": 1,
+   "search_index": 1
+  },
+  {
+   "fieldname": "recipient",
+   "label": "Recipient identity",
+   "fieldtype": "Link",
+   "options": "OneChat Participant Identity",
+   "reqd": 1
+  },
+  {
+   "fieldname": "account",
+   "label": "Business account",
+   "fieldtype": "Link",
+   "options": "OneChat Account",
+   "reqd": 1
+  },
+  {
+   "fieldname": "epoch",
+   "label": "Consent epoch",
+   "fieldtype": "Int",
+   "reqd": 1
+  },
+  {
+   "fieldname": "endpoint_revision",
+   "label": "Endpoint revision",
+   "fieldtype": "Int",
+   "reqd": 1
+  },
+  {
+   "fieldname": "state",
+   "label": "State",
+   "fieldtype": "Select",
+   "options": "Planned\nSending\nSubmitted\nDelivered\nRead\nFailed\nUnknown\nCancelled",
+   "default": "Planned",
+   "reqd": 1,
+   "search_index": 1
+  },
+  {
+   "fieldname": "provider_key",
+   "label": "Account-scoped provider message key",
+   "fieldtype": "Data",
+   "unique": 1
+  },
+  {
+   "fieldname": "claim_token",
+   "label": "Dispatch claim token",
+   "fieldtype": "Data"
+  },
+  {
+   "fieldname": "reason",
+   "label": "Failure reason code",
+   "fieldtype": "Data"
+  }
+ ],
+ "permissions": [],
+ "track_changes": 0,
+ "allow_rename": 0,
+ "creation": "2026-12-05 00:00:00.000000",
+ "modified": "2026-12-05 16:00:00.000000",
+ "modified_by": "Administrator",
+ "owner": "Administrator",
+ "sort_field": "modified",
+ "sort_order": "DESC",
+ "index_web_pages_for_search": 0
+}

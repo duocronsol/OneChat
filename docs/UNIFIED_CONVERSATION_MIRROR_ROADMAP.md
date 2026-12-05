@@ -232,3 +232,17 @@ participant may withdraw. A changed endpoint or membership invalidates
 previous consent. The shared conversation menu exposes consent and pending
 delivery status. No dispatch or incoming reply routing yet; UNI-08 durable
 coordinator, provider eligibility and UNI-09 pilot acceptance remain gates.
+
+### UNI-08 persistent delivery ledger increment
+Private delivery records and internal coordinator primitives now implement
+recipient/epoch idempotency, claim ownership, forward-only validation,
+receipt progression, uncertain outcomes and exact account/recipient quote
+correlation. Verified with 475 standalone Python tests and disposable
+real-schema scenarios; no provider traffic. A claim rechecks consent and
+cancels stale planned work. The ledger is not connected to live sending
+or inbound reply ingestion. Creation-time transactional enqueue, activation
+boundary (no backlog), fresh pre-dispatch checks, approved provider use,
+message-window and quota gates, authenticated webhook adapter and inbound
+dedupe, abandoned-claim reconciliation and race/handset testing remain
+required before UNI-09. Do not interpret a stored consent as permission
+to activate mirroring.

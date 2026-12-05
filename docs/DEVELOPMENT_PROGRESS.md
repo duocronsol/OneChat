@@ -1440,3 +1440,23 @@ events are visible in authorized timeline only. No provider traffic or
 live synchronization. 472 Python / 60 frontend tests, isolated DB
 membership/consent/revision/revocation/timeline checks, production build
 passed. Actual handset/provider and authenticated UI acceptance pending.
+
+### UNI-08 — durable mirror delivery and exact reply correlation
+Private OneChat Mirror Delivery DocType stores canonical thread/message,
+recipient identity, account, consent epoch, endpoint revision, delivery
+state, claim token and unique account-scoped hashed provider identifier.
+No message body or raw phone/provider ID duplicated. Internal ledger
+primitives plan only post-consent events, deduplicate per recipient/epoch,
+claim under thread lock, reject stale consent at claim, record accepted/
+failed/uncertain outcomes, advance receipts without regression, resolve
+quoted replies only for the original verified recipient/account/current
+epoch. No RPC, scheduler, outbound network calls or inbound ingestion wired.
+Cancellation of an unsent record happens at the next claim, not eagerly.
+475 standalone Python tests and disposable DB integration passed:
+forward-only boundary, duplicate planning/claim, monotonic receipts,
+exact account/sender reply, stale consent, unknown outcome and rollback.
+Before activation: fresh endpoint checks immediately before dispatch,
+atomic creation-time enqueue, verified provider eligibility and messaging
+windows, signed receipt/reply adapter with inbound event dedupe, crash/
+uncertain-send reconciliation, dispatch/revocation race and actual
+handset acceptance. No backfill of messages created before activation.
