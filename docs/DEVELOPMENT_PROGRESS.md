@@ -1363,3 +1363,15 @@ account/sender/quote matching gates. Eight new Python tests; roadmap
 UNI-01–15, AGENTS.md and collaboration roadmap updated. No new persisted
 settings, no live provider delivery or data reclassification. Full
 authenticated visual, feature parity and provider acceptance remain open.
+
+### UNI-02 and UNI-06 / TEL-29 next two increments
+Shared responsive conversation header and search control on both native and
+external views, desktop and mobile, IME-safe keyboard shortcut, channel icon;
+preserve existing authorization/action handlers. Admin-only read-only
+candidate review of explicit contact links with conflicts and no verified
+classification; shared account/site/agent/sender-bound expiring endpoint
+proof contract. 466 Python and 54 frontend tests passed; isolated DB
+authorization/conflict/rollback checks passed; production build passed.
+Remaining: real UI acceptance, full search/action parity, persistent endpoint
+registration/atomic proof consumption, webhook and consent/revocation.
+No live mirror or handoff.

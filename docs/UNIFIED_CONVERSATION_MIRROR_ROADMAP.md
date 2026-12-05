@@ -182,3 +182,21 @@ group roster and echo protection, relay window and exact reply matching.
 No new settings UI, persisted identity binding, roster, webhook mapping,
 outbox, provider call or mirror activation. No existing contact or message
 records changed.
+
+### UNI-02 / UNI-06 / TEL-29 follow-up — 2026-12-05
+Shared conversation header and search affordance now used by native and
+external desktop/mobile views. Native Ctrl/Cmd+F, consistent active state,
+channel icon and responsive toolbar; existing contact actions and underlying
+search authorization preserved. This is a common presentation foundation,
+not a merged search backend or full action parity.
+Read-only identity_review.preview is admin-only, permission-scoped to the
+contact, uses explicit User or readable Employee links, returns candidate/
+conflict/unclassified, never marks provider ownership verified. Email/name
+matching does not establish evidence. Shared endpoint_verification primitives
+bind a high-entropy expiring challenge to site, business account, agent and
+provider sender; only digest retained by the challenge object. Actual private
+persistence, atomic single-use consumption, authenticated webhook, rate limits,
+proof delivery, consent, revocation and registration UI remain pending.
+466 standalone Python / 54 frontend tests and isolated real-schema review
+checks passed; synthetic fixtures rolled back. Production build passed.
+No migration, existing contact mutation, provider call or mirror activation.
