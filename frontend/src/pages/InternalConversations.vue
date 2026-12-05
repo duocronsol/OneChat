@@ -480,6 +480,7 @@ async function markUnread(){
     const result=await rpc('mark_unread',{thread})
     if(g!==generation||thread!==selected.value)return
     if(!result.unread){actionNotice.value=__('No incoming messages or calls to mark unread.');return}
+    if(draft.value.trim()||pendingFile.value||sending.value||recorder.recording.value||recorder.requesting.value){marked=Math.max(marked,timeline.value.at(-1)?.sequence||0);actionNotice.value=__('Marked unread. Your draft is preserved.');void loadInternal(inbox);void refreshInternalCounts();return}
     await router.replace({name:'Inbox',query:route.query})
     void loadInternal(inbox);void refreshInternalCounts()
   }catch(e){if(g===generation)threadError.value=errorMessage(e)}finally{unreadBusy.value=false}
