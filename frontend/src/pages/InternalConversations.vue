@@ -300,7 +300,7 @@ let searchGeneration=0, lastSearch=''
 function clearSearch(){++searchGeneration;searchRows.value=[];searchNext.value=null;searchBusy.value=false;searchError.value='';searched.value=false;lastSearch=''}
 function openSearch(){clearSearch();searchQuery.value='';searchOpen.value=true}
 function toggleConversationSearch(){if(searchOpen.value)searchOpen.value=false;else openSearch()}
-function conversationSearchKey(event){if(!detail.value||!selected.value||!isConversationSearchShortcut(event))return;event.preventDefault();if(!searchOpen.value)openSearch()}
+function conversationSearchKey(event){if(!detail.value||!selected.value||creating.value||membersOpen.value||expansionOpen.value||channelsOpen.value||!isConversationSearchShortcut(event))return;event.preventDefault();if(!searchOpen.value)openSearch()}
 watch(searchQuery,clearSearch)
 async function searchMessages(more=false){
   const query=searchQuery.value.trim(),thread=selected.value

@@ -449,6 +449,7 @@ import ResponsiveDialog from '@/components/Common/ResponsiveDialog.vue'
 import Composer from './Composer.vue'
 import ConversationHeaderFrame from './ConversationHeaderFrame.vue'
 import ConversationSearchButton from './ConversationSearchButton.vue'
+import {isConversationSearchShortcut} from '@/utils/conversationSearch'
 import DaySeparator from './DaySeparator.vue'
 import MessageBubble from './MessageBubble.vue'
 import NoteBubble from './NoteBubble.vue'
@@ -738,7 +739,7 @@ function toggleResolved() {
 }
 
 function onKeydown(event) {
-  if ((event.ctrlKey || event.metaKey) && !event.altKey && !event.shiftKey && event.code === 'KeyF') {
+  if (isConversationSearchShortcut(event)) {
     event.preventDefault()
     openSearch()
     return
