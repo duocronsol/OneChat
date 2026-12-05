@@ -58,6 +58,25 @@ def run():
             assert sig.start(b["extension"],nonce,token_a)["name"]==name
             deny(lambda:sig.start(b["extension"],nonce,other))
             deny(lambda:sig.poll(name,other))
+            def heartbeat():
+                return frappe.db.sql("select caller_seen,modified from `tabOneChat Call Session` where name=%s",(name,))[0]
+            before=heartbeat()
+            with patch.object(sig,"configured_ice",return_value=[{"urls":"turn:example.invalid","credential":"synthetic"}]):
+                assert sig.ice_config(name,token_a)[0]["credential"]=="synthetic"
+                deny(lambda:sig.ice_config(name,other))
+                frappe.set_user(C)
+                deny(lambda:sig.ice_config(name,other))
+                frappe.set_user(A)
+            assert heartbeat()==before
+            with patch.object(sig,"now_datetime",return_value=before[0]):
+                assert sig.poll(name,token_a)["status"]=="Ringing"
+            assert heartbeat()==before
+            # A lease refresh still occurs on a later poll, but not every second.
+            later=add_to_date(before[0],seconds=6)
+            with patch.object(sig,"now_datetime",return_value=later):
+                sig.poll(name,token_a)
+            assert heartbeat()[0]==later
+            print("ice_read_only_claim_membership_and_sparse_heartbeat PASS")
             # Replace only signal storage; other Frappe Redis dependencies remain live.
             with patch.object(sig,"key",side_effect=lambda doc,kind: "onechat:synthetic:"+name+":"+kind):
                 real_cache=frappe.cache()
