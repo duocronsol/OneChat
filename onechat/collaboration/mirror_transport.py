@@ -4,7 +4,7 @@ This release has a closed gate, intentionally not a site-config switch:
 provider approval, per-account enablement, windows, quotas, delivery worker,
 and revocation-race acceptance remain separate release requirements.
 The signed adapter reads only the authenticated bytes, not caller-supplied
-message objects. It is not whitelisted or called by the live webhook yet.
+message objects. It is not whitelisted. The live webhook invokes a closed-gate filter.
 """
 import json
 import re
@@ -27,6 +27,8 @@ def enqueue_new(doc,row,*,source=None):
     if source is not None and source!=row.actor_identity:return []
     settings,valid=ledger.consent(doc)
     if not settings:return []
+    from onechat.collaboration import mirror_worker
+    if not mirror_worker.account_approved(settings.account):return []
     return ledger.plan(doc.name,row.name,int(settings.epoch),source=source)
 
 
@@ -91,11 +93,58 @@ def handle_text(account,message):
     return "accepted"
 
 
-def ingest_signed(raw,header):
-    """Parse and authenticate the actual provider envelope.
-    Result is a list of per-event classifications for a future webhook
-    integration. No commits; caller must roll back on any exception.
+def process_change(value,business_id,raw,header):
+    """Internal webhook adapter. Return ordinary payload plus classifications.
+
+    Caller passes the change parsed from the same signed bytes. With the
+    hard gate closed return the original object, with no extra queries.
+    For an active pilot, never fall through with a known mirror quote or
+    receipt, even after consent withdrawal. Ordinary traffic remains intact.
     """
+    if not enabled() or not t.enabled() or not ledger.ready():return value,[]
+    if not isinstance(value,dict):return value,[]
+    metadata=value.get("metadata")
+    if not isinstance(metadata,dict):return value,[]
+    phone=metadata.get("phone_number_id")
+    account=authenticated_account(phone,business_id,raw,header)
+    if not account:
+        # Fail closed on a signature/account mismatch for pilot accounts.
+        # The existing global verifier must not authorize another account.
+        from onechat.collaboration import mirror_worker
+        candidates=frappe.get_all(endpoints.ACCOUNT,filters={"phone_id":phone},pluck="name",limit_page_length=2) if isinstance(phone,str) and phone else []
+        if any(mirror_worker.account_approved(a) for a in candidates):
+            raise frappe.PermissionError("Mirror account signature mismatch")
+        return value,[]
+    from onechat.collaboration import mirror_worker, mirror_window
+    if not mirror_worker.account_approved(account):return value,[]
+    results=[]
+    ordinary=[]
+    messages=value.get("messages")
+    if isinstance(messages,list):
+        for message in messages:
+            mirror_window.observe(account,message)
+            outcome=handle_text(account,message)
+            results.append(outcome)
+            if outcome=="unrelated":ordinary.append(message)
+    statuses=value.get("statuses")
+    remaining=[]
+    if isinstance(statuses,list):
+        for status in statuses:
+            handled=False
+            if isinstance(status,dict):
+                ident=status.get("id")
+                if isinstance(ident,str) and 1<=len(ident)<=512 and isinstance(status.get("status"),str) and status["status"] in ledger.RECEIPTS:
+                    handled=ledger.apply_receipt(account,ident,status["status"])
+            results.append("receipt" if handled else "unrelated")
+            if not handled:remaining.append(status)
+    filtered=dict(value)
+    if isinstance(messages,list):filtered["messages"]=ordinary
+    if isinstance(statuses,list):filtered["statuses"]=remaining
+    return filtered,results
+
+
+def ingest_signed(raw,header):
+    """Standalone authenticated envelope test/adapter; no commits."""
     if not enabled() or not t.enabled() or not ledger.ready():return []
     if not isinstance(raw,bytes) or len(raw)>MAX_BODY:return []
     try:payload=json.loads(raw)
@@ -110,19 +159,6 @@ def ingest_signed(raw,header):
             if not isinstance(change,dict) or change.get("field")!="messages":continue
             value=change.get("value")
             if not isinstance(value,dict):continue
-            metadata=value.get("metadata")
-            if not isinstance(metadata,dict):continue
-            account=authenticated_account(metadata.get("phone_number_id"),entry.get("id"),raw,header)
-            if not account:continue
-            messages=value.get("messages")
-            if isinstance(messages,list):
-                for message in messages:
-                    results.append(handle_text(account,message))
-            statuses=value.get("statuses")
-            if isinstance(statuses,list):
-                for status in statuses:
-                    if not isinstance(status,dict):continue
-                    ident=status.get("id")
-                    if isinstance(ident,str) and 1<=len(ident)<=512 and isinstance(status.get("status"),str) and status["status"] in ledger.RECEIPTS:
-                        results.append("receipt" if ledger.apply_receipt(account,ident,status["status"]) else "unrelated")
+            _,outcomes=process_change(value,entry.get("id"),raw,header)
+            results.extend(outcomes)
     return results

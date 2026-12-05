@@ -1481,3 +1481,30 @@ activation/consent boundary, provider eligibility and window/quotas,
 bounded dispatch worker and crash reconciliation, fresh dispatch checks,
 safe per-event webhook integration with existing customer path, visible
 delivery states and physical handset acceptance.
+
+### UNI-08 / UNI-03 — four delivery preparation increments
+1. Dormant outbound text worker prepares attributed plain-text Graph API
+   payload, validates recipient/account/consent, requires explicit quota
+   reservation callback, commits claim before provider I/O, rechecks in a
+   fresh transaction, sanitizes and does not replay uncertain outcomes.
+   Pinned HTTPS Meta Graph host, validated version/phone path, no redirects.
+2. Conservative account/sender window evidence comes only from signed
+   provider inbound timestamps; replay does not extend the 24-hour window,
+   cache loss or future/expired timestamps fail closed. Explicit approved
+   account allowlist is an additional restriction, not activation.
+3. Closed-gate integration in the existing WhatsApp webhook filters known
+   mirror replies/receipts, preserves ordinary traffic, verifies the exact
+   account signature, rejects known stale/invalid quotes. Closed gate
+   returns the ordinary payload without new queries or mirror writes.
+4. Native DM timeline includes permission-scoped delivery counts from the
+   ledger. Authors see aggregate counts; other participants see their
+   own status only. Existing keyed background timeline updates retained.
+   No provider identifiers, recipient identities or phone numbers exposed.
+478 standalone Python tests, 61 frontend tests, isolated real-schema
+signed-envelope/mixed traffic/rollback and scoped timeline tests, and
+production build passed. Graph adapter tests mock requests, no live
+provider I/O. No new schema. Hard gate remains closed; no scheduled
+dispatch. Durable quota reservation, abandoned claim reconciliation,
+receipt-before-submit handling, dispatch/revocation concurrency tests,
+activation boundary, provider policy approval, real handset and
+authenticated visual acceptance remain prerequisites to UNI-09.

@@ -126,6 +126,8 @@ def apply_receipt(account,provider_id,status):
     state=receipt_state(row.state,status)
     if state!=row.state:
         row.state=state;row.save(ignore_permissions=True)
+        from onechat.collaboration import activity as timeline
+        timeline.invalidate(doc)
     return True
 
 
@@ -143,3 +145,21 @@ def resolve_reply(account,sender,quoted_id):
     registered=frappe.db.get_value(endpoints.DOCTYPE,endpoints.key(user,account),"sender")
     if not registered or registered!="+"+sender:return None
     return {"thread":doc.name,"identity":row.recipient,"reply_to":row.activity,"epoch":row.epoch}
+
+def visible_summary(thread,rows,identity):
+    """Only invoked after the timeline's current membership/sequence checks.
+    Authors see counts by state; other members see only their own delivery.
+    No phone numbers, provider identifiers, claims, account or recipient
+    identities in the response. Missing ledger rows are not failed sends.
+    """
+    visible={r.name:r.actor_identity for r in rows if r.kind=="Message"}
+    if not visible or not ready():return {}
+    result={}
+    entries=frappe.get_all(DOCTYPE,filters={"thread":thread,"activity":["in",list(visible)]},
+        fields=["activity","recipient","state"],limit_page_length=0)
+    for r in entries:
+        if r.activity not in visible or (visible[r.activity]!=identity and r.recipient!=identity):continue
+        if r.state not in ("Planned","Sending","Submitted","Delivered","Read","Failed","Unknown","Cancelled"):continue
+        counts=result.setdefault(r.activity,{})
+        counts[r.state]=counts.get(r.state,0)+1
+    return result

@@ -181,6 +181,8 @@ def timeline(thread: str, before=None):
     reactions=prod.reaction_summary(thread,rows[:PAGE],member,ident)
     from onechat.collaboration import media
     attachments=media.metadata(rows[:PAGE])
+    from onechat.collaboration import mirror_delivery
+    delivery=mirror_delivery.visible_summary(thread,rows[:PAGE],ident) if doc.kind=="DM" else {}
     for row in rows[:PAGE]:
         actor_id=row.actor_identity
         if actor_id and actor_id not in labels:
@@ -191,7 +193,7 @@ def timeline(thread: str, before=None):
             "call_status":row.call_status if row.kind=="Call" else None,
             "author":labels.get(actor_id) or _("System"),"self":actor_id==ident,"creation":row.creation,
             **prod.message_extras(row,thread,member,ident),"reactions":reactions.get(row.name,[]),"attachment":attachments.get(row.name),
-            "membership_audit":audit.projection(row)})
+            "membership_audit":audit.projection(row),"mirror_delivery":delivery.get(row.name)})
     next_page=out[-1]["sequence"] if len(rows)>PAGE else None
     from onechat.collaboration import dm_sync
     return {"thread":t.describe(doc,ident),"sync":dm_sync.projection(doc,ident),"rows":list(reversed(out)),"next":next_page,
