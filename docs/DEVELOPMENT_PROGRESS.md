@@ -1238,3 +1238,31 @@ inbox + 5 internal readiness checks, including fixture rollback). No new
 code after the verified candidate; later commits are documentation.
 No real TURN allocation, authenticated browser UAT or two-device audio
 certification. These are implementation increments, not 24 closed milestones.
+
+### TEL-08 internal media controls — PR #68 (2026-12-05)
+Twelve implementation/test increments within TEL-08, not twelve closed
+roadmap milestones:
+1. Local microphone enumeration following explicit call microphone access.
+2. Exact device constraints and audio-only capture with automatic gain control.
+3. Connected-call microphone replacement without renegotiating the call.
+4. Mute-safe replacement (new track remains disabled until adopted).
+5. Failed/stale switch cleanup, preserving the existing device on failure.
+6. Device-change refresh and stale enumeration response guard.
+7. Explicit remote-audio playback recovery for autoplay-restricted browsers.
+8. Connected-call elapsed time display and cleanup.
+9. Optional per-call speaker routing on supporting browsers, system fallback.
+10. Local inbound jitter and recent packet loss from aggregate audio RTP stats.
+11. Stale reject, stats and speaker callback guards.
+12. Eleven new standalone frontend tests for media helper behavior and edge cases.
+
+At e312f92: 46/46 Node tests; 419/419 standalone Python tests,
+compileall and diff checks passed (job job_01M926BB4E00P7JAB7VZMPJ54X);
+production Vite/PWA build passed, 132 precache entries
+(job job_01M926A1FN001Q1H7DP6N33TDQ). No new server schema or signaling
+changes in PR #68. The underlying PR #67 had 61 isolated DB checks.
+Hardware labels/IDs and quality statistics remain local and ephemeral.
+No TURN allocation, physical microphone/speaker, or bidirectional audio
+certification. Browser support varies; unavailable metrics are unknown,
+not a zero-loss guarantee. TEL-08 remains partial. No changes to live
+provider settings, activation flags or relay infrastructure. GitHub
+issues are disabled on this fork; PR and versioned roadmap are the tracker.

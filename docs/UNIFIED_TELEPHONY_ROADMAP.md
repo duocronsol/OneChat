@@ -134,3 +134,12 @@ relay setup from WhatsApp account flags; never expose the static secret
 or silently fall back to direct ICE. Configuration readiness and ICE
 allocation are not proof of real bidirectional audio. No activation
 until relay is reachable and actual device acceptance is recorded.
+
+### TEL-08 media controls increment — 2026-12-05
+PR #68 adds connected-call microphone switching with muted/stale track
+cleanup, device refresh, optional supported speaker routing, autoplay
+recovery, connected timer and local inbound audio diagnostics. Tested
+46 frontend / 419 standalone Python checks and production build.
+Actual microphone/speaker selection on real browsers, network quality
+under load, reconnect behavior and two-device audio remain unverified.
+TEL-07 relay allocation and pilot activation remain gating dependencies.
