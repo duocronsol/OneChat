@@ -62,7 +62,10 @@
                     <Button size="sm" variant="ghost" icon="lucide-smile" :label="__('React')" :disabled="reactionBusy" />
                   </Dropdown>
                 </div>
-                <p class="mt-1 text-right text-2xs text-ink-gray-5">{{ formatDateTime(row.creation) }}</p>
+                <div class="mt-1 flex flex-wrap items-center justify-end gap-x-2 gap-y-1 text-2xs text-ink-gray-5">
+                  <MirrorDeliveryIndicator :counts="row.mirror_delivery"/>
+                  <span>{{ formatDateTime(row.creation) }}</span>
+                </div>
               </div>
             </div>
             <div v-else-if="row.kind==='Call'" class="flex items-center gap-3 rounded-6 border border-outline-gray-2 p-3">
@@ -239,6 +242,7 @@ import AppHeader from '@/components/Layouts/AppHeader.vue'
 import ConversationList from '@/components/Inbox/ConversationList.vue'
 import ConversationComposerFrame from '@/components/Inbox/ConversationComposerFrame.vue'
 import ConversationHeaderFrame from '@/components/Inbox/ConversationHeaderFrame.vue'
+import MirrorDeliveryIndicator from '@/components/Inbox/MirrorDeliveryIndicator.vue'
 import DMSyncPanel from '@/components/Inbox/DMSyncPanel.vue'
 import ConversationSearchButton from '@/components/Inbox/ConversationSearchButton.vue'
 import {isConversationSearchShortcut} from '@/utils/conversationSearch'

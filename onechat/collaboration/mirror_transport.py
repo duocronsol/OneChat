@@ -27,6 +27,8 @@ def enqueue_new(doc,row,*,source=None):
     if source is not None and source!=row.actor_identity:return []
     settings,valid=ledger.consent(doc)
     if not settings:return []
+    from onechat.collaboration import mirror_worker
+    if not mirror_worker.account_approved(settings.account):return []
     return ledger.plan(doc.name,row.name,int(settings.epoch),source=source)
 
 
