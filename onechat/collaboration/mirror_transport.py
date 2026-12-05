@@ -133,7 +133,8 @@ def process_change(value,business_id,raw,header):
             handled=False
             if isinstance(status,dict):
                 ident=status.get("id")
-                if isinstance(ident,str) and 1<=len(ident)<=512 and isinstance(status.get("status"),str) and status["status"] in ledger.RECEIPTS:
+                handled=ledger.callback_receipt(account,status)
+                if not handled and isinstance(ident,str) and 1<=len(ident)<=512 and isinstance(status.get("status"),str) and status["status"] in ledger.RECEIPTS:
                     handled=ledger.apply_receipt(account,ident,status["status"])
             results.append("receipt" if handled else "unrelated")
             if not handled:remaining.append(status)

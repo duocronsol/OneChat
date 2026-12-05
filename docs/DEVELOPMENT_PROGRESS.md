@@ -1508,3 +1508,41 @@ dispatch. Durable quota reservation, abandoned claim reconciliation,
 receipt-before-submit handling, dispatch/revocation concurrency tests,
 activation boundary, provider policy approval, real handset and
 authenticated visual acceptance remain prerequisites to UNI-09.
+
+### UNI-08 / UNI-05 / TEL-28–30 — fourteen implementation and validation increments
+1. Private site-wide communication policy with persisted revision.
+2. Admin permission, scoped account access and optimistic update validation.
+3. Global requested ringing preference resolution.
+4. Override, manual handoff, system-first timer and system fallback policy.
+5. Administration > Communication policy settings UI.
+6. Separate mirror pilot request and explicit account allowlist restriction.
+7. Durable UTC-day quota counter and per-delivery reservation; attempts,
+   including uncertain sends, consume capacity; no refunds or blind retries.
+8. Unsent planned deliveries cancelled on explicit DM consent withdrawal
+   or a new consent epoch, while retaining existing delivery history.
+9. Abandoned claims older than ten minutes become Unknown, never resent.
+10. Early/late receipt reconciliation with monotonic provider states.
+11. Opaque callback correlation by account, original recipient binding and
+    committed claim, hashed identifiers retained; actual provider echo
+    acceptance not verified.
+12. Admin metadata-only delivery diagnostics and bounded explicit recovery
+    (max 50 abandoned claims per request).
+13. Save messaging/calling preferences without invalidating valid number
+    ownership; revision changes invalidate prior DM consent; profile shows
+    requested mode under company policy versus effective system-only mode.
+14. Shared text quick reply search/picker for DMs, groups and channels,
+    permission checked against membership and Quick Reply read permission;
+    insert into draft, no automatic send, no attachment or fake contact.
+
+480 standalone Python tests and 64 frontend tests passed. Isolated schema
+migration and six real-schema suites passed: reliability policy/quota,
+early/late receipt correlation, explicit recovery, preference revision,
+native quick reply access, signed mixed-envelope transport, ledger,
+DM consent, endpoint registry and proof. Synthetic fixtures rolled back.
+No live outbound provider I/O or activation. The worker and mobile
+routing remain hard-gated. The admin settings are requested intent, not
+permission to enable any external delivery. Quota correctness across
+concurrent transactions, early-receipt behavior with actual provider
+callbacks, final dispatch/revocation race, active permission and bridge,
+and actual handset/visual acceptance remain prerequisites. Explicit
+recovery does not claim a delivery succeeded. No scheduler activated.

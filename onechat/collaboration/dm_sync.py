@@ -109,6 +109,9 @@ def change(thread,action,expected_revision,account=None):
     row.update(dict(account=account,revision=expected+1,epoch=int(row.epoch or 0)+int(new_epoch),
                     consents_json=json.dumps(saved,sort_keys=True),boundary=int(doc.activity_seq or 0)+1))
     row.save(ignore_permissions=True)
+    if action=="disable" or new_epoch:
+        from onechat.collaboration import mirror_delivery
+        mirror_delivery.cancel_planned(doc)
     event_key=keys.digest("onechat:dm-sync:v1",thread,str(expected+1))
     activity.append(doc,event_key,kind,ident)
     activity.invalidate(doc)

@@ -87,6 +87,8 @@ def profile():
         item=project(row,a)
         if item["verified"] and (not provider or row.phone_id!=provider.phone_id or row.proof_business_id!=provider.business_id):
             item.update(verified=False,state="Pending")
+        from onechat.collaboration.communication_policy import agent_readiness
+        item["calling_readiness"]=agent_readiness(item["call_preference"],item["verified"],item["call_requested"])
         result.append({**item,"account_available":bool(provider)})
     return {"rows":result,"delivery_enabled":False}
 
@@ -139,3 +141,25 @@ def revoke(account,expected_revision):
 def proof_reset():
     return dict(challenge_lookup="",challenge_digest="",challenge_issued=0,
                 challenge_expires=0,proof_business_id="",verified_at=None)
+
+@frappe.whitelist(methods=["POST"])
+def save_preferences(account,expected_revision,message_requested=0,call_requested=0,call_preference="inherit"):
+    """Changing consent/preference keeps valid ownership proof, but advances
+    the endpoint revision so previous DM consent cannot silently resume."""
+    user=actor()
+    if not isinstance(account,str) or not account or len(account)>140:frappe.throw(_("Invalid account."))
+    try:
+        expected=revision(expected_revision);message=flag(message_requested);calling=flag(call_requested)
+        if not isinstance(call_preference,str) or call_preference not in PROFILE_MODES:raise ValueError("Invalid calling preference.")
+    except ValueError as e:frappe.throw(_(str(e)))
+    row,_=locked(user,account,expected)
+    provider=allowed_account(account,user)
+    if not row or row.state!="Verified" or not row.sender or not provider or row.phone_id!=provider.phone_id or row.proof_business_id!=provider.business_id:
+        frappe.throw(_("Verify your WhatsApp number before changing preferences."))
+    desired=dict(message_requested=int(message),call_requested=int(calling),call_preference=call_preference if calling else "inherit")
+    if any(row.get(k)!=v for k,v in desired.items()):
+        row.update(desired);row.revision=expected+1;row.save(ignore_permissions=True)
+    result=project(row,account)
+    from onechat.collaboration.communication_policy import agent_readiness
+    result["calling_readiness"]=agent_readiness(result["call_preference"],True,result["call_requested"])
+    return result

@@ -7,7 +7,9 @@ before provider I/O; uncertain outcomes must not be automatically resent.
 No phone numbers, content or raw provider IDs are stored here.
 """
 import secrets
+import re
 import frappe
+from frappe.utils import now_datetime,add_to_date,get_datetime
 from onechat.collaboration import dm_sync as sync, threads as t, keys, endpoint_registry as endpoints
 
 DOCTYPE="OneChat Mirror Delivery"
@@ -95,7 +97,7 @@ def claim(name):
         row.update(dict(state="Cancelled",reason="consent_changed"));row.save(ignore_permissions=True)
         return None
     token=secrets.token_hex(32)
-    row.update(dict(state="Sending",claim_token=token));row.save(ignore_permissions=True)
+    row.update(dict(state="Sending",claim_token=token,claimed_at=now_datetime()));row.save(ignore_permissions=True)
     return token
 
 
@@ -105,7 +107,10 @@ def finish(name,token,*,outcome,provider_id=None):
     """
     if outcome not in ("Submitted","Failed","Unknown"):raise ValueError("Invalid dispatch outcome")
     doc,row=locked(name)
-    if not row or row.state!="Sending" or not token or row.claim_token!=token:return False
+    if not row or not token:return False
+    if row.state!="Sending" or row.claim_token!=token:
+        # An authenticated early receipt can finish the same claim first.
+        return bool(outcome=="Submitted" and row.callback_key==callback_key(token) and row.state in (*RANK,"Failed") and row.provider_key==provider_key(row.account,provider_id))
     if outcome=="Submitted":
         key=provider_key(row.account,provider_id)
         if frappe.db.exists(DOCTYPE,{"provider_key":key}):
@@ -163,3 +168,67 @@ def visible_summary(thread,rows,identity):
         counts=result.setdefault(r.activity,{})
         counts[r.state]=counts.get(r.state,0)+1
     return result
+
+CALLBACK_PREFIX="onechat-mirror-v1:"
+CALLBACK_RE=re.compile(r"[0-9a-f]{64}\Z")
+
+def callback_key(token):
+    return keys.digest("onechat:mirror-callback:v1",token)
+
+def recipient_key(account,sender):
+    return keys.digest("onechat:mirror-callback-recipient:v1",account,sender)
+
+def bind_callback(name,token,sender):
+    doc,row=locked(name)
+    if not row or row.state!="Sending" or not isinstance(token,str) or row.claim_token!=token or not CALLBACK_RE.fullmatch(token):return None
+    if not isinstance(sender,str) or not re.fullmatch(r"[1-9][0-9]{6,14}",sender):return None
+    row.update(dict(callback_key=callback_key(token),callback_recipient_key=recipient_key(row.account,sender)))
+    row.save(ignore_permissions=True)
+    return CALLBACK_PREFIX+token
+
+def notify(doc):
+    from onechat.collaboration import activity
+    activity.invalidate(doc)
+
+def callback_receipt(account,status):
+    """Only from account-authenticated signed envelope. Correlate an early
+    receipt to the exact committed claim and bound recipient, never guess.
+    Reserved callback data that cannot be validated is consumed, not routed
+    into normal customer message status processing.
+    """
+    opaque=status.get("biz_opaque_callback_data")
+    if not isinstance(opaque,str) or not opaque.startswith(CALLBACK_PREFIX):return False
+    token=opaque[len(CALLBACK_PREFIX):]
+    if not CALLBACK_RE.fullmatch(token):return True
+    name=frappe.db.get_value(DOCTYPE,{"callback_key":callback_key(token)},"name")
+    if not name:return True
+    doc,row=locked(name)
+    sender=status.get("recipient_id")
+    if not row or row.account!=account or not isinstance(sender,str) or row.callback_recipient_key!=recipient_key(account,sender):return True
+    receipt=status.get("status")
+    if not isinstance(receipt,str) or receipt not in RECEIPTS:return True
+    try:key=provider_key(account,status.get("id"))
+    except ValueError:return True
+    if row.provider_key and row.provider_key!=key:return True
+    if frappe.db.exists(DOCTYPE,{"provider_key":key,"name":["!=",row.name]}):return True
+    if row.state in ("Sending","Unknown"):
+        row.update(dict(provider_key=key,state=receipt_state("Submitted",receipt),claim_token="",reason=""))
+        row.save(ignore_permissions=True);notify(doc)
+    elif row.state in (*RANK,"Failed") and row.provider_key==key:
+        new=receipt_state(row.state,receipt)
+        if new!=row.state:
+            row.state=new;row.save(ignore_permissions=True);notify(doc)
+    return True
+
+def recover_abandoned(name,at=None):
+    """Mark stale committed claims uncertain; never retry or refund them."""
+    doc,row=locked(name)
+    if not row or row.state!="Sending" or not row.claimed_at:return False
+    if get_datetime(row.claimed_at)>add_to_date(at or now_datetime(),minutes=-10):return False
+    row.update(dict(state="Unknown",reason="abandoned_claim",claim_token=""))
+    row.save(ignore_permissions=True);notify(doc)
+    return True
+
+def cancel_planned(doc,reason="consent_changed"):
+    if not ready():return 0
+    frappe.db.sql("update `tabOneChat Mirror Delivery` set state='Cancelled',reason=%s,modified=%s where thread=%s and state='Planned'",(reason,now_datetime(),doc.name))
