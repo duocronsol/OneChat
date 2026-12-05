@@ -161,3 +161,14 @@ call waiting enabled. Both participants must release their own hold.
 436 standalone Python and 49 frontend tests passed; isolated real-schema
 migration and participant authorization, conflict/capacity and cleanup
 checks passed. Physical two-device acceptance remains open.
+
+### TEL-09 call presence and internal DND — 2026-12-05
+Internal DND is a self-service preference on the extension and blocks new
+incoming internal sessions under the existing user/extension locks. The
+phonebook now shows Busy for active internal calls and eligible external
+reservations/connected/held calls; held sessions retain their reservation.
+Away and DND are distinct from messaging availability. No provider changes,
+no interruption of ongoing calls. Tests: 439 Python, 53 frontend, isolated
+schema migration and participant security/hold/DND/busy scenarios, production
+build. Call waiting and transfer remain separate milestones; no live media
+or browser visual certification claimed.

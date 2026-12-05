@@ -11,6 +11,10 @@
       </header>
       <div class="flex min-h-0 flex-1 overflow-auto">
         <section class="w-[292px] shrink-0 p-4" :class="book?'hidden md:block':''">
+          <div v-if="ownAgent" class="mb-3 flex items-center justify-between gap-2 rounded-6 bg-surface-gray-2 p-2">
+            <div class="min-w-0"><p class="text-xs font-medium">{{ __('Do not disturb') }}</p><p class="text-2xs text-ink-gray-5">{{ __('Incoming internal calls only') }}</p></div>
+            <Button size="sm" :variant="ownAgent.internal_dnd?'solid':'subtle'" :label="ownAgent.internal_dnd?__('On'):__('Off')" :aria-pressed="!!ownAgent.internal_dnd" :loading="dndBusy" @click="toggleDnd"/>
+          </div>
           <div class="mb-3 flex items-center justify-between gap-2">
             <span class="text-xs text-ink-gray-5">{{ selectedExternal?__('External contact'):__('Internal extension') }}</span>
             <Button v-if="selectedExternal" size="sm" variant="ghost" icon="lucide-x" :label="__('Clear contact')" @click="selectedExternal=null;number=''" />
@@ -33,12 +37,12 @@
             </div>
             <div v-if="target" class="mt-3 flex items-center gap-2 rounded-6 border p-2">
               <Avatar :label="target.name" size="md"/>
-              <div class="min-w-0 flex-1"><p class="truncate text-sm font-medium">{{ target.name }} <span v-if="target.self">({{ __('You') }})</span></p><p class="text-xs text-ink-gray-5">{{ __(target.availability||'Unknown') }}</p></div>
+              <div class="min-w-0 flex-1"><p class="truncate text-sm font-medium">{{ target.name }} <span v-if="target.self">({{ __('You') }})</span></p><p class="text-xs text-ink-gray-5">{{ __(callPresence(target)) }}</p></div>
             </div>
             <p v-else-if="number.length===4&&!loading" class="mt-2 text-xs text-ink-gray-5">{{ __('No matching extension') }}</p>
           </div>
           <Button class="mt-4 w-full !h-10 !rounded-6" variant="solid" theme="green" icon-left="lucide-phone" :label="__('Call')" :disabled="!canDial" :loading="internal.busy.value" @click="dial" />
-          <p class="mt-2 text-center text-xs text-ink-gray-5">{{ selectedExternal?__('Outbound external calling is not enabled.'):internal.checking.value?__('Checking calling availability…'):__(readinessLabel(internal.reason.value)) }}</p>
+          <p class="mt-2 text-center text-xs text-ink-gray-5">{{ selectedExternal?__('Outbound external calling is not enabled.'):target&&presenceMessage(target)?__(presenceMessage(target)):internal.checking.value?__('Checking calling availability…'):__(readinessLabel(internal.reason.value)) }}</p>
           <Button v-if="!selectedExternal&&!internal.enabled.value" class="mt-1 w-full" variant="ghost" size="sm" icon-left="lucide-refresh-cw" :label="__('Recheck internal calling')" :loading="internal.checking.value" @click="internal.status()" />
           <Button v-if="selectedExternal||(collaborationReady&&target&&!target.self)" class="mt-2 w-full" variant="subtle" icon-left="lucide-message-circle" :label="__('Open conversation')" :loading="opening" @click="openConversation" />
         </section>
@@ -59,9 +63,9 @@
                 <div v-for="row in internalRows" :key="row.user" class="flex items-center gap-2 rounded-6 p-2 hover:bg-surface-gray-2">
                   <button type="button" class="flex min-w-0 flex-1 items-center gap-2 text-left" @click="selectInternal(row)">
                     <Avatar :label="row.name" size="md"/>
-                    <div class="min-w-0 flex-1"><p class="truncate text-sm font-medium">{{ row.name }} <span v-if="row.self">({{ __('You') }})</span></p><p class="flex items-center gap-1 text-xs text-ink-gray-5"><span class="size-1.5 rounded-full" :class="row.availability==='Available'?'bg-surface-green-5':'bg-surface-gray-5'" />{{ __(row.availability||'Unknown') }} · {{ row.extension }}</p></div>
+                    <div class="min-w-0 flex-1"><p class="truncate text-sm font-medium">{{ row.name }} <span v-if="row.self">({{ __('You') }})</span></p><p class="flex items-center gap-1 text-xs text-ink-gray-5"><span class="size-1.5 rounded-full" :class="callPresence(row)==='Available'?'bg-surface-green-5':callPresence(row)==='Busy'?'bg-red-500':'bg-surface-gray-5'" />{{ __(callPresence(row)) }} · {{ row.extension }}</p></div>
                   </button>
-                  <Button variant="ghost" icon="lucide-phone" :label="internal.enabled.value?__('Call agent'):__('Select extension to dial')" :disabled="row.self" @click="dialAgent(row)" />
+                  <Button variant="ghost" icon="lucide-phone" :label="internal.enabled.value?__('Call agent'):__('Select extension to dial')" :disabled="row.self||!canCallAgent(row)" :tooltip="__(presenceMessage(row)||'Call agent')" @click="dialAgent(row)" />
                 </div>
                 <p v-if="!internalRows.length&&!loading" class="p-3 text-sm text-ink-gray-5">{{ __('No matching agents') }}</p>
               </template>
@@ -93,6 +97,7 @@ import {useInternalCall} from '@/composables/useInternalCall'
 import {Avatar,Badge,Button,ErrorMessage,FormControl,call} from 'frappe-ui'
 import {exactExtension,normalizeExtension} from '@/utils/extensionDialer'
 import {readinessLabel} from '@/utils/internalCallReadiness'
+import {callPresence,canCallAgent,presenceMessage} from '@/utils/callPresence'
 import {errorMessage} from '@/utils/format'
 import {translate as __} from '@/translation'
 const open=defineModel('open',{type:Boolean,default:false})
@@ -101,17 +106,27 @@ const digits=['1','2','3','4','5','6','7','8','9']
 const number=ref(''), rows=ref([]), loading=ref(false), error=ref(''), minimized=ref(false),book=ref(false),mode=ref('Internal'),query=ref('')
 const collaborationReady=ref(false),opening=ref(false),selectedExternal=ref(null)
 const externalRows=ref([]),externalNext=ref(null),externalBusy=ref(false),externalError=ref('')
-const ownExtension=computed(()=>rows.value.find(r=>r.self)?.extension)
+const ownAgent=computed(()=>rows.value.find(r=>r.self))
+const ownExtension=computed(()=>ownAgent.value?.extension)
+const dndBusy=ref(false)
+let presenceTimer
 const target=computed(()=>exactExtension(rows.value,number.value))
-const canDial=computed(()=>internal.enabled.value&&!internal.busy.value&&!internal.active.value&&!selectedExternal.value&&target.value&&!target.value.self&&target.value.availability==='Available')
+const canDial=computed(()=>internal.enabled.value&&!internal.busy.value&&!internal.active.value&&!selectedExternal.value&&canCallAgent(target.value))
 async function dial(){if(!canDial.value)return;await internal.start(target.value.extension);if(internal.active.value){minimized.value=true;router.push({name:'InternalConversations',params:{thread:internal.active.value.thread}})}else error.value=internal.error.value}
 const internalRows=computed(()=>rows.value.filter(r=>r.extension&&[r.name,r.extension].some(v=>String(v||'').toLowerCase().includes(query.value.trim().toLowerCase()))))
 let generation=0,extGeneration=0,timer
-async function load(){
-  const g=++generation;loading.value=true;error.value=''
+async function load(silent=false){
+  if(loading.value||dndBusy.value)return
+  const g=++generation;loading.value=true;if(!silent)error.value=''
   try{const r=await call('onechat.calling.extensions.directory');if(g!==generation||!open.value)return;rows.value=r.rows||[]
-    try{const s=await call('onechat.collaboration.api.status');if(g===generation)collaborationReady.value=!!s.enabled}catch{}
-  }catch(e){if(g===generation)error.value=errorMessage(e)}finally{if(g===generation)loading.value=false}
+    if(!silent)try{const s=await call('onechat.collaboration.api.status');if(g===generation)collaborationReady.value=!!s.enabled}catch{}
+  }catch(e){if(g===generation){rows.value=[];if(!silent)error.value=errorMessage(e)}}finally{if(g===generation)loading.value=false}
+}
+async function toggleDnd(){
+  if(!ownAgent.value||dndBusy.value||loading.value)return
+  const g=generation;dndBusy.value=true;error.value=''
+  try{const r=await call('onechat.calling.extensions.set_internal_dnd',{enabled:ownAgent.value.internal_dnd?0:1});if(g===generation&&open.value&&ownAgent.value)ownAgent.value.internal_dnd=!!r.internal_dnd}catch(e){if(g===generation)error.value=errorMessage(e)}
+  finally{dndBusy.value=false;if(g===generation&&open.value)void load(true)}
 }
 async function loadExternal(more=false){
   if(externalBusy.value||!open.value||!book.value||mode.value!=='External')return
@@ -135,8 +150,8 @@ async function openConversation(){
 }
 function close(){open.value=false}
 watch([book,mode,query],()=>{++extGeneration;externalBusy.value=false;externalRows.value=[];externalNext.value=null;clearTimeout(timer);if(book.value&&mode.value==='External')timer=setTimeout(()=>loadExternal(),250)})
-watch(open,v=>{if(v){minimized.value=false;load();void internal.status()}else{++generation;++extGeneration;clearTimeout(timer);number.value='';selectedExternal.value=null;book.value=false;query.value='';mode.value='Internal';rows.value=[];externalRows.value=[];loading.value=false;externalBusy.value=false;minimized.value=false;error.value='';collaborationReady.value=false}})
-onBeforeUnmount(()=>{++generation;++extGeneration;clearTimeout(timer)})
+watch(open,v=>{clearInterval(presenceTimer);if(v){minimized.value=false;load();void internal.status();presenceTimer=setInterval(()=>{if(!minimized.value&&mode.value==='Internal'&&document.visibilityState==='visible')void load(true)},15000)}else{++generation;++extGeneration;clearTimeout(timer);number.value='';selectedExternal.value=null;book.value=false;query.value='';mode.value='Internal';rows.value=[];externalRows.value=[];loading.value=false;externalBusy.value=false;minimized.value=false;error.value='';collaborationReady.value=false}})
+onBeforeUnmount(()=>{++generation;++extGeneration;clearTimeout(timer);clearInterval(presenceTimer)})
 </script>
 <style scoped>
 .book-enter-active,.book-leave-active{transition:opacity .16s ease,transform .16s ease}

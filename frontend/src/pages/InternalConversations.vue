@@ -50,7 +50,7 @@
                   <Button v-for="reaction in row.reactions" :key="reaction.reaction" size="sm"
                     :variant="reaction.mine?'subtle':'ghost'" :aria-pressed="reaction.mine" :label="reactionLabel(reaction.reaction)+' '+reaction.count"
                     :disabled="reactionBusy" @click="react(row,reaction.reaction,!reaction.mine)" />
-                  <Button size="sm" variant="ghost" icon="lucide-reply" :label="__('Reply')" @click="replyTo=row" />
+                  <Button size="sm" variant="ghost" icon="lucide-reply" :label="__('Reply')" @click="beginReply(row)" />
                   <Dropdown :options="reactionOptions(row)" align="start">
                     <Button size="sm" variant="ghost" icon="lucide-smile" :label="__('React')" :disabled="reactionBusy" />
                   </Dropdown>
@@ -70,38 +70,48 @@
         </div>
       </div>
       <div v-if="detail?.can_post===false" class="shrink-0 border-t p-3 text-center text-sm text-ink-gray-5">{{ __('Both participants must reopen this direct conversation before sending.') }}</div>
-      <div v-else-if="detail" class="shrink-0 border-t bg-surface-base p-3">
-        <div class="mx-auto max-w-3xl">
-          <div v-if="replyTo" class="mb-2 flex items-center gap-2 rounded-4 bg-surface-gray-2 p-2">
-            <div class="min-w-0 flex-1 text-xs"><p class="font-medium">{{ __('Replying to') }} {{ replyTo.author }}</p><p class="truncate">{{ replyTo.body }}</p></div>
-            <Button variant="ghost" size="sm" icon="lucide-x" :label="__('Cancel reply')" @click="replyTo=null" />
+      <div v-else-if="detail" class="shrink-0 bg-surface-base px-3 pb-3 pt-1 sm:px-6 sm:pb-4">
+        <div class="mx-auto max-w-3xl rounded-xl border border-outline-gray-2 bg-surface-base shadow-sm transition-colors focus-within:border-outline-gray-4">
+          <div v-if="replyTo || mentionUsers.length || pendingFile || recorder.recording.value" class="space-y-2 px-3 pt-3">
+            <div v-if="replyTo" class="flex items-center gap-2 rounded-md border-l-2 border-outline-gray-4 bg-surface-gray-2 px-3 py-2">
+              <span class="lucide-reply size-4 shrink-0 text-ink-gray-5" aria-hidden="true"/>
+              <div class="min-w-0 flex-1 text-xs"><p class="font-medium">{{ __('Replying to') }} {{ replyTo.author }}</p><p class="truncate text-ink-gray-6">{{ replyTo.body || __('Attachment') }}</p></div>
+              <Button variant="ghost" size="sm" icon="lucide-x" :label="__('Cancel reply')" :disabled="sending" @click="replyTo=null" />
+            </div>
+            <div v-if="mentionUsers.length" class="flex flex-wrap gap-1">
+              <Button v-for="person in mentionUsers" :key="person.user" size="sm" variant="subtle" :label="'@'+person.name" icon-right="lucide-x" :disabled="sending" @click="toggleMention(person)" />
+            </div>
+            <div v-if="pendingFile" class="flex flex-wrap items-center gap-2 rounded-md bg-surface-gray-2 p-2">
+              <span :class="isVoiceNote?'lucide-mic':'lucide-paperclip'" class="size-4 shrink-0 text-ink-gray-6"/>
+              <div class="min-w-0 flex-1"><p class="truncate text-sm font-medium">{{ pendingFile.name }}</p><p class="text-xs text-ink-gray-5">{{ __('Ready to send') }} · {{ Math.ceil(pendingFile.size/1024) }} KiB</p></div>
+              <audio v-if="voicePreview" :src="voicePreview" controls class="h-8 w-full max-w-[240px]" />
+              <Button variant="ghost" icon="lucide-x" :label="__('Remove attachment')" :disabled="sending" @click="clearFile"/>
+            </div>
+            <div v-if="recorder.recording.value" class="flex items-center gap-2 rounded-md bg-surface-gray-2 px-3 py-2" role="status">
+              <span class="size-2 rounded-full bg-red-500"/><span class="flex-1 text-sm">{{ __('Recording') }} · {{ recorder.seconds.value }}s</span>
+              <Button size="sm" variant="ghost" :label="__('Cancel')" @click="recorder.cancel"/>
+              <Button size="sm" variant="solid" :label="__('Stop')" @click="recorder.stop"/>
+            </div>
           </div>
-          <div v-if="mentionUsers.length" class="mb-2 flex flex-wrap gap-1">
-            <Button v-for="person in mentionUsers" :key="person.user" size="sm" variant="subtle" :label="'@'+person.name" icon-right="lucide-x" @click="toggleMention(person)" />
+          <ErrorMessage v-if="composerError" class="px-3 pt-2" :message="composerError"/>
+          <textarea ref="composerInput" v-model="draft" rows="1" maxlength="4000" :aria-label="__('Message')" :placeholder="composerPlaceholder"
+            class="block min-h-[56px] max-h-[180px] w-full resize-none rounded-t-xl border-0 bg-transparent px-3 py-3 text-sm leading-6 text-ink-gray-9 placeholder:text-ink-gray-5 focus:outline-none focus:ring-0 disabled:opacity-60"
+            :disabled="sending" @keydown="composerKeydown" @paste="pasteAttachment"/>
+          <div class="flex min-w-0 items-center justify-between gap-2 px-2 pb-2">
+            <div class="flex min-w-0 items-center gap-0.5">
+              <input v-if="attachmentsEnabled" ref="fileInput" type="file" class="hidden" :accept="ATTACHMENT_ACCEPT" @change="chooseFile"/>
+              <Button v-if="attachmentsEnabled" variant="ghost" icon="lucide-paperclip" :label="__('Attach file')" :tooltip="__('Attach file')" :disabled="sending||recorder.recording.value||recorder.requesting.value||!!pendingFile" @click="fileInput?.click()"/>
+              <Button v-if="attachmentsEnabled" variant="ghost" icon="lucide-mic" :label="__('Record voice message')" :tooltip="microphoneBusy?__('Microphone is in use by a call'):__('Record voice message')" :disabled="sending||recorder.recording.value||recorder.requesting.value||!!pendingFile||microphoneBusy" @click="recorder.start"/>
+              <Dropdown :options="mentionOptions" align="start" side="top">
+                <Button variant="ghost" icon="lucide-at-sign" :label="__('Mention a member')" :tooltip="__('Mention a member')" :disabled="sending||!mentionOptions.length" />
+              </Dropdown>
+              <span v-if="draft.length>=3600" class="text-2xs tabular-nums text-ink-gray-5">{{ draft.length }}/4000</span>
+            </div>
+            <div class="flex shrink-0 items-center gap-3">
+              <span class="hidden text-2xs text-ink-gray-5 lg:inline">{{ __('Shift + Enter for a new line') }}</span>
+              <Button class="!rounded-lg" icon-left="lucide-send" variant="solid" :label="__('Send')" :loading="sending" :disabled="!canSend" @click="send" />
+            </div>
           </div>
-        </div>
-        <div v-if="pendingFile" class="mx-auto mb-2 flex max-w-3xl items-center gap-2 rounded-6 border p-2">
-          <span :class="isVoiceNote?'lucide-mic':'lucide-paperclip'" class="size-4 shrink-0"/>
-          <div class="min-w-0 flex-1"><p class="truncate text-sm">{{ pendingFile.name }}</p><p class="text-xs text-ink-gray-5">{{ __('Ready to send') }} · {{ Math.ceil(pendingFile.size/1024) }} KiB</p></div>
-          <audio v-if="voicePreview" :src="voicePreview" controls class="max-w-[45%]" />
-          <Button variant="ghost" icon="lucide-x" :label="__('Remove attachment')" :disabled="sending" @click="clearFile"/>
-        </div>
-        <div v-if="recorder.recording.value" class="mx-auto mb-2 flex max-w-3xl items-center gap-2 rounded-6 border p-2">
-          <span class="size-2 rounded-full bg-red-500"/><span class="flex-1 text-sm">{{ __('Recording') }} · {{ recorder.seconds.value }}s</span>
-          <Button size="sm" variant="ghost" :label="__('Cancel')" @click="recorder.cancel"/>
-          <Button size="sm" variant="solid" :label="__('Stop')" @click="recorder.stop"/>
-        </div>
-        <div class="mx-auto flex max-w-3xl items-end gap-2">
-          <input v-if="attachmentsEnabled" ref="fileInput" type="file" class="hidden" :accept="ATTACHMENT_ACCEPT" @change="chooseFile"/>
-          <Button v-if="attachmentsEnabled" variant="ghost" icon="lucide-paperclip" :label="__('Attach file')" :disabled="sending||recorder.recording.value||recorder.requesting.value||!!pendingFile" @click="fileInput?.click()"/>
-          <Button v-if="attachmentsEnabled" variant="ghost" icon="lucide-mic" :label="__('Record voice message')" :disabled="sending||recorder.recording.value||recorder.requesting.value||!!pendingFile||microphoneBusy" @click="recorder.start"/>
-          <Dropdown :options="mentionOptions" align="start" side="top">
-            <Button variant="ghost" icon="lucide-at-sign" :label="__('Mention a member')" :disabled="!mentionOptions.length" />
-          </Dropdown>
-          <textarea v-model="draft" rows="2" maxlength="4000" :aria-label="__('Message')" :placeholder="__('Write a message…')"
-            class="min-h-12 min-w-0 flex-1 resize-y rounded-6 border border-outline-gray-2 bg-surface-base px-3 py-2 text-sm text-ink-gray-9"
-            @keydown.enter.exact.prevent="send"/>
-          <Button icon="lucide-send" variant="solid" :label="__('Send')" :loading="sending" :disabled="(!draft.trim()&&!pendingFile)||recorder.recording.value||recorder.requesting.value" @click="send" />
         </div>
       </div>
     </section>
@@ -232,6 +242,8 @@ import InternalAttachment from '@/components/Inbox/InternalAttachment.vue'
 import { useInternalRecorder } from '@/composables/useInternalRecorder'
 import { ATTACHMENT_ACCEPT,MAX_ATTACHMENT_BYTES,encodeAttachment } from '@/utils/internalAttachment'
 import { mergeActivity, nonce } from '@/utils/internalConversation'
+import {shouldSendOnEnter,composerHeight,clipboardImage} from '@/utils/internalComposer'
+import {canCallAgent,presenceMessage} from '@/utils/callPresence'
 import { translate as __ } from '@/translation'
 const props=defineProps({compact:Boolean})
 const route=useRoute(), router=useRouter(), ui=useUI()
@@ -241,20 +253,35 @@ const enabled=ref(false), checking=ref(true), error=ref('')
 const internalCall=useInternalCall(),externalCall=useVoiceCall()
 const microphoneBusy=computed(()=>!!internalCall.active.value||internalCall.busy.value||!!externalCall.active.value||externalCall.busy.value)
 async function dialMember(){
-  try{const member=detail.value?.members.find(m=>!m.self);if(!member)return;const result=await call('onechat.calling.extensions.directory');const target=result.rows.find(r=>r.user===member.user&&r.extension);if(!target)throw new Error('Agent extension is unavailable.');await internalCall.start(target.extension);if(internalCall.error.value)threadError.value=internalCall.error.value}catch(e){threadError.value=errorMessage(e)}
+  try{const member=detail.value?.members.find(m=>!m.self);if(!member)return;const result=await call('onechat.calling.extensions.directory');const target=result.rows.find(r=>r.user===member.user&&r.extension);if(!target)throw new Error('Agent extension is unavailable.');if(!canCallAgent(target))throw new Error(__(presenceMessage(target)||'Agent is unavailable.'));await internalCall.start(target.extension);if(internalCall.error.value)threadError.value=internalCall.error.value}catch(e){threadError.value=errorMessage(e)}
 }
 const detail=ref(null), timeline=ref([]), threadNext=ref(null), threadBusy=ref(false), threadError=ref('')
-const draft=ref(''), sending=ref(false), scroller=ref(null)
+const draft=ref(''), sending=ref(false), scroller=ref(null), composerInput=ref(null), composerError=ref('')
 const attachmentsEnabled=ref(false),pendingFile=ref(null),fileInput=ref(null),isVoiceNote=ref(false),voicePreview=ref('')
 function clearFile(){pendingFile.value=null;isVoiceNote.value=false;if(voicePreview.value)URL.revokeObjectURL(voicePreview.value);voicePreview.value='';sendAttempt=null}
 function setFile(file,voice=false){
-  if(!file||!file.size||file.size>MAX_ATTACHMENT_BYTES){threadError.value=__('Choose a file up to 4 MiB.');return}
+  if(!detail.value||detail.value.can_post===false||sending.value)return
+  if(!file||!file.size||file.size>MAX_ATTACHMENT_BYTES){composerError.value=__('Choose a file up to 4 MiB.');return}
+  composerError.value=''
   clearFile();pendingFile.value=file;isVoiceNote.value=voice
   if(voice)voicePreview.value=URL.createObjectURL(file)
 }
-function chooseFile(event){const file=event.target.files?.[0];event.target.value='';if(file)setFile(file)}
-const recorder=useInternalRecorder(file=>setFile(file,true),e=>{threadError.value=errorMessage(e)})
+function chooseFile(event){const file=event.target.files?.[0];event.target.value='';if(file&&!sending.value&&!pendingFile.value&&detail.value&&detail.value.can_post!==false)setFile(file)}
+const recorder=useInternalRecorder(file=>setFile(file,true),e=>{composerError.value=errorMessage(e)})
 watch(microphoneBusy,v=>{if(v)recorder.cancel()})
+const composerPlaceholder=computed(()=>detail.value?.kind==='DM'?__('Message {0}').format(detail.value.title):detail.value?.kind==='Channel'?'# '+detail.value.title:__('Write a message…'))
+const canSend=computed(()=>!!detail.value&&detail.value.can_post!==false&&!sending.value&&!recorder.recording.value&&!recorder.requesting.value&&!!(draft.value.trim()||pendingFile.value))
+function resizeComposer(){const el=composerInput.value;if(!el)return;el.style.height='auto';el.style.height=composerHeight(el.scrollHeight)+'px'}
+watch([draft,composerInput],()=>nextTick(resizeComposer),{flush:'post'})
+function composerKeydown(event){if(!shouldSendOnEnter(event))return;event.preventDefault();if(canSend.value)void send()}
+function beginReply(row){if(sending.value)return;replyTo.value=row;nextTick(()=>composerInput.value?.focus())}
+function pasteAttachment(event){
+  if(!detail.value||detail.value.can_post===false||!attachmentsEnabled.value||pendingFile.value||sending.value||recorder.recording.value||recorder.requesting.value)return
+  const file=clipboardImage(event.clipboardData)
+  if(!file)return
+  event.preventDefault();setFile(file)
+}
+
 
 const replyTo=ref(null), mentionUsers=ref([]), reactionBusy=ref(false), preferenceBusy=ref(false)
 const prefs=ref({pinned:false,muted:false})
@@ -343,7 +370,7 @@ const preferenceOptions=computed(()=>[{label:prefs.value.pinned?__('Unpin'):__('
 const reactionLabels={like:'👍',heart:'❤️',laugh:'😄',celebrate:'🎉',acknowledge:'✅'}
 function reactionLabel(key){return reactionLabels[key]||key}
 function reactionOptions(row){return Object.keys(reactionLabels).map(key=>({label:reactionLabel(key),onClick:()=>react(row,key,!row.reactions?.some(r=>r.reaction===key&&r.mine))}))}
-function toggleMention(person){mentionUsers.value=mentionUsers.value.some(m=>m.user===person.user)?mentionUsers.value.filter(m=>m.user!==person.user):[...mentionUsers.value,person]}
+function toggleMention(person){if(sending.value)return;mentionUsers.value=mentionUsers.value.some(m=>m.user===person.user)?mentionUsers.value.filter(m=>m.user!==person.user):[...mentionUsers.value,person]}
 async function react(row,reaction,enabled){if(reactionBusy.value||!detail.value)return;const g=generation;reactionBusy.value=true;try{await rpc('set_reaction',{thread:selected.value,name:row.name,reaction,enabled:enabled?1:0});if(g===generation)await loadThread()}catch(e){if(g===generation)threadError.value=errorMessage(e)}finally{reactionBusy.value=false}}
 async function setPreference(field){if(preferenceBusy.value||!detail.value)return;const g=generation;preferenceBusy.value=true;try{const r=await rpc('set_preference',{thread:selected.value,field,enabled:prefs.value[field]?0:1});if(g===generation){prefs.value={...prefs.value,...r};await loadInternal(inbox)}}catch(e){if(g===generation)threadError.value=errorMessage(e)}finally{preferenceBusy.value=false}}
 const availableAgents=computed(()=>agents.value.filter(a=>!a.self&&[a.name,a.extension].some(v=>String(v||'').toLowerCase().includes(agentQuery.value.trim().toLowerCase()))))
@@ -389,7 +416,7 @@ async function loadThread(more=false){
     joined=r.joined_seq
     detail.value=r.thread
     prefs.value={pinned:!!r.pinned,muted:!!r.muted}
-    if(changed){replyTo.value=null;mentionUsers.value=[];searchOpen.value=false;clearSearch();clearFile();recorder.cancel()}
+    if(changed){replyTo.value=null;mentionUsers.value=[];searchOpen.value=false;clearSearch();clearFile();recorder.cancel();composerError.value=''}
     const oldest=timeline.value[0]?.sequence
     timeline.value=mergeActivity(timeline.value,r.rows,joined)
     if(more||changed||!oldest||oldest>= (r.rows[0]?.sequence||0))threadNext.value=r.next
@@ -409,7 +436,7 @@ function refresh(){if(document.visibilityState==='visible')loadThread()}
 function revokeAccess(){
   ++generation;++expansionGeneration;++policyGeneration;creating.value=false;policyBusy.value=false;channelTeam.value='';channelTeams.value=[];channelsOpen.value=false;resetChannels()
   detail.value=null;timeline.value=[];threadNext.value=null;joined=null;marked=0
-  threadBusy.value=false;sending.value=false;sendAttempt=null;draft.value=''
+  threadBusy.value=false;sending.value=false;sendAttempt=null;draft.value='';composerError.value=''
   replyTo.value=null;mentionUsers.value=[];membersOpen.value=false
   expansionOpen.value=false;expansionChoices.value=[];expansionAttempt=null
   searchOpen.value=false;clearSearch();clearFile();recorder.cancel()
@@ -422,7 +449,7 @@ async function send(){
   const fingerprint=JSON.stringify({...request,voice:isVoiceNote.value})
   if(!sendAttempt||sendAttempt.fingerprint!==fingerprint||sendAttempt.file!==file)sendAttempt={fingerprint,file,request:{...request,nonce:nonce()}}
   const attempt=sendAttempt
-  sending.value=true
+  sending.value=true;composerError.value=''
   try{
     if(file){
       const encoded=await encodeAttachment(file)
@@ -433,8 +460,8 @@ async function send(){
     if(!alive||g!==generation)return
     if(draft.value.trim()===body){draft.value='';replyTo.value=null;mentionUsers.value=[]}
     clearFile();sendAttempt=null;await loadThread();await loadInternal(inbox)
-  }catch(e){if(g===generation)threadError.value=errorMessage(e)}
-  finally{if(g===generation)sending.value=false}
+  }catch(e){if(g===generation)composerError.value=errorMessage(e)}
+  finally{if(g===generation){sending.value=false;await nextTick();if(g===generation&&window.matchMedia('(pointer: fine)').matches)composerInput.value?.focus()}}
 }
 async function directory(){
   try{const r=await call('onechat.calling.extensions.directory');if(alive)agents.value=r.rows||[]}
@@ -483,7 +510,7 @@ function changeMember(user,adding){
     catch(e){dialogError.value=errorMessage(e)}finally{dialogBusy.value=false}
   }})
 }
-watch(selected,()=>{++generation;expansionOpen.value=false;searchOpen.value=false;clearSearch();clearFile();recorder.cancel();replyTo.value=null;mentionUsers.value=[];prefs.value={pinned:false,muted:false};detail.value=null;timeline.value=[];threadNext.value=null;threadError.value='';draft.value='';joined=null;marked=0;threadBusy.value=false;sending.value=false;sendAttempt=null;membersOpen.value=false;loadThread()})
+watch(selected,()=>{++generation;expansionOpen.value=false;searchOpen.value=false;clearSearch();clearFile();recorder.cancel();replyTo.value=null;mentionUsers.value=[];prefs.value={pinned:false,muted:false};detail.value=null;timeline.value=[];threadNext.value=null;threadError.value='';composerError.value='';draft.value='';joined=null;marked=0;threadBusy.value=false;sending.value=false;sendAttempt=null;membersOpen.value=false;loadThread()})
 watch(()=>internalInbox.newDialog,v=>{if(v&&enabled.value)showCreate()})
 onMounted(async()=>{
   startInbox();setActive(null)

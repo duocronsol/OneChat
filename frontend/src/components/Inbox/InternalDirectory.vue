@@ -3,7 +3,7 @@
     <div class="flex flex-wrap items-center justify-between gap-2">
       <div>
         <h2 class="text-base font-medium text-ink-gray-9">{{ __('Internal extensions') }}</h2>
-        <p class="text-sm text-ink-gray-5">{{ __('Site-local agent directory. Internal calling is not enabled yet.') }}</p>
+        <p class="text-sm text-ink-gray-5">{{ callingReady?__('Site-local agent directory and calling availability.'):__('Site-local agent directory. Internal calling is not ready for this account.') }}</p>
       </div>
       <Button variant="subtle" icon-left="lucide-refresh-cw" :loading="loading" :label="__('Refresh')" @click="load" />
     </div>
@@ -14,9 +14,9 @@
       <Avatar :label="row.name" size="md" />
       <div class="min-w-0 flex-1">
         <p class="truncate text-sm font-medium text-ink-gray-9">{{ row.name }} <span v-if="row.self" class="text-xs text-ink-gray-5">{{ __('(You)') }}</span></p>
-        <p class="text-xs text-ink-gray-5">{{ __(row.availability || 'Unknown') }}</p>
+        <p class="text-xs text-ink-gray-5">{{ __(callPresence(row)) }}</p>
       </div>
-      <Badge :theme="row.availability === 'Available' ? 'green' : 'gray'">{{ row.extension || __('Unassigned') }}</Badge>
+      <Badge :theme="callPresence(row) === 'Available' ? 'green' : 'gray'">{{ row.extension || __('Unassigned') }}</Badge>
       <template v-if="admin">
         <div v-if="editing === row.user" class="flex items-center gap-1">
           <FormControl v-model="number" type="text" :placeholder="__('2000–8999')" class="w-28" />
@@ -33,6 +33,8 @@ import { computed, onMounted, ref } from 'vue'
 import { Avatar, Badge, Button, ErrorMessage, FormControl, call } from 'frappe-ui'
 import { translate as __ } from '@/translation'
 import { errorMessage } from '@/utils/format'
+import {callPresence} from '@/utils/callPresence'
+const callingReady=ref(false)
 const rows = ref([]), admin = ref(false), loading = ref(false), saving = ref(false), error = ref('')
 const query = ref(''), editing = ref(null), number = ref('')
 const filtered = computed(() => {
@@ -44,8 +46,8 @@ async function load() {
   loading.value=true;error.value=''
   try {
     const result=await call('onechat.calling.extensions.directory')
-    rows.value=result.rows || [];admin.value=!!result.admin
-  } catch(e) {rows.value=[];admin.value=false;error.value=errorMessage(e)}
+    rows.value=result.rows || [];admin.value=!!result.admin;callingReady.value=!!result.calling_ready
+  } catch(e) {rows.value=[];admin.value=false;callingReady.value=false;error.value=errorMessage(e)}
   finally {loading.value=false}
 }
 function edit(row) {editing.value=row.user;number.value=row.extension || ''}
