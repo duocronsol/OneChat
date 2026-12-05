@@ -20,6 +20,7 @@ def prepare(doc,row):
     if not ledger.eligible(doc,row,ledger.event(doc,row.activity)):
         return None,"consent_changed"
     user=frappe.db.get_value(t.IDENTITY,row.recipient,"user")
+    if not user:return None,"endpoint_unavailable"
     sender=frappe.db.get_value(endpoints.DOCTYPE,endpoints.key(user,row.account),"sender")
     if not isinstance(sender,str) or not endpoints.PHONE.fullmatch(sender):
         return None,"endpoint_unavailable"
@@ -80,6 +81,7 @@ def dispatch(name,*,reserve_quota):
 
 def send(account,payload):
     if not transport.enabled() or not account_approved(account.name):return "Failed",None
+    if account.status!="Active" or account.channel!="WhatsApp" or str(account.url).rstrip("/")!="https://graph.facebook.com" or not re.fullmatch(r"v[0-9]{1,3}\.[0-9]{1,2}",str(account.version)) or not str(account.phone_id).isdecimal():return "Failed",None
     from onechat.whatsapp.accounts import token
     import requests
     try:
