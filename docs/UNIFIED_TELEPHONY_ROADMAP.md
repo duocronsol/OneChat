@@ -153,3 +153,11 @@ normal install/migrate. See SHARED_MEDIA_RELAY.md. Frappe Meet SFU and
 WhatsApp configuration unchanged. Actual device allocation, two-way
 agent audio, TURN/TLS and full installation portability remain open;
 do not treat infrastructure tests as real call certification.
+
+### TEL-09 hold/resume increment — 2026-12-05
+Internal one-to-one participant-owned hold/resume implemented, with explicit
+retry, independent mute and busy reservation retained. No hold music or
+call waiting enabled. Both participants must release their own hold.
+436 standalone Python and 49 frontend tests passed; isolated real-schema
+migration and participant authorization, conflict/capacity and cleanup
+checks passed. Physical two-device acceptance remains open.
