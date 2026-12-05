@@ -93,17 +93,28 @@ def token_digest(token):
     try:return policy.claim_digest(token)
     except ValueError:calls._deny()
 
-def claim(doc,role,token,create=False):
+def claim(doc,role,token,create=False,touch=True):
     digest=token_digest(token)
     field=role+"_claim"
     old=doc.get(field)
     if old and not policy.matches(old,token):
         calls._deny()
+    changed=False
     if not old:
         if not create:
             calls._deny()
         doc.set(field,digest)
-    doc.set(role+"_seen",now_datetime())
+        changed=True
+    if touch:
+        now=now_datetime()
+        seen=doc.get(role+"_seen")
+        # Keep the 45-second lease without modifying the row every second.
+        # Frappe/MariaDB snapshot isolation can reject concurrent locking
+        # reads when the other participant just committed a heartbeat.
+        if changed or not seen or (now-get_datetime(seen)).total_seconds()>=policy.HEARTBEAT_WRITE_SECONDS:
+            doc.set(role+"_seen",now)
+            changed=True
+    return changed
 
 def key(doc,kind):
     return "onechat:internal:signal:"+doc.name+":"+kind
@@ -195,8 +206,9 @@ def ice_config(name:str,token:str):
     doc,role=locked(name,user)
     if doc.status not in state.ACTIVE:
         calls._deny()
-    claim(doc,role,token)
-    doc.save(ignore_permissions=True)
+    # Authorization still locks the session and checks current membership.
+    # ICE configuration is read-only; never update the heartbeat here.
+    claim(doc,role,token,touch=False)
     return configured_ice(user)
 
 @frappe.whitelist(methods=["POST"])
@@ -207,7 +219,7 @@ def put_description(name:str,token:str,kind:str,sdp:str):
         calls._deny()
     if kind=="answer" and doc.status!="Connecting":
         calls._deny()
-    claim(doc,role,token)
+    changed=claim(doc,role,token)
     try: value=policy.validate_sdp(sdp)
     except ValueError: frappe.throw(_("Invalid audio description."))
     old=frappe.cache().get_value(key(doc,kind))
@@ -215,8 +227,10 @@ def put_description(name:str,token:str,kind:str,sdp:str):
         calls._deny()
     if not old:
         frappe.cache().set_value(key(doc,kind),value,expires_in_sec=90)
-    doc.save(ignore_permissions=True)
-    notice(doc)
+    if changed:
+        doc.save(ignore_permissions=True)
+    if not old:
+        notice(doc)
     return {"ok":True}
 
 @frappe.whitelist(methods=["POST"])
@@ -226,17 +240,19 @@ def poll(name:str,token:str,media=0):
     if doc.status in state.FINAL:
         clear(doc)
         return projection(doc,user)
-    claim(doc,role,token)
+    changed=claim(doc,role,token)
     if (cint(media)==1 and doc.status in ("Connecting","Connected") and
         (doc.status=="Connected" or (frappe.cache().get_value(key(doc,"offer")) and frappe.cache().get_value(key(doc,"answer"))))):
-        doc.set(role+"_media",1)
+        if not doc.get(role+"_media"):
+            doc.set(role+"_media",1)
+            changed=True
     if doc.status=="Connecting" and doc.caller_media and doc.callee_media and frappe.cache().get_value(key(doc,"offer")) and frappe.cache().get_value(key(doc,"answer")):
         # Both claimed browsers report connected audio. This is not
         # an independent RTP/media-side proof, hence opt-in rollout.
         calls._apply(doc,"media_connected","service")
         clear(doc)
         notice(doc)
-    else:
+    elif changed:
         doc.save(ignore_permissions=True)
     result=projection(doc,user)
     if doc.status=="Connecting":

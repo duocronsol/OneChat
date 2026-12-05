@@ -3,7 +3,7 @@
     <div class="flex items-start justify-between gap-3">
       <div><h3 class="font-semibold">{{ __('My WhatsApp endpoint') }}</h3>
         <p class="mt-1 text-sm text-ink-gray-6">{{ __('Register your personal WhatsApp number for future message sync and call handoff. Your number is not shown in the agent directory.') }}</p></div>
-      <Badge theme="gray" :label="__('Delivery not enabled')"/>
+      <Badge theme="gray" :label="__('Activation not available')"/>
     </div>
     <div v-if="loading" class="mt-3 text-sm text-ink-gray-5">{{ __('Loading eligible business accounts…') }}</div>
     <div v-else-if="!rows.length" class="mt-3 text-sm text-ink-gray-5">{{ __('No eligible WhatsApp business accounts.') }}</div>
@@ -12,7 +12,13 @@
       <div v-if="current" class="mt-3 space-y-3">
         <div class="flex items-center justify-between gap-2 rounded-md bg-surface-gray-2 p-3">
           <span class="text-sm">{{ current.number || __('No number registered') }}</span>
-          <Badge :theme="current.state==='Pending'?'amber':'gray'" :label="current.state==='Pending'?__('Pending verification'):__(current.state)"/>
+          <Badge :theme="current.state==='Pending'?'amber':'gray'" :label="current.state==='Pending'?__('Saved · verification pending'):__(current.state)"/>
+        </div>
+        <div v-if="current.state==='Pending'" class="space-y-1 rounded-md border border-outline-gray-2 p-3 text-xs text-ink-gray-6">
+          <p class="font-medium">{{ __('No administrator approval request is waiting.') }}</p>
+          <p>{{ __('1. Verify ownership of your WhatsApp number — verification is not available yet.') }}</p>
+          <p v-if="current.call_requested">{{ __('2. The administrator must enable the calling policy and WhatsApp must grant calling permission — not available yet.') }}</p>
+          <p>{{ __('Your preference is saved but does not change how calls ring today.') }}</p>
         </div>
         <template v-if="current.account_available">
           <FormControl v-model="number" :label="__('WhatsApp number (international format)')" placeholder="+971…" :disabled="busy"/>
@@ -44,7 +50,7 @@ let alive=true
 function reset(){number.value='';message.value=!!current.value?.message_requested;calling.value=!!current.value?.call_requested;preference.value=current.value?.call_preference||'inherit';notice.value=''}
 watch(account,reset)
 async function load(){loading.value=true;error.value='';try{const data=await call(API+'profile');if(!alive)return;rows.value=data.rows||[];if(!current.value)account.value=rows.value[0]?.account||'';reset()}catch(e){if(alive)error.value=errorMessage(e)}finally{if(alive)loading.value=false}}
-async function change(method,args){if(busy.value||!current.value)return;const selected=account.value;busy.value=true;error.value='';notice.value='';try{const r=await call(API+method,{account:selected,expected_revision:current.value.revision,...args});if(!alive)return;rows.value=rows.value.map(row=>row.account===selected?{...row,...r}:row);reset();notice.value=method==='revoke'?__('Request withdrawn.'):__('Request saved. Ownership verification is not yet available.')}catch(e){if(alive)error.value=errorMessage(e)}finally{if(alive)busy.value=false}}
+async function change(method,args){if(busy.value||!current.value)return;const selected=account.value;busy.value=true;error.value='';notice.value='';try{const r=await call(API+method,{account:selected,expected_revision:current.value.revision,...args});if(!alive)return;rows.value=rows.value.map(row=>row.account===selected?{...row,...r}:row);reset();notice.value=method==='revoke'?__('Request withdrawn.'):__('Preference saved. Verification and activation are not yet available; no approval request has been submitted.')}catch(e){if(alive)error.value=errorMessage(e)}finally{if(alive)busy.value=false}}
 function save(){if(validNumber.value)void change('request_registration',{number:number.value.trim(),message_requested:message.value?1:0,call_requested:calling.value?1:0,call_preference:calling.value?preference.value:'inherit'})}
 function withdraw(){void change('revoke',{})}
 onMounted(load)

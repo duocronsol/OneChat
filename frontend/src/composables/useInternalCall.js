@@ -7,6 +7,7 @@ import {nonce} from '@/utils/internalConversation'
 import {audioConstraints,audioDevices,replaceMicrophone,inboundAudioStats,audioQualitySample} from '@/utils/internalMediaControls'
 import {relayCandidate,readinessLabel,browserVoiceSupport} from '@/utils/internalCallReadiness'
 import {holdPaused,applyAudioGate,mergeHold} from '@/utils/internalHold'
+import {retryCallRequest,callError} from '@/utils/internalCallRetry'
 const API='onechat.calling.internal_signal.'
 const activeStatus=new Set(['Ringing','Connecting','Connected'])
 function token(){return nonce()+nonce()}
@@ -21,7 +22,7 @@ function create(){
   let connectedSince=0,deviceEpoch=0,lastSample=0,previousStats=null,statsPending=false
   let device,peer,stream,controller,generation=0,polling=false,refreshing=false,lastOk=0,offerSent=false,answerSent=false,disconnectedAt=0
   const external=useVoiceCall()
-  const rpc=(method,args={})=>call(API+method,args)
+  const rpc=(method,args={})=>{const g=generation;return retryCallRequest((m,a)=>call(API+m,a),method,args,{current:()=>g===generation})}
   function cleanup(){
     ++generation;controller?.abort();controller=null
     if(peer){peer.ontrack=null;peer.close()}peer=null
@@ -104,7 +105,7 @@ function create(){
       if(!activeStatus.has(row.status))throw new Error('Call is no longer available.')
       active.value=row;incoming.value=null;lastOk=Date.now()
       await initPeer(g);await describe('offer',g)
-    }catch(e){if(g===generation){error.value=e?.message||'Cannot start call';if(active.value)await finish(endOp(active.value));else cleanup()}}
+    }catch(e){if(g===generation){error.value=callError(e,'Cannot start call. Please try again.');if(active.value)await finish(endOp(active.value));else cleanup()}}
     finally{if(g===generation)busy.value=false}
   }
   async function accept(){
@@ -116,14 +117,14 @@ function create(){
       incoming.value=null
       if(result.status!=='Connecting')throw new Error('Call is no longer available.')
       active.value=result;lastOk=Date.now();await initPeer(g)
-    }catch(e){if(g===generation){error.value=e?.message||'Cannot answer call';if(active.value)await finish(endOp(active.value));else cleanup()}}
+    }catch(e){if(g===generation){error.value=callError(e,'Cannot answer call. Please try again.');if(active.value)await finish(endOp(active.value));else cleanup()}}
     finally{if(g===generation)busy.value=false}
   }
   async function reject(){
     const row=incoming.value
     if(!row||busy.value)return
     const g=generation;busy.value=true
-    try{await rpc('action',{name:row.name,token:token(),op:'reject'});if(g===generation)incoming.value=null}catch(e){if(g===generation)error.value=e?.message||'Call action failed'}finally{if(g===generation)busy.value=false}
+    try{await rpc('action',{name:row.name,token:token(),op:'reject'});if(g===generation)incoming.value=null}catch(e){if(g===generation)error.value=callError(e,'Call action failed. Please try again.')}finally{if(g===generation)busy.value=false}
   }
   async function sampleQuality(){
     if(!peer||statsPending||active.value?.status!=='Connected'||Date.now()-lastSample<5000)return
@@ -140,9 +141,11 @@ function create(){
     if(connectedSince)elapsed.value=Math.floor((Date.now()-connectedSince)/1000)
     void sampleQuality()
     const g=generation
+    if(busy.value||holdBusy.value)return
     if(Date.now()-lastOk>25000){error.value='Call connection lost';await finish(endOp(active.value));return}
-    if(polling)return
-    // Continue status/heartbeat even while browser microphone permission is pending.
+    // Do not race ICE/offer setup or a hold mutation from this same browser.
+    // Other participants may still write, so RPCs also retry explicit conflicts.
+    if(polling||busy.value||holdBusy.value)return
     polling=true
     try{
       const p=peer
@@ -160,7 +163,7 @@ function create(){
       }
       if(p?.connectionState==='disconnected'){disconnectedAt ||= Date.now()}else disconnectedAt=0
       if((p?.connectionState==='failed'||(disconnectedAt&&Date.now()-disconnectedAt>15000))&&g===generation){error.value='Media connection failed';await finish(endOp(active.value))}
-    }catch(e){if(g===generation&&Date.now()-lastOk>12000){error.value=e?.message||'Call connection lost';await finish(endOp(active.value))}}
+    }catch(e){if(g===generation&&Date.now()-lastOk>12000){error.value=callError(e,'Call connection lost');await finish(endOp(active.value))}}
     finally{polling=false}
   }
   function applyGate(){applyAudioGate(stream,remote.value,active.value,muted.value,holdBlocked.value)}
