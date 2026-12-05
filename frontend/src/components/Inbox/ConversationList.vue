@@ -48,21 +48,21 @@
         </EmptyState>
       </div>
       <template v-else>
-        <section v-if="showExternal" :aria-label="__('Customer conversations')">
+        <section v-if="showExternal" :aria-label="__('Contact conversations')">
           <div v-if="showInternal" class="flex items-center gap-1 px-2 pb-1 pt-2">
             <button type="button" class="flex min-w-0 flex-1 items-center gap-1.5 rounded-4 px-1 py-1 text-left text-sm font-medium text-ink-gray-7 hover:bg-surface-gray-2" :aria-expanded="expanded('External',externalRows,active)" @click="toggleSection('External')">
               <span :class="expanded('External',externalRows,active)?'lucide-chevron-down':'lucide-chevron-right'" class="size-3.5 shrink-0"/>
-              <span class="lucide-messages-square size-4 shrink-0"/><span class="truncate">{{ __('Customer conversations') }}</span>
+              <span class="lucide-messages-square size-4 shrink-0"/><span class="truncate">{{ __('Contact conversations') }}</span>
             </button>
           </div>
           <template v-if="!showInternal||expanded('External',externalRows,active)">
-            <nav class="flex flex-col gap-0.5" :aria-label="__('Customer conversations')">
+            <nav class="flex flex-col gap-0.5" :aria-label="__('Contact conversations')">
               <ConversationRow v-for="row in externalRows" :key="row.name" :row="row" :active="row.name===active" :compact="compact"
                 :selectable="selecting" :selected="picked.has(row.name)" @toggle="pick(row.name)" />
             </nav>
             <ListSkeleton v-if="!externalRows.length&&inbox.loading" :rows="3" class="px-1.5"/>
             <p v-else-if="inbox.error" class="px-4 py-2 text-xs text-ink-red-7">{{ inbox.error }} <button class="underline" @click="loadConversations()">{{ __('Retry') }}</button></p>
-            <p v-else-if="!externalRows.length" class="px-4 py-2 text-xs text-ink-gray-5">{{ __('No matching customer conversations') }}</p>
+            <p v-else-if="!externalRows.length" class="px-4 py-2 text-xs text-ink-gray-5">{{ __('No matching contact conversations') }}</p>
             <div v-if="inbox.loading||inbox.hasMore" :ref="showInternal?null:setSentinel" class="flex h-9 items-center justify-center">
               <Spinner v-if="inbox.loading" class="size-4 text-ink-gray-5" />
               <Button v-else-if="inbox.hasMore" variant="ghost" size="sm" :label="__('Load more')" @click="loadMoreConversations" />
@@ -300,7 +300,7 @@ const EMPTY = {
   all: {
     icon: 'lucide-message-circle',
     title: 'No conversations yet',
-    description: 'When a customer messages your WhatsApp number, the chat shows up here.',
+    description: 'When a contact messages your WhatsApp number, the chat shows up here.',
   },
   unread: {
     icon: 'lucide-mail-check',

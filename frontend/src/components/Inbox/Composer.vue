@@ -76,7 +76,7 @@
         @remove="removeFile"
       />
 
-      <div class="relative flex items-end gap-1">
+      <ConversationComposerFrame :private-note="noteMode">
         <div
           v-if="suggest.open"
           class="absolute inset-x-0 bottom-full z-10 mb-2 overflow-hidden rounded-4 border border-outline-gray-2 bg-surface-elevation-2 shadow-lg"
@@ -150,6 +150,33 @@
           </ScrollArea>
         </div>
 
+        <ScrollArea
+          class="min-w-0 w-full rounded-t-xl"
+          viewport-class="max-h-[180px]"
+        >
+          <Textarea
+            ref="field"
+            v-model="text"
+            :rows="1"
+            variant="ghost"
+            :size="compact ? 'lg' : 'sm'"
+            class="w-full resize-none"
+            :class="compact ? '!min-h-[56px] !px-3 !py-3 !text-base !leading-6' : '!min-h-[56px] !px-3 !py-3 !text-sm !leading-6'"
+            :placeholder="placeholder"
+            :aria-label="noteMode ? __('Internal note') : __('Message')"
+            :aria-expanded="suggest.open"
+            :aria-controls="suggest.open ? `quick-replies-${contact}` : undefined"
+            :aria-activedescendant="suggest.open && suggestions.length ? `quick-reply-${contact}-${suggest.index}` : undefined"
+            @input="onInput"
+            @keydown="onKeydown"
+            @keyup="onCaret"
+            @click="onCaret"
+            @blur="closeSuggestions"
+            @paste="onPaste"
+          />
+        </ScrollArea>
+
+        <template #tools>
         <Button
           v-if="!noteMode && compact"
           variant="ghost"
@@ -191,50 +218,22 @@
 
         <input ref="picker" type="file" class="hidden" :accept="ACCEPT" @change="onPick" />
 
-        <ScrollArea
-          class="min-w-0 flex-1 border transition-colors focus-within:shadow-sm"
-          :class="[
-            compact ? 'rounded-5' : 'rounded-4',
-            noteMode
-              ? 'border-outline-amber-2 bg-surface-base focus-within:border-outline-amber-4'
-              : 'border-transparent bg-surface-gray-2 focus-within:border-outline-gray-4 focus-within:bg-surface-base',
-          ]"
-          :viewport-class="compact ? 'max-h-[9.5rem]' : 'max-h-40'"
-        >
-          <Textarea
-            ref="field"
-            v-model="text"
-            :rows="1"
-            variant="ghost"
-            :size="compact ? 'lg' : 'sm'"
-            class="w-full resize-none"
-            :class="compact ? '!min-h-10 !py-2 !text-lg !leading-snug' : '!min-h-8 !text-base'"
-            :placeholder="placeholder"
-            :aria-label="noteMode ? __('Internal note') : __('Message')"
-            :aria-expanded="suggest.open"
-            :aria-controls="suggest.open ? `quick-replies-${contact}` : undefined"
-            :aria-activedescendant="suggest.open && suggestions.length ? `quick-reply-${contact}-${suggest.index}` : undefined"
-            @input="onInput"
-            @keydown="onKeydown"
-            @keyup="onCaret"
-            @click="onCaret"
-            @blur="closeSuggestions"
-            @paste="onPaste"
-          />
-        </ScrollArea>
-
+        </template>
+        <template #actions>
+          <span v-if="!touch" class="hidden text-2xs text-ink-gray-5 lg:inline">{{ __('Shift + Enter for a new line') }}</span>
         <Button
           variant="solid"
           :size="compact ? 'lg' : 'sm'"
-          :class="{ '!size-11 !rounded-full': compact }"
-          :icon="noteMode ? 'lucide-lock' : 'lucide-send-horizontal'"
+          class="!rounded-lg"
+          :icon-left="noteMode ? 'lucide-lock' : 'lucide-send-horizontal'"
           :tooltip="noteMode ? __('Save note') : __('Send')"
           :label="noteMode ? __('Save note') : __('Send')"
           :disabled="!canSend"
           :loading="uploading || savingNote"
           @click="send"
         />
-      </div>
+        </template>
+      </ConversationComposerFrame>
     </div>
 
     <MediaPicker v-model:open="library" @pick="pickFromLibrary" />
@@ -268,6 +267,8 @@ import { embedded } from '@/data/embed'
 import { notifyTyping, stopTyping, useTypers } from '@/data/typing'
 import AttachmentPreview from './AttachmentPreview.vue'
 import ReplyPreview from './ReplyPreview.vue'
+import ConversationComposerFrame from './ConversationComposerFrame.vue'
+import {shouldSendOnEnter} from '@/utils/internalComposer'
 import {
   agents,
   assign,
@@ -730,6 +731,7 @@ function removeFile() {
 }
 
 function onKeydown(event) {
+  if (event.isComposing || event.keyCode === 229) return
   if (suggest.open && onSuggestionKey(event)) return
 
   if (event.key === 'Escape' && reply.value && !noteMode.value) {
@@ -739,7 +741,7 @@ function onKeydown(event) {
     return
   }
 
-  if (event.key !== 'Enter' || event.shiftKey || event.isComposing || touch.value) return
+  if (!shouldSendOnEnter(event) || touch.value) return
 
   event.preventDefault()
   send()
