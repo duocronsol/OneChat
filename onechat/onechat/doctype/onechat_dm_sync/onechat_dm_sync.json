@@ -1,0 +1,65 @@
+{
+ "doctype": "DocType",
+ "name": "OneChat DM Sync",
+ "module": "OneChat",
+ "engine": "InnoDB",
+ "autoname": "field:thread",
+ "naming_rule": "By fieldname",
+ "fields": [
+  {
+   "fieldname": "thread",
+   "label": "Direct conversation",
+   "fieldtype": "Link",
+   "options": "OneChat Thread",
+   "reqd": 1,
+   "unique": 1
+  },
+  {
+   "fieldname": "account",
+   "label": "Business account",
+   "fieldtype": "Link",
+   "options": "OneChat Account"
+  },
+  {
+   "fieldname": "revision",
+   "label": "Revision",
+   "fieldtype": "Int",
+   "default": "0"
+  },
+  {
+   "fieldname": "epoch",
+   "label": "Consent epoch",
+   "fieldtype": "Int",
+   "default": "0"
+  },
+  {
+   "fieldname": "consents_json",
+   "label": "Private consent bindings",
+   "fieldtype": "Small Text"
+  },
+  {
+   "fieldname": "boundary",
+   "label": "Forward-only boundary sequence",
+   "fieldtype": "Int",
+   "default": "0"
+  }
+ ],
+ "field_order": [
+  "thread",
+  "account",
+  "revision",
+  "epoch",
+  "consents_json",
+  "boundary"
+ ],
+ "permissions": [],
+ "track_changes": 0,
+ "allow_rename": 0,
+ "creation": "2026-12-05 00:00:00.000000",
+ "modified": "2026-12-05 00:00:00.000000",
+ "modified_by": "Administrator",
+ "owner": "Administrator",
+ "sort_field": "modified",
+ "sort_order": "DESC",
+ "index_web_pages_for_search": 0
+}
