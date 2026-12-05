@@ -1546,3 +1546,21 @@ concurrent transactions, early-receipt behavior with actual provider
 callbacks, final dispatch/revocation race, active permission and bridge,
 and actual handset/visual acceptance remain prerequisites. Explicit
 recovery does not claim a delivery succeeded. No scheduler activated.
+
+### Native conversation capabilities — P0/P1/P2 increment
+Guard DM call directory lookup against repeated clicks, changed selection
+and revoked membership generation; existing server-side authorization and
+system calling retained. Member-only mark-unread resets the read cursor
+to the latest visible incoming message/call without crossing the join
+boundary or affecting other users. Serialize local read acknowledgement
+before the unread action, navigate to inbox on success, preserve drafts
+created during the request. Copy the existing authorized conversation
+route without granting membership. Close quick-reply dialog on access
+revocation. Discovery filters by public/team/role/department visibility
+and joined-only, returning visibility labels; existing eligible scope,
+private exclusion, pagination and join rules retained.
+480 Python / 64 frontend tests and isolated real-schema unread and
+channel-filter checks passed. Synthetic data rolled back. No schema,
+provider or routing activation changes. Browser interaction acceptance
+pending. Actual community/topic hierarchy and live mobile routing remain
+open; this is an incremental native capability release.
