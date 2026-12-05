@@ -19,13 +19,14 @@ import { useVoiceCall } from '@/composables/useVoiceCall'
 import { useSocket } from '@/data/socket'
 import { notifications, ringIncoming } from '@/data/notifications'
 import { errorMessage } from '@/utils/format'
+import {sameSnapshot,accessFailure} from '@/utils/stableRefresh'
 import { translate as __ } from '@/translation'
 const route = useRoute()
 const router = useRouter()
 const count = ref(0), incoming = ref(null), error = ref('')
 const { active, busy, answer } = useVoiceCall()
 let alive = true
-let loading = false
+let loading = false,lastOk=0
 let timer
 let socket
 let ringTimer
@@ -58,9 +59,9 @@ async function refresh() {
       rows.sort((a,b) => (b.wait_seconds || 0) - (a.wait_seconds || 0))
       count.value = rows.length
       if (incoming.value?.name !== rows[0]?.name) error.value = ''
-      incoming.value = rows[0] || null
+      const next=rows[0]||null;lastOk=Date.now();if(!sameSnapshot(incoming.value,next))incoming.value=next
     }
-  } catch { if (alive) { count.value = 0; incoming.value = null } }
+  } catch(e) { if (alive&&(accessFailure(e)||Date.now()-lastOk>12000)) { count.value = 0; incoming.value = null } }
   finally { loading = false }
 }
 async function accept() {

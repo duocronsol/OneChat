@@ -20,7 +20,7 @@
             <p>{{ __('Open WhatsApp and send the generated verification message from your registered number to the company number. The message expires after five minutes.') }}</p>
             <Button v-if="current.account_available" variant="solid" :label="proof?__('Generate new verification message'):__('Verify with WhatsApp')" :loading="busy" @click="begin"/>
             <a v-if="proof" :href="'https://wa.me/'+proof.number+'?text='+encodeURIComponent(proof.message)" target="_blank" rel="noopener noreferrer" class="block font-medium text-ink-blue-4 underline">{{ __('Open WhatsApp and send verification message') }}</a>
-            <Button variant="subtle" :label="__('Check verification status')" :disabled="busy" @click="check"/>
+            <Button variant="subtle" :label="__('Check verification status')" :disabled="busy" @click="check()"/>
           </template>
           <p>{{ __('No administrator ownership approval is needed. WhatsApp message sync and mobile calling are still disabled until their routing and permission integration is ready.') }}</p>
         </div>
@@ -50,22 +50,31 @@ const options=computed(()=>rows.value.map(r=>({label:r.account,value:r.account})
 const current=computed(()=>rows.value.find(r=>r.account===account.value))
 const validNumber=computed(()=>/^\+[1-9][0-9]{6,14}$/.test(number.value.trim()))
 const modes=[['inherit','Follow administrator settings'],['system_only','OneChat only'],['whatsapp_only','WhatsApp only'],['parallel','Ring both'],['system_first','OneChat first, then WhatsApp']].map(([value,label])=>({value,label:__(label)}))
-let alive=true
+let alive=true,proofTimer,checkingProof=false
+function clearProof(){proof.value=null;clearInterval(proofTimer)}
 function reset(){number.value='';message.value=!!current.value?.message_requested;calling.value=!!current.value?.call_requested;preference.value=current.value?.call_preference||'inherit';notice.value=''}
-watch(account,()=>{proof.value=null;reset()})
+watch(account,()=>{clearProof();reset()})
 async function load(){loading.value=true;error.value='';try{const data=await call(API+'profile');if(!alive)return;rows.value=data.rows||[];if(!current.value)account.value=rows.value[0]?.account||'';reset()}catch(e){if(alive)error.value=errorMessage(e)}finally{if(alive)loading.value=false}}
-async function change(method,args){if(busy.value||!current.value)return;const selected=account.value;busy.value=true;error.value='';notice.value='';try{const r=await call(API+method,{account:selected,expected_revision:current.value.revision,...args});if(!alive)return;rows.value=rows.value.map(row=>row.account===selected?{...row,...r}:row);reset();notice.value=method==='revoke'?__('Request withdrawn.'):__('Preference saved. Use Verify with WhatsApp to prove ownership.')}catch(e){if(alive)error.value=errorMessage(e)}finally{if(alive)busy.value=false}}
+async function change(method,args){if(busy.value||!current.value)return;const selected=account.value;busy.value=true;error.value='';notice.value='';try{const r=await call(API+method,{account:selected,expected_revision:current.value.revision,...args});if(!alive)return;rows.value=rows.value.map(row=>row.account===selected?{...row,...r}:row);clearProof();reset();notice.value=method==='revoke'?__('Request withdrawn.'):__('Preference saved. Use Verify with WhatsApp to prove ownership.')}catch(e){if(alive)error.value=errorMessage(e)}finally{if(alive)busy.value=false}}
 function save(){if(validNumber.value)void change('request_registration',{number:number.value.trim(),message_requested:message.value?1:0,call_requested:calling.value?1:0,call_preference:calling.value?preference.value:'inherit'})}
-function withdraw(){proof.value=null;void change('revoke',{})}
+function withdraw(){clearProof();void change('revoke',{})}
 async function begin(){
  if(busy.value||!current.value)return
- const selected=account.value;busy.value=true;error.value='';proof.value=null
+ const selected=account.value;busy.value=true;error.value='';clearProof()
  try{const r=await call('onechat.collaboration.endpoint_proof.begin',{account:selected,expected_revision:current.value.revision})
  if(!alive||account.value!==selected)return
- rows.value=rows.value.map(row=>row.account===selected?{...row,...r.registration}:row);proof.value=r
+ rows.value=rows.value.map(row=>row.account===selected?{...row,...r.registration}:row);proof.value=r;proofTimer=setInterval(()=>void check(true),3000)
  }catch(e){if(alive)error.value=errorMessage(e)}finally{if(alive)busy.value=false}
 }
-async function check(){if(busy.value)return;busy.value=true;try{await load();if(current.value?.verified)proof.value=null}finally{if(alive)busy.value=false}}
+async function check(silent=false){
+ if(busy.value||checkingProof)return
+ if(proof.value&&Date.now()/1000>=proof.value.expires_at){clearProof();notice.value=__('Verification message expired. Generate a new one.');return}
+ const selected=account.value;checkingProof=true;if(!silent)busy.value=true
+ try{const r=await call(API+'profile');if(!alive||selected!==account.value)return
+ rows.value=r.rows||[]
+ if(current.value?.verified){clearProof();notice.value=__('WhatsApp number verified.')}
+ }catch(e){if(alive&&!silent)error.value=errorMessage(e)}finally{checkingProof=false;if(alive&&!silent)busy.value=false}
+}
 onMounted(load)
-onBeforeUnmount(()=>{alive=false;number.value='';proof.value=null})
+onBeforeUnmount(()=>{alive=false;number.value='';clearProof()})
 </script>

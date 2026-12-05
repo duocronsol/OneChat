@@ -1,7 +1,7 @@
 <template>
   <AppHeader :title="__('WhatsApp calls')">
     <template #actions>
-      <Button variant="subtle" icon-left="lucide-refresh-cw" :label="__('Refresh')" :loading="loading" @click="load" />
+      <Button variant="subtle" icon-left="lucide-refresh-cw" :label="__('Refresh')" :loading="loading" @click="load()" />
     </template>
   </AppHeader>
   <div class="mx-auto flex w-full max-w-5xl flex-col gap-4 overflow-auto p-4 sm:p-6">
@@ -55,6 +55,7 @@ import { embedded } from '@/data/embed'
 import AppHeader from '@/components/Layouts/AppHeader.vue'
 import { useVoiceCall } from '@/composables/useVoiceCall'
 import { errorMessage, formatDateTime } from '@/utils/format'
+import {reconcileRows,accessFailure} from '@/utils/stableRefresh'
 import { translate as __ } from '@/translation'
 
 const router = useRouter()
@@ -93,32 +94,33 @@ const loadError = ref('')
 const { active, busy, answer } = useVoiceCall()
 let timer
 let socket
-let alive = true
-async function load() {
-  if (loading.value || !alive) return
-  loading.value = true
+let alive = true,requesting=false,lastOk=0
+async function load(silent=false) {
+  if (requesting || !alive) return
+  requesting=true;if(!silent)loading.value = true
   try {
     const result = await call('onechat.calling.agent.calls')
     if (!alive) return
-    rows.value = result.rows || []
+    rows.value = reconcileRows(rows.value,result.rows || []);lastOk=Date.now()
     if (!teamOptions.value.some(option => option.value === teamFilter.value)) teamFilter.value = ''
     loadError.value = ''
     enabled.value = result.enabled && !embedded
   } catch (err) {
-    if (alive) { rows.value = []; loadError.value = errorMessage(err) }
-  } finally { loading.value = false }
+    if (alive && (accessFailure(err)||!lastOk||Date.now()-lastOk>15000)) { rows.value = []; loadError.value = errorMessage(err) }
+  } finally { requesting=false;loading.value = false }
 }
 async function accept(row) {
   error.value = ''
   try { await answer(row) } catch (err) { error.value = errorMessage(err) } finally { await load() }
 }
+const refresh=()=>{if(document.visibilityState==='visible')void load(true)}
 onMounted(() => {
   load()
   if (!embedded) {
     socket=useSocket()
-    socket.on('onechat_call_activity',load)
+    socket.on('onechat_call_activity',refresh)
   }
-  timer = setInterval(load, 4000)
+  timer = setInterval(refresh, 4000)
 })
-onBeforeUnmount(() => { alive = false; clearInterval(timer); socket?.off('onechat_call_activity',load) })
+onBeforeUnmount(() => { alive = false; clearInterval(timer); socket?.off('onechat_call_activity',refresh) })
 </script>
