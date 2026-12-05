@@ -68,6 +68,7 @@
         />
       </section>
 
+      <IdentityReview v-if="session.user.is_admin" :key="contactName" :contact="contactName"/>
       <ReminderList :contact="contactName" />
 
       <CustomerScores
@@ -174,6 +175,7 @@ import { computed, ref, watch } from 'vue'
 import { Avatar, Button, Combobox, ScrollArea, Skeleton, toast } from 'frappe-ui'
 import CustomerScores from '@/components/Customer/CustomerScores.vue'
 import ReminderList from './ReminderList.vue'
+import IdentityReview from './IdentityReview.vue'
 import CustomerStats from '@/components/Customer/CustomerStats.vue'
 import CustomerTimeline from '@/components/Customer/CustomerTimeline.vue'
 import IntegrationCards from '@/components/Integrations/IntegrationCards.vue'

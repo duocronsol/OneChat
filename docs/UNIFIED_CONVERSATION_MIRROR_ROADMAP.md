@@ -200,3 +200,13 @@ proof delivery, consent, revocation and registration UI remain pending.
 466 standalone Python / 54 frontend tests and isolated real-schema review
 checks passed; synthetic fixtures rolled back. Production build passed.
 No migration, existing contact mutation, provider call or mirror activation.
+
+### UNI-06 / TEL-29 registry and UI increment — 2026-12-05
+Persistent private pending registrations and self-service Profile UI are
+implemented, including separately requested message/call consent, call
+preference, masked number, account scope, revision checks and withdrawal.
+Contact details has an administrator-only read-only candidate review.
+A pending request is NOT verified ownership or active consent; no
+delivery or call routing is authorized. Verification webhook, durable
+single-use proof, uniqueness, verified lifecycle and conversation consent
+remain prerequisites to UNI-07 DM sync. No automatic contact merge.

@@ -58,6 +58,7 @@
         <Button variant="subtle" icon-left="lucide-plane" :label="__('Manage')" @click="leaveOpen = true" />
       </div>
 
+      <AgentEndpointPanel v-if="session.user.name!=='Administrator'"/>
       <ErrorMessage :message="error" />
     </div>
     <ScheduleDialog v-model:open="leaveOpen" leave-only />
@@ -80,6 +81,7 @@ import {
   toast,
 } from 'frappe-ui'
 import ScheduleDialog from './ScheduleDialog.vue'
+import AgentEndpointPanel from './AgentEndpointPanel.vue'
 import { session } from '@/data/session'
 import { errorMessage } from '@/utils/format'
 import { translate as __ } from '@/translation'

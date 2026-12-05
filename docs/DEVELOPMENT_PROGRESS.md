@@ -1375,3 +1375,15 @@ authorization/conflict/rollback checks passed; production build passed.
 Remaining: real UI acceptance, full search/action parity, persistent endpoint
 registration/atomic proof consumption, webhook and consent/revocation.
 No live mirror or handoff.
+
+### UNI-06 / TEL-29 — persistent pending endpoint registration
+Private OneChat Agent Endpoint DocType; owner/account scoped pending
+registration, masked projection, separate messaging and calling opt-in
+requests, requested call preference, optimistic revision and withdrawal
+which clears the stored number. Profile panel and admin contact identity
+review UI. New requests cannot mark ownership verified or grant delivery.
+470 Python / 54 frontend tests, isolated additive schema/owner/privacy/
+inactive-account/revision/revocation checks and production build passed.
+Provider-authenticated ownership challenge delivery and atomic consumption,
+verified uniqueness, consent revalidation, offboarding and DM sync remain
+pending. No provider traffic or existing contact changes.

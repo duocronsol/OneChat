@@ -113,3 +113,10 @@ The same site/account/agent/sender proof will support both messaging and
 calling. Existing CRM links remain unverified candidates. Persistence,
 one-time transactional consumption, provider-authenticated proof, consent,
 revocation and profile settings remain required before any live endpoint use.
+
+### TEL-29 pending registration UI
+Shared OneChat Agent Endpoint records and Profile panel now store private
+pending requests and requested calling modes. No number is marked verified
+and none of these preferences are effective for live routing. Withdrawal
+clears the requested number and preferences. Actual provider proof,
+permission, verified uniqueness and offboarding remain open.
