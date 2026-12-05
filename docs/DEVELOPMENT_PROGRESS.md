@@ -1306,3 +1306,14 @@ TURN data, real browser allocation, two-agent microphone/audio UAT,
 TURN/TLS, other host environments and full WhatsApp voice clean-host
 automation remain unverified. Local transport tests are not user audio UAT.
 Portal activation/deployment is recorded separately.
+
+### TEL-09 — internal call hold/resume
+Participant-owned hold flags, monotonically revisioned updates, claim-authorized
+RPC, bidirectional audio gating, independent mute, explicit retry after
+unconfirmed hold/resume, stale poll protection and terminal cleanup.
+Held calls retain exclusive cross-transport capacity. Isolated additive schema
+migration and participant-role, revision conflict, capacity and cleanup checks
+passed with all synthetic rows rolled back. 436 standalone Python tests and
+49 frontend tests passed; Vite/PWA build completed (132 precache entries;
+outer Gateway job timed out after build output, artifacts checked separately).
+Physical audio/device UAT, call waiting and DND remain pending.

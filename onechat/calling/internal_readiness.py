@@ -3,7 +3,7 @@ import frappe
 from frappe.utils import cint
 from frappe.rate_limiter import rate_limit
 
-SESSION_FIELDS=("caller_claim","callee_claim","caller_seen","callee_seen","caller_media","callee_media")
+SESSION_FIELDS=("caller_claim","callee_claim","caller_seen","callee_seen","caller_media","callee_media","caller_held","callee_held","hold_revision")
 
 
 def checks(user):

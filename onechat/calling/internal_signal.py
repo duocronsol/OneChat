@@ -36,6 +36,8 @@ def projection(doc,user):
     role=calls._role(doc,user)
     other=doc.callee if role=="caller" else doc.caller
     result.update(role=role,peer_name=frappe.db.get_value("OneChat User",{"user":other},"full_name") or other)
+    from onechat.calling.hold_policy import projection as hold_projection
+    result.update(hold_projection(doc,role))
     return result
 
 def call_sequence(doc):
@@ -163,6 +165,29 @@ def action(name:str,token:str,op:str):
         clear(doc)
     notice(doc)
     return projection(doc,user)
+
+@frappe.whitelist(methods=["POST"])
+def set_hold(name:str,token:str,held,revision):
+    """Only the claimed participant can change their own hold; no new leg."""
+    from onechat.calling.hold_policy import change
+    user=actor()
+    doc,role=locked(name,user)
+    if doc.status in state.FINAL:
+        return projection(doc,user)
+    if doc.status!="Connected":
+        calls._deny()
+    claim(doc,role,token)
+    try:
+        updates=change(doc,role,held,revision)
+    except ValueError:
+        frappe.throw(_("Invalid hold request."))
+    if updates:
+        doc.update(updates)
+    doc.save(ignore_permissions=True)
+    if updates:
+        notice(doc)
+    return projection(doc,user)
+
 
 @frappe.whitelist(methods=["POST"])
 def ice_config(name:str,token:str):
