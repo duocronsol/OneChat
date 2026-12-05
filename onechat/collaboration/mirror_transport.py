@@ -53,6 +53,7 @@ def handle_text(account,message):
     Known mirror quotes fail closed instead of falling into customer flows.
     Unrelated traffic is untouched; ambiguous unquoted routing is not guessed.
     """
+    if not enabled() or not t.enabled() or not ledger.ready():return "unrelated"
     if not isinstance(message,dict):return "unrelated"
     context=message.get("context")
     if not isinstance(context,dict):return "unrelated"
@@ -122,6 +123,6 @@ def ingest_signed(raw,header):
                 for status in statuses:
                     if not isinstance(status,dict):continue
                     ident=status.get("id")
-                    if isinstance(ident,str) and 1<=len(ident)<=512 and status.get("status") in ledger.RECEIPTS:
+                    if isinstance(ident,str) and 1<=len(ident)<=512 and isinstance(status.get("status"),str) and status["status"] in ledger.RECEIPTS:
                         results.append("receipt" if ledger.apply_receipt(account,ident,status["status"]) else "unrelated")
     return results
