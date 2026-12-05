@@ -76,6 +76,10 @@ def dispatch(name,*,reserve_quota=None):
         row.save(ignore_permissions=True);frappe.db.commit()
         return reason
     account,payload=prepared
+    opaque=ledger.bind_callback(name,claim,payload["to"])
+    if not opaque:
+        frappe.db.rollback();return "cancelled"
+    payload["biz_opaque_callback_data"]=opaque
     frappe.db.commit()
     # The gate remains hard closed in this release, including this sender.
     outcome,provider_id=send(account,payload)

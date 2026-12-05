@@ -21,7 +21,7 @@ def normalize(value):
     out=dict(value)
     for f in FLAGS:
         if type(out[f]) is not bool:raise ValueError("Invalid policy flag.")
-    if out["default_mode"] not in MODES:raise ValueError("Invalid calling mode.")
+    if not isinstance(out["default_mode"],str) or out["default_mode"] not in MODES:raise ValueError("Invalid calling mode.")
     for key,low,high in (("daily_limit",1,10000),("fallback_seconds",5,30)):
         if type(out[key]) is not int or not low<=out[key]<=high:raise ValueError("Invalid policy limit.")
     accounts=out["mirror_accounts"]
@@ -66,7 +66,8 @@ def save(policy,expected_revision):
     row=frappe.get_doc(DOCTYPE,NAME,for_update=True) if frappe.db.exists(DOCTYPE,NAME) else None
     if (int(row.revision or 0) if row else 0)!=expected:frappe.throw(_("Policy changed. Refresh and try again."))
     if row:
-        old,_=read()
+        try:old=normalize(json.loads(row.policy_json))
+        except (ValueError,TypeError):frappe.throw(_("Stored policy needs administrator repair."))
         # An admin with restricted account visibility cannot overwrite
         # a global policy containing accounts outside their scope.
         if any(a not in account_options(frappe.session.user) for a in old["mirror_accounts"]):frappe.throw(_("Full policy account access is required."),frappe.PermissionError)
