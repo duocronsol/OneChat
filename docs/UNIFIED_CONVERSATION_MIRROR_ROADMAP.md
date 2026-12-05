@@ -272,3 +272,17 @@ claim/early receipt reconciliation, final revocation-race policy,
 activation boundary and provider-approved handset pilot remain release
 gates. UI labels reflect ledger states, not inferred delivery. Retain
 customer workflows and silent background timeline reconciliation.
+
+### UNI-08 reliability and UNI-05 quick reply increment
+Private global communication policy stores requested pilot, allowed
+accounts and daily attempt limit; deployer account allowlist remains
+separate. Durable UTC-day account quota and per-delivery reservation,
+explicit cancellation of planned work on consent withdrawal/new epoch,
+abandoned-claim Unknown recovery, recipient/account-bound opaque callback
+receipt reconciliation, admin aggregate diagnostics and bounded recovery.
+Closed transport gate remains. Native text quick replies now use actual
+conversation membership, shared reply library, scoped search, draft
+insertion and safe placeholders; no attachments or automatic send.
+480 Python, 64 frontend and six disposable database suites passed.
+Provider approval, real callback acceptance, concurrency/revocation,
+activation boundary and handset/visual acceptance remain required.

@@ -120,3 +120,15 @@ pending requests and requested calling modes. No number is marked verified
 and none of these preferences are effective for live routing. Withdrawal
 clears the requested number and preferences. Actual provider proof,
 permission, verified uniqueness and offboarding remain open.
+
+### TEL-28–30 administrator policy and verified preferences
+Administration > Communication policy persists requested global ringing
+mode, overrides, manual handoff, fallback delay/system fallback and
+requested enablement. Role/account-scoped update with revision checks.
+Agent profile shows company-policy requested mode and actual effective
+system-only mode. Verified agents can edit preferences without repeating
+ownership proof; revision changes invalidate previous DM consent.
+No outbound call permission request or call placement, no bridge or
+candidate leg coordinator. The setting cannot activate live mobile
+routing. TEL-31–37 provider permission, durable arbitration, media
+handoff, device and policy acceptance remain open.
