@@ -216,6 +216,24 @@ def mark_read(thread: str, sequence):
 
 
 @frappe.whitelist(methods=["POST"])
+def mark_unread(thread: str):
+    """Mark the latest visible incoming message/call unread for this member only."""
+    doc,ident,member=t.access(thread,t.actor(),lock=True)
+    rows=frappe.db.sql("""select activity_seq from `tabOneChat Thread Activity`
+        where thread=%s and activity_seq>%s and actor_identity!=%s
+        and kind in ('Message','Call') order by activity_seq desc limit 1""",
+        (doc.name,member.joined_seq or 0,ident))
+    if not rows:
+        return {"sequence":int(member.read_seq or 0),"unread":False}
+    new=max(int(member.joined_seq or 0),min(int(member.read_seq or 0),int(rows[0][0])-1))
+    if new!=int(member.read_seq or 0):
+        frappe.db.set_value(t.MEMBER,member.name,"read_seq",new,update_modified=False)
+        try:frappe.publish_realtime("onechat_internal_activity",{},user=frappe.session.user,after_commit=True)
+        except Exception:pass
+    return {"sequence":new,"unread":True}
+
+
+@frappe.whitelist(methods=["POST"])
 def inbox_counts():
     user=t.actor()
     ident=t.identity(user)
