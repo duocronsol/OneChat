@@ -132,3 +132,8 @@ No outbound call permission request or call placement, no bridge or
 candidate leg coordinator. The setting cannot activate live mobile
 routing. TEL-31–37 provider permission, durable arbitration, media
 handoff, device and policy acceptance remain open.
+
+### Native call selection guard
+Prevent duplicate directory lookups and stale DM selection from initiating
+an internal call after switching conversation or losing access. This
+does not activate mobile routing or satisfy outbound provider/media gates.

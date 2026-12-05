@@ -286,3 +286,12 @@ insertion and safe placeholders; no attachments or automatic send.
 480 Python, 64 frontend and six disposable database suites passed.
 Provider approval, real callback acceptance, concurrency/revocation,
 activation boundary and handset/visual acceptance remain required.
+
+### UNI-05 / UNI-13 native conversation action and discovery increment
+Internal member-only mark unread, copy conversation link, draft retention,
+quick-reply revocation cleanup and visibility/joined-only discovery
+filters implemented. Discovery does not grant history or membership.
+This is navigation groundwork for UNI-13, not a community hierarchy.
+480 Python / 64 frontend tests and isolated database checks passed.
+Live provider mirroring, labels/assignments/follow-ups, actual community
+membership and topics, and authenticated visual acceptance remain open.

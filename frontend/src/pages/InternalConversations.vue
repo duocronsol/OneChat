@@ -31,11 +31,12 @@
           <Button icon="lucide-ellipsis" variant="ghost" :label="__('Conversation preferences')" />
         </Dropdown>
         <Button v-if="detail" icon="lucide-users" variant="ghost" :label="__('Members')" @click="showMembers" />
-        <Button v-if="detail?.kind==='DM'" icon="lucide-phone" variant="ghost" :disabled="!internalCall.enabled.value||internalCall.busy.value||!!internalCall.active.value" :label="internalCall.enabled.value?__('Call agent'):__(readinessLabel(internalCall.reason.value))" :tooltip="internalCall.enabled.value?__('Call agent'):__(readinessLabel(internalCall.reason.value))" @click="dialMember" />
+        <Button v-if="detail?.kind==='DM'" icon="lucide-phone" variant="ghost" :disabled="!internalCall.enabled.value||internalCall.busy.value||dialPending||!!internalCall.active.value" :label="internalCall.enabled.value?__('Call agent'):__(readinessLabel(internalCall.reason.value))" :tooltip="internalCall.enabled.value?__('Call agent'):__(readinessLabel(internalCall.reason.value))" @click="dialMember" />
         </template>
       </ConversationHeaderFrame>
       <DMSyncPanel v-if="syncOpen&&syncState&&detail?.kind==='DM'" :key="selected" :thread="selected" :sync="syncState" @close="syncOpen=false" @changed="syncChanged"/>
       <ErrorMessage class="px-3 py-1" :message="threadError" />
+      <p v-if="actionNotice" role="status" class="px-3 py-1 text-xs text-ink-gray-6">{{ actionNotice }}</p>
       <div ref="scroller" class="min-h-0 flex-1 overflow-auto px-3 py-4 sm:px-6" @scroll="onScroll">
         <div v-if="threadBusy&&!detail" class="text-sm text-ink-gray-5">{{ __('Loading conversation…') }}</div>
         <div v-if="detail" class="mx-auto flex max-w-3xl flex-col gap-3">
@@ -176,10 +177,14 @@
   <ResponsiveDialog v-model:open="channelsOpen" :title="__('Browse channels')" size="md">
     <div class="flex flex-col gap-3">
       <div class="flex gap-2"><FormControl v-model="channelQuery" class="flex-1" :placeholder="__('Find a channel')" @keydown.enter="findChannels()"/><Button :label="__('Search')" :loading="channelBusy" @click="findChannels()"/></div>
+      <div class="flex flex-wrap items-center gap-2">
+        <FormControl v-model="channelVisibilityFilter" type="select" :options="channelFilters" :label="__('Visibility')"/>
+        <label class="flex items-center gap-2 text-sm"><input type="checkbox" v-model="channelJoinedOnly"/>{{ __('Joined only') }}</label>
+      </div>
       <ErrorMessage :message="channelError"/>
       <p v-if="!channelBusy&&!channelRows.length" class="text-sm text-ink-gray-5">{{ __('No discoverable channels found.') }}</p>
       <div v-for="channel in channelRows" :key="channel.name" class="flex items-center gap-2 border-b border-outline-gray-1 py-2">
-        <span class="lucide-hash size-4 text-ink-gray-5"/><span class="flex-1 truncate text-sm">{{ channel.title }}</span>
+        <span class="lucide-hash size-4 text-ink-gray-5"/><div class="min-w-0 flex-1"><p class="truncate text-sm">{{ channel.title }}</p><p class="text-xs text-ink-gray-5">{{ __(channelKindLabel(channel.visibility)) }}</p></div>
         <Button variant="subtle" :label="channel.joined?__('Open'):__('Join')" :disabled="channelBusy" @click="joinChannel(channel)"/>
       </div>
       <Button v-if="channelNext" :label="__('More channels')" :loading="channelBusy" @click="findChannels(true)"/>
@@ -274,8 +279,21 @@ watch(()=>[route.query.view,route.query.link,route.query.status,route.query.labe
 const enabled=ref(false), checking=ref(true), error=ref('')
 const internalCall=useInternalCall(),externalCall=useVoiceCall()
 const microphoneBusy=computed(()=>!!internalCall.active.value||internalCall.busy.value||!!externalCall.active.value||externalCall.busy.value)
+const dialPending=ref(false)
 async function dialMember(){
-  try{const member=detail.value?.members.find(m=>!m.self);if(!member)return;const result=await call('onechat.calling.extensions.directory');const target=result.rows.find(r=>r.user===member.user&&r.extension);if(!target)throw new Error('Agent extension is unavailable.');if(!canCallAgent(target))throw new Error(__(presenceMessage(target)||'Agent is unavailable.'));await internalCall.start(target.extension);if(internalCall.error.value)threadError.value=internalCall.error.value}catch(e){threadError.value=errorMessage(e)}
+  if(dialPending.value||internalCall.busy.value||internalCall.active.value)return
+  const thread=selected.value,g=generation,member=detail.value?.members.find(m=>!m.self)
+  if(!member||detail.value?.kind!=='DM')return
+  dialPending.value=true
+  try{
+    const result=await call('onechat.calling.extensions.directory')
+    if(!alive||g!==generation||thread!==selected.value||detail.value?.kind!=='DM'||!detail.value?.members.some(m=>!m.self&&m.user===member.user))return
+    const target=result.rows.find(r=>r.user===member.user&&r.extension)
+    if(!target)throw new Error('Agent extension is unavailable.')
+    if(!canCallAgent(target))throw new Error(__(presenceMessage(target)||'Agent is unavailable.'))
+    await internalCall.start(target.extension)
+    if(g===generation&&internalCall.error.value)threadError.value=internalCall.error.value
+  }catch(e){if(g===generation)threadError.value=errorMessage(e)}finally{dialPending.value=false}
 }
 const detail=ref(null), timeline=ref([]), threadNext=ref(null), threadBusy=ref(false), threadError=ref('')
 const draft=ref(''), sending=ref(false), scroller=ref(null), composerInput=ref(null), composerError=ref('')
@@ -382,16 +400,19 @@ function membershipEventLabel(row){
   return [__(reasons[a.reason]||row.kind),a.target,row.author].filter(Boolean).join(' · ')
 }
 function channelKindLabel(kind){return ({'Team restricted':'Team channel','Role restricted':'Role channel','Department restricted':'Department channel',Public:'Public channel',Private:'Private channel'})[kind]||'Private channel'}
+const channelVisibilityFilter=ref(''),channelJoinedOnly=ref(false)
+const channelFilters=computed(()=>[{label:__('All discoverable channels'),value:''},{label:__('Public'),value:'Public'},...(restrictedChannels.value?[{label:__('Team restricted'),value:'Team restricted'}]:[]),...(roleChannels.value?[{label:__('Role restricted'),value:'Role restricted'}]:[]),...(departmentChannels.value?[{label:__('Department restricted'),value:'Department restricted'}]:[])])
 let channelGeneration=0
 const kindOptions=computed(()=>[{label:__('Direct message'),value:'DM'},{label:__('Private group'),value:'Group'},{label:__('Private channel'),value:'Channel'},...(publicChannels.value?[{label:__('Public channel'),value:'Public'}]:[]),...(restrictedChannels.value?[{label:__('Team-restricted channel'),value:'Restricted'}]:[]),...(roleChannels.value?[{label:__('Role-restricted channel'),value:'Role'}]:[]),...(departmentChannels.value?[{label:__('Department-restricted channel'),value:'Department'}]:[])])
 function resetChannels(){++channelGeneration;channelRows.value=[];channelNext.value=null;channelBusy.value=false;channelError.value=''}
 watch(channelQuery,resetChannels,{flush:'sync'})
+watch([channelVisibilityFilter,channelJoinedOnly],()=>{resetChannels();if(channelsOpen.value)void findChannels()},{flush:'sync'})
 watch(channelsOpen,v=>{if(!v)resetChannels()})
 function openChannels(){channelQuery.value='';resetChannels();channelsOpen.value=true;void findChannels()}
 async function findChannels(more=false){
   if(!publicChannels.value||channelBusy.value)return
   const g=++channelGeneration;channelBusy.value=true;channelError.value=''
-  try{const r=await call('onechat.collaboration.channels.discover',{query:channelQuery.value.trim(),...(more?{after:channelNext.value}:{})})
+  try{const r=await call('onechat.collaboration.channels.discover',{query:channelQuery.value.trim(),visibility:channelVisibilityFilter.value||null,joined_only:channelJoinedOnly.value?1:0,...(more?{after:channelNext.value}:{})})
     if(g!==channelGeneration||!channelsOpen.value)return
     channelRows.value=more?[...channelRows.value,...r.rows]:r.rows;channelNext.value=r.next
   }catch(e){if(g===channelGeneration)channelError.value=errorMessage(e)}finally{if(g===channelGeneration)channelBusy.value=false}
@@ -408,7 +429,8 @@ const mentionOptions=computed(()=>(detail.value?.members||[]).filter(m=>!m.self)
 const syncOpen=ref(false),syncState=ref(null)
 const syncEventLabels={'Sync requested':'Requested WhatsApp sync','Sync consented':'Agreed to WhatsApp sync — delivery pending','Sync disabled':'Turned off WhatsApp sync'}
 function syncChanged(value){if(value&&(!syncState.value||value.revision>=syncState.value.revision))syncState.value=value;void loadThread()}
-const preferenceOptions=computed(()=>[...(syncState.value?[{label:__('WhatsApp synchronization'),icon:'lucide-smartphone',onClick:()=>{syncOpen.value=!syncOpen.value}}]:[]),{label:prefs.value.pinned?__('Unpin'):__('Pin conversation'),icon:'lucide-pin',onClick:()=>setPreference('pinned')},{label:prefs.value.muted?__('Unmute'):__('Mute conversation'),icon:'lucide-bell-off',onClick:()=>setPreference('muted')}])
+const actionNotice=ref(''),unreadBusy=ref(false)
+const preferenceOptions=computed(()=>[{label:__('Mark unread'),icon:'lucide-mail',onClick:markUnread},{label:__('Copy conversation link'),icon:'lucide-link',onClick:copyConversationLink},...(syncState.value?[{label:__('WhatsApp synchronization'),icon:'lucide-smartphone',onClick:()=>{syncOpen.value=!syncOpen.value}}]:[]),{label:prefs.value.pinned?__('Unpin'):__('Pin conversation'),icon:'lucide-pin',onClick:()=>setPreference('pinned')},{label:prefs.value.muted?__('Unmute'):__('Mute conversation'),icon:'lucide-bell-off',onClick:()=>setPreference('muted')}])
 const reactionLabels={like:'👍',heart:'❤️',laugh:'😄',celebrate:'🎉',acknowledge:'✅'}
 function reactionLabel(key){return reactionLabels[key]||key}
 function reactionOptions(row){return Object.keys(reactionLabels).map(key=>({label:reactionLabel(key),onClick:()=>react(row,key,!row.reactions?.some(r=>r.reaction===key&&r.mine))}))}
@@ -440,10 +462,37 @@ let threadRequest=null,lastThreadOk=0
 let alive=true, timer, socket, generation=0, joined=null, sendAttempt=null, createAttempt=null, marked=0
 const rpc=(method,args={})=>call('onechat.collaboration.api.'+method,args)
 function atBottom(){return !scroller.value||scroller.value.scrollHeight-scroller.value.scrollTop-scroller.value.clientHeight<100}
+let readRequest=null
 async function markRead(){
   const thread=selected.value, seq=timeline.value.at(-1)?.sequence||0
-  if(!alive||!detail.value||document.visibilityState!=='visible'||!atBottom()||seq<=marked)return
-  try {await rpc('mark_read',{thread,sequence:seq});if(thread===selected.value){marked=Math.max(marked,seq);loadInternal(inbox);refreshInternalCounts()}}catch{}
+  if(readRequest||unreadBusy.value||!alive||!detail.value||document.visibilityState!=='visible'||!atBottom()||seq<=marked)return
+  const g=generation;readRequest=rpc('mark_read',{thread,sequence:seq})
+  try {await readRequest;if(g===generation&&thread===selected.value){marked=Math.max(marked,seq);loadInternal(inbox);refreshInternalCounts()}}catch{}finally{readRequest=null}
+}
+async function markUnread(){
+  if(unreadBusy.value||!detail.value||sending.value||recorder.recording.value||recorder.requesting.value)return
+  if(draft.value.trim()||pendingFile.value){actionNotice.value=__('Send or clear your draft before marking unread.');return}
+  const thread=selected.value,g=generation
+  unreadBusy.value=true;actionNotice.value=''
+  try{
+    if(readRequest)await readRequest.catch(()=>{})
+    if(!alive||g!==generation||thread!==selected.value)return
+    const result=await rpc('mark_unread',{thread})
+    if(g!==generation||thread!==selected.value)return
+    if(!result.unread){actionNotice.value=__('No incoming messages or calls to mark unread.');return}
+    if(draft.value.trim()||pendingFile.value||sending.value||recorder.recording.value||recorder.requesting.value){marked=Math.max(marked,timeline.value.at(-1)?.sequence||0);actionNotice.value=__('Marked unread. Your draft is preserved.');void loadInternal(inbox);void refreshInternalCounts();return}
+    await router.replace({name:'Inbox',query:route.query})
+    void loadInternal(inbox);void refreshInternalCounts()
+  }catch(e){if(g===generation)threadError.value=errorMessage(e)}finally{unreadBusy.value=false}
+}
+async function copyConversationLink(){
+  if(!detail.value||!selected.value)return
+  const g=generation
+  try{
+    const href=router.resolve({name:'InternalConversations',params:{thread:selected.value}}).href
+    await navigator.clipboard.writeText(new URL(href,window.location.origin).href)
+    if(g===generation)actionNotice.value=__('Conversation link copied. Only authorized members can open it.')
+  }catch(e){if(g===generation)threadError.value=__('Could not copy the conversation link.')}
 }
 function onScroll(){if(atBottom())markRead()}
 async function loadThread(more=false){
@@ -480,6 +529,7 @@ function refresh(){if(document.visibilityState==='visible')loadThread()}
 // private state synchronously and invalidate outstanding timeline/search/media
 // requests; only a fresh authorized timeline may populate it again.
 function revokeAccess(){
+  quickReplyOpen.value=false;actionNotice.value='';
   ++generation;++expansionGeneration;++policyGeneration;creating.value=false;policyBusy.value=false;channelTeam.value='';channelTeams.value=[];channelsOpen.value=false;resetChannels()
   syncOpen.value=false;syncState.value=null;detail.value=null;timeline.value=[];threadNext.value=null;joined=null;marked=0
   threadBusy.value=false;sending.value=false;sendAttempt=null;draft.value='';composerError.value=''
@@ -556,7 +606,7 @@ function changeMember(user,adding){
     catch(e){dialogError.value=errorMessage(e)}finally{dialogBusy.value=false}
   }})
 }
-watch(selected,()=>{++generation;quickReplyOpen.value=false;syncOpen.value=false;syncState.value=null;expansionOpen.value=false;searchOpen.value=false;clearSearch();clearFile();recorder.cancel();replyTo.value=null;mentionUsers.value=[];prefs.value={pinned:false,muted:false};detail.value=null;timeline.value=[];threadNext.value=null;threadError.value='';composerError.value='';draft.value='';joined=null;marked=0;threadBusy.value=false;sending.value=false;sendAttempt=null;membersOpen.value=false;loadThread()})
+watch(selected,()=>{++generation;actionNotice.value='';quickReplyOpen.value=false;syncOpen.value=false;syncState.value=null;expansionOpen.value=false;searchOpen.value=false;clearSearch();clearFile();recorder.cancel();replyTo.value=null;mentionUsers.value=[];prefs.value={pinned:false,muted:false};detail.value=null;timeline.value=[];threadNext.value=null;threadError.value='';composerError.value='';draft.value='';joined=null;marked=0;threadBusy.value=false;sending.value=false;sendAttempt=null;membersOpen.value=false;loadThread()})
 watch(()=>internalInbox.newDialog,v=>{if(v&&enabled.value)showCreate()})
 onMounted(async()=>{
   document.addEventListener('keydown',conversationSearchKey)

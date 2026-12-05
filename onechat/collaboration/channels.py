@@ -50,17 +50,29 @@ def actor():
 
 
 @frappe.whitelist(methods=["POST"])
-def discover(query="", after=None):
+def discover(query="", after=None, visibility=None, joined_only=0):
     user = actor()
     if not isinstance(query, str) or len(query) > 100 or (after is not None and
             (not isinstance(after, str) or not keys.KEY.fullmatch(after))):
         frappe.throw(_("Invalid channel search."))
+    allowed=("Public",*channel_policy.RESTRICTIONS)
+    if visibility is not None and visibility not in allowed:
+        frappe.throw(_("Invalid channel visibility."))
+    if type(joined_only) not in (int,bool,str) or str(joined_only) not in ("0","1","True","False"):
+        frappe.throw(_("Invalid channel membership filter."))
+    joined_only=str(joined_only) in ("1","True")
     ident = t.identity(user) or ""
     restriction, params = channel_policy.scope(user)
+    if visibility is not None:
+        restriction+=" and th.channel_visibility=%s"
+        params=(*params,visibility)
+    if joined_only:
+        restriction+=" and m.active=1"
+
     # Scope predicate denies unsupported/malformed restricted policies.
     kinds = "(\'Public\',\'Team restricted\',\'Role restricted\',\'Department restricted\')" if department_enabled() else "(\'Public\',\'Team restricted\',\'Role restricted\')"
     rows = frappe.db.sql("""
-        select th.name, th.title, coalesce(m.active,0) as joined
+        select th.name, th.title, th.channel_visibility, coalesce(m.active,0) as joined
         from `tabOneChat Thread` th
         left join `tabOneChat Thread Member` m on m.thread=th.name and m.identity=%s
         where th.kind='Channel' and th.channel_visibility in """+kinds+restriction+"""
@@ -68,7 +80,7 @@ def discover(query="", after=None):
           and locate(%s,coalesce(th.title,''))>0 and th.name>%s
         order by th.name asc limit 41
         """, (ident, *params, query.strip(), after or ""), as_dict=True)
-    return {"rows": [{"name":r.name, "title":r.title, "joined":bool(r.joined)} for r in rows[:LIMIT]],
+    return {"rows": [{"name":r.name, "title":r.title, "visibility":r.channel_visibility, "joined":bool(r.joined)} for r in rows[:LIMIT]],
             "next":rows[LIMIT-1].name if len(rows)>LIMIT else None}
 
 
