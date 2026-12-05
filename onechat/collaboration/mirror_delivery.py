@@ -180,7 +180,7 @@ def recipient_key(account,sender):
 
 def bind_callback(name,token,sender):
     doc,row=locked(name)
-    if not row or row.state!="Sending" or row.claim_token!=token or not CALLBACK_RE.fullmatch(token):return None
+    if not row or row.state!="Sending" or not isinstance(token,str) or row.claim_token!=token or not CALLBACK_RE.fullmatch(token):return None
     if not isinstance(sender,str) or not re.fullmatch(r"[1-9][0-9]{6,14}",sender):return None
     row.update(dict(callback_key=callback_key(token),callback_recipient_key=recipient_key(row.account,sender)))
     row.save(ignore_permissions=True)
@@ -231,9 +231,4 @@ def recover_abandoned(name,at=None):
 
 def cancel_planned(doc,reason="consent_changed"):
     if not ready():return 0
-    names=frappe.get_all(DOCTYPE,filters={"thread":doc.name,"state":"Planned"},pluck="name",limit_page_length=0)
-    for name in names:
-        row=frappe.get_doc(DOCTYPE,name,for_update=True)
-        if row.state=="Planned":
-            row.update(dict(state="Cancelled",reason=reason));row.save(ignore_permissions=True)
-    return len(names)
+    frappe.db.sql("update `tabOneChat Mirror Delivery` set state='Cancelled',reason=%s,modified=%s where thread=%s and state='Planned'",(reason,now_datetime(),doc.name))

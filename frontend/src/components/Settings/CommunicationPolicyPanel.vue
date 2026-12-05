@@ -20,6 +20,16 @@
         <FormControl v-model="policy.daily_limit" type="number" :label="__('Daily attempt limit (1–10,000)')" :disabled="busy"/>
         <p class="text-xs text-ink-gray-5">{{ __('This is a request, not a live activation switch. Both agents still need verified numbers and conversation consent. No historical messages are exported.') }}</p>
       </div>
+      <div class="rounded-lg border border-outline-gray-2 p-4 space-y-3">
+        <div class="flex items-center justify-between gap-2"><h3 class="font-semibold">{{ __('Delivery diagnostics') }}</h3><Button variant="subtle" :label="__('Refresh')" :disabled="busy" @click="diagnostics"/></div>
+        <div v-for="r in health" :key="r.account" class="space-y-2 rounded-md bg-surface-gray-2 p-3">
+          <p class="font-medium text-sm">{{ r.account }}</p>
+          <p class="text-xs text-ink-gray-6">{{ __('Daily reserved attempts') }}: {{ r.reserved }} / {{ r.daily_limit }}</p>
+          <p class="text-xs text-ink-gray-6">{{ Object.entries(r.counts).map(([state,count])=>__(state)+': '+count).join(' · ') || __('No delivery records') }}</p>
+          <Button v-if="r.counts.Sending" variant="subtle" :label="__('Mark abandoned attempts unconfirmed')" :disabled="busy" @click="recover(r.account)"/>
+        </div>
+        <p class="text-xs text-ink-gray-5">{{ __('Recovery never resends a message. Only claims older than ten minutes can be marked unconfirmed.') }}</p>
+      </div>
       <div class="flex gap-2"><Button variant="solid" :loading="busy" :disabled="busy" :label="__('Save policy')" @click="save"/><Button variant="subtle" :disabled="busy" :label="__('Reload')" @click="load"/></div>
       <p v-if="notice" role="status" class="text-sm text-ink-green-3">{{ notice }}</p>
     </div>
@@ -32,13 +42,15 @@ import {SettingsHeader,SettingsBody,Badge,Switch,FormControl,Button,ErrorMessage
 import {translate as __} from '@/translation'
 import {errorMessage} from '@/utils/format'
 const API='onechat.collaboration.communication_policy.'
-const policy=ref(null),revision=ref(0),accounts=ref([]),loading=ref(true),busy=ref(false),error=ref(''),notice=ref('')
+const policy=ref(null),revision=ref(0),accounts=ref([]),loading=ref(true),busy=ref(false),error=ref(''),notice=ref(''),health=ref([])
 const modes=[['system_only','OneChat only'],['whatsapp_only','WhatsApp only'],['parallel','Ring both'],['system_first','OneChat first, then WhatsApp']].map(([value,label])=>({value,label:__(label)}))
 let alive=true
 function apply(r){if(!alive)return;policy.value=r.policy;revision.value=r.revision;accounts.value=r.accounts||[]}
-async function load(){if(busy.value)return;loading.value=true;error.value='';notice.value='';try{apply(await call(API+'get'))}catch(e){if(alive)error.value=errorMessage(e)}finally{if(alive)loading.value=false}}
+async function load(){if(busy.value)return;loading.value=true;error.value='';notice.value='';try{apply(await call(API+'get'));await diagnostics()}catch(e){if(alive)error.value=errorMessage(e)}finally{if(alive)loading.value=false}}
 function toggle(a){const set=new Set(policy.value.mirror_accounts);set.has(a)?set.delete(a):set.add(a);policy.value.mirror_accounts=[...set]}
 async function save(){if(busy.value||!policy.value)return;busy.value=true;error.value='';notice.value='';try{apply(await call(API+'save',{policy:JSON.stringify({...policy.value,daily_limit:Number(policy.value.daily_limit),fallback_seconds:Number(policy.value.fallback_seconds)}),expected_revision:revision.value}));if(alive)notice.value=__('Policy saved. Live activation remains disabled.')}catch(e){if(alive)error.value=errorMessage(e)}finally{if(alive)busy.value=false}}
+async function diagnostics(){try{const r=await call('onechat.collaboration.mirror_diagnostics.status');if(alive)health.value=r.rows||[]}catch(e){if(alive)error.value=errorMessage(e)}}
+async function recover(account){if(busy.value)return;busy.value=true;error.value='';try{const r=await call('onechat.collaboration.mirror_diagnostics.recover',{account});if(alive)notice.value=__('Recovered {0} abandoned attempts.').format(r.recovered);await diagnostics()}catch(e){if(alive)error.value=errorMessage(e)}finally{if(alive)busy.value=false}}
 onMounted(load)
 onBeforeUnmount(()=>{alive=false})
 </script>
