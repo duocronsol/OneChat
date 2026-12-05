@@ -1,0 +1,99 @@
+{
+ "doctype": "DocType",
+ "name": "OneChat Agent Endpoint",
+ "module": "OneChat",
+ "engine": "InnoDB",
+ "autoname": "field:record_key",
+ "naming_rule": "By fieldname",
+ "field_order": [
+  "record_key",
+  "agent",
+  "account",
+  "phone_id",
+  "sender",
+  "state",
+  "revision",
+  "message_requested",
+  "call_requested",
+  "call_preference"
+ ],
+ "fields": [
+  {
+   "fieldname": "record_key",
+   "label": "Record key",
+   "fieldtype": "Data",
+   "reqd": 1,
+   "unique": 1
+  },
+  {
+   "fieldname": "agent",
+   "label": "Agent",
+   "fieldtype": "Link",
+   "options": "User",
+   "reqd": 1,
+   "search_index": 1
+  },
+  {
+   "fieldname": "account",
+   "label": "Business account",
+   "fieldtype": "Link",
+   "options": "OneChat Account",
+   "reqd": 1,
+   "search_index": 1
+  },
+  {
+   "fieldname": "phone_id",
+   "label": "Business phone ID",
+   "fieldtype": "Data",
+   "reqd": 1
+  },
+  {
+   "fieldname": "sender",
+   "label": "Requested WhatsApp number",
+   "fieldtype": "Data"
+  },
+  {
+   "fieldname": "state",
+   "label": "Registration state",
+   "fieldtype": "Select",
+   "options": "Pending\nRevoked",
+   "default": "Pending",
+   "reqd": 1
+  },
+  {
+   "fieldname": "revision",
+   "label": "Revision",
+   "fieldtype": "Int",
+   "default": "0"
+  },
+  {
+   "fieldname": "message_requested",
+   "label": "Messaging opt-in requested",
+   "fieldtype": "Check",
+   "default": "0"
+  },
+  {
+   "fieldname": "call_requested",
+   "label": "Calling opt-in requested",
+   "fieldtype": "Check",
+   "default": "0"
+  },
+  {
+   "fieldname": "call_preference",
+   "label": "Requested calling preference",
+   "fieldtype": "Select",
+   "options": "inherit\nsystem_only\nwhatsapp_only\nparallel\nsystem_first",
+   "default": "inherit"
+  }
+ ],
+ "permissions": [],
+ "track_changes": 0,
+ "allow_rename": 0,
+ "creation": "2026-12-05 00:00:00.000000",
+ "modified": "2026-12-05 00:00:00.000000",
+ "modified_by": "Administrator",
+ "owner": "Administrator",
+ "sort_field": "modified",
+ "sort_order": "DESC",
+ "index_web_pages_for_search": 0
+}
