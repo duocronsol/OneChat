@@ -10,7 +10,10 @@ def run():
     assert frappe.local.site==SITE
     assert set(frappe.get_installed_apps())=={"frappe","onechat"}
     cfg=frappe.conf
-    opts=dict(host=cfg.get("db_host") or "127.0.0.1",port=int(cfg.get("db_port") or 3306),
+    # Require the disposable server socket, not a production fallback.
+    socket=cfg.get("db_socket")
+    assert socket=="/home/frappe/onechat-b112-isolated/db.sock"
+    opts=dict(unix_socket=socket,
               user=cfg.get("db_user") or cfg.db_name,password=cfg.db_password,database=cfg.db_name,
               autocommit=False,connect_timeout=5,read_timeout=5,write_timeout=5)
     table="onechat_snapshot_test_"+secrets.token_hex(8)
