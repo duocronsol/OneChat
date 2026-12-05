@@ -1,0 +1,53 @@
+{
+ "doctype": "DocType",
+ "name": "OneChat Mirror Quota",
+ "module": "OneChat",
+ "engine": "InnoDB",
+ "autoname": "field:quota_key",
+ "naming_rule": "By fieldname",
+ "fields": [
+  {
+   "fieldname": "quota_key",
+   "label": "Quota key",
+   "fieldtype": "Data",
+   "reqd": 1,
+   "unique": 1
+  },
+  {
+   "fieldname": "account",
+   "label": "Business account",
+   "fieldtype": "Link",
+   "options": "OneChat Account",
+   "reqd": 1
+  },
+  {
+   "fieldname": "utc_day",
+   "label": "UTC day",
+   "fieldtype": "Date",
+   "reqd": 1,
+   "search_index": 1
+  },
+  {
+   "fieldname": "reserved",
+   "label": "Reserved attempts",
+   "fieldtype": "Int",
+   "default": "0"
+  }
+ ],
+ "field_order": [
+  "quota_key",
+  "account",
+  "utc_day",
+  "reserved"
+ ],
+ "permissions": [],
+ "track_changes": 0,
+ "allow_rename": 0,
+ "creation": "2026-12-05 00:00:00.000000",
+ "modified": "2026-12-05 18:00:00.000000",
+ "modified_by": "Administrator",
+ "owner": "Administrator",
+ "sort_field": "modified",
+ "sort_order": "DESC",
+ "index_web_pages_for_search": 0
+}

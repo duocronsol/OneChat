@@ -114,6 +114,7 @@
               <input v-if="attachmentsEnabled" ref="fileInput" type="file" class="hidden" :accept="ATTACHMENT_ACCEPT" @change="chooseFile"/>
               <Button v-if="attachmentsEnabled" variant="ghost" icon="lucide-paperclip" :label="__('Attach file')" :tooltip="__('Attach file')" :disabled="sending||recorder.recording.value||recorder.requesting.value||!!pendingFile" @click="fileInput?.click()"/>
               <Button v-if="attachmentsEnabled" variant="ghost" icon="lucide-mic" :label="__('Record voice message')" :tooltip="microphoneBusy?__('Microphone is in use by a call'):__('Record voice message')" :disabled="sending||recorder.recording.value||recorder.requesting.value||!!pendingFile||microphoneBusy" @click="recorder.start"/>
+              <Button variant="ghost" icon="lucide-message-square-quote" :label="__('Quick replies')" :tooltip="__('Quick replies')" :disabled="sending" @click="openQuickReplies"/>
               <Dropdown :options="mentionOptions" align="start" side="top">
                 <Button variant="ghost" icon="lucide-at-sign" :label="__('Mention a member')" :tooltip="__('Mention a member')" :disabled="sending||!mentionOptions.length" />
               </Dropdown>
@@ -210,6 +211,7 @@
       </template>
     </div>
   </ResponsiveDialog>
+  <NativeQuickReplies v-if="detail" :key="selected" :thread="selected" v-model:open="quickReplyOpen" @choose="chooseQuickReply"/>
   <ResponsiveDialog v-model:open="expansionOpen" :title="__('Expand conversation')" size="md">
     <div class="flex flex-col gap-3">
       <p class="text-sm text-ink-gray-6">{{ __('Start a private group with the selected members. The original direct message and its history stay private.') }}</p>
@@ -243,6 +245,8 @@ import ConversationList from '@/components/Inbox/ConversationList.vue'
 import ConversationComposerFrame from '@/components/Inbox/ConversationComposerFrame.vue'
 import ConversationHeaderFrame from '@/components/Inbox/ConversationHeaderFrame.vue'
 import MirrorDeliveryIndicator from '@/components/Inbox/MirrorDeliveryIndicator.vue'
+import NativeQuickReplies from '@/components/Inbox/NativeQuickReplies.vue'
+import {formatNativeReply,insertNativeReply} from '@/utils/nativeQuickReply'
 import DMSyncPanel from '@/components/Inbox/DMSyncPanel.vue'
 import ConversationSearchButton from '@/components/Inbox/ConversationSearchButton.vue'
 import {isConversationSearchShortcut} from '@/utils/conversationSearch'
@@ -275,6 +279,21 @@ async function dialMember(){
 }
 const detail=ref(null), timeline=ref([]), threadNext=ref(null), threadBusy=ref(false), threadError=ref('')
 const draft=ref(''), sending=ref(false), scroller=ref(null), composerInput=ref(null), composerError=ref('')
+const quickReplyOpen=ref(false)
+let quickReplySelection=[0,0]
+function openQuickReplies(){
+  if(sending.value||!detail.value)return
+  quickReplySelection=[composerInput.value?.selectionStart??draft.value.length,composerInput.value?.selectionEnd??draft.value.length]
+  quickReplyOpen.value=true
+}
+function chooseQuickReply(row){
+  if(sending.value||!detail.value||detail.value.can_post===false)return
+  const text=formatNativeReply(row.message,detail.value.kind,detail.value.members||[])
+  const result=insertNativeReply(draft.value,text,...quickReplySelection)
+  if(!result){composerError.value=__('Quick reply exceeds the 4,000 character limit.');return}
+  draft.value=result.value
+  nextTick(()=>{composerInput.value?.focus();composerInput.value?.setSelectionRange(result.cursor,result.cursor)})
+}
 const attachmentsEnabled=ref(false),pendingFile=ref(null),fileInput=ref(null),isVoiceNote=ref(false),voicePreview=ref('')
 function clearFile(){pendingFile.value=null;isVoiceNote.value=false;if(voicePreview.value)URL.revokeObjectURL(voicePreview.value);voicePreview.value='';sendAttempt=null}
 function setFile(file,voice=false){
@@ -310,7 +329,7 @@ let searchGeneration=0, lastSearch=''
 function clearSearch(){++searchGeneration;searchRows.value=[];searchNext.value=null;searchBusy.value=false;searchError.value='';searched.value=false;lastSearch=''}
 function openSearch(){clearSearch();searchQuery.value='';searchOpen.value=true}
 function toggleConversationSearch(){if(searchOpen.value)searchOpen.value=false;else openSearch()}
-function conversationSearchKey(event){if(!detail.value||!selected.value||creating.value||membersOpen.value||expansionOpen.value||channelsOpen.value||!isConversationSearchShortcut(event))return;event.preventDefault();if(!searchOpen.value)openSearch()}
+function conversationSearchKey(event){if(!detail.value||!selected.value||creating.value||membersOpen.value||expansionOpen.value||channelsOpen.value||quickReplyOpen.value||!isConversationSearchShortcut(event))return;event.preventDefault();if(!searchOpen.value)openSearch()}
 watch(searchQuery,clearSearch)
 async function searchMessages(more=false){
   const query=searchQuery.value.trim(),thread=selected.value
@@ -537,7 +556,7 @@ function changeMember(user,adding){
     catch(e){dialogError.value=errorMessage(e)}finally{dialogBusy.value=false}
   }})
 }
-watch(selected,()=>{++generation;syncOpen.value=false;syncState.value=null;expansionOpen.value=false;searchOpen.value=false;clearSearch();clearFile();recorder.cancel();replyTo.value=null;mentionUsers.value=[];prefs.value={pinned:false,muted:false};detail.value=null;timeline.value=[];threadNext.value=null;threadError.value='';composerError.value='';draft.value='';joined=null;marked=0;threadBusy.value=false;sending.value=false;sendAttempt=null;membersOpen.value=false;loadThread()})
+watch(selected,()=>{++generation;quickReplyOpen.value=false;syncOpen.value=false;syncState.value=null;expansionOpen.value=false;searchOpen.value=false;clearSearch();clearFile();recorder.cancel();replyTo.value=null;mentionUsers.value=[];prefs.value={pinned:false,muted:false};detail.value=null;timeline.value=[];threadNext.value=null;threadError.value='';composerError.value='';draft.value='';joined=null;marked=0;threadBusy.value=false;sending.value=false;sendAttempt=null;membersOpen.value=false;loadThread()})
 watch(()=>internalInbox.newDialog,v=>{if(v&&enabled.value)showCreate()})
 onMounted(async()=>{
   document.addEventListener('keydown',conversationSearchKey)
