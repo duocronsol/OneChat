@@ -7,10 +7,12 @@
       <Button theme="red" variant="subtle" :label="__('Decline')" :disabled="busy" @click="reject"/>
     </section>
     <section v-if="active" class="fixed bottom-4 right-4 z-[60] w-[min(330px,calc(100vw-2rem))] rounded-xl border bg-surface-base p-3 shadow-xl" :aria-label="__('Internal voice call')">
-      <div class="flex items-center gap-2"><span class="lucide-phone-call size-5 text-ink-green-3"/><div class="min-w-0 flex-1"><p class="truncate text-sm font-medium">{{ active.peer_name }}</p><p class="text-xs text-ink-gray-5">{{ __(active.status) }}<span v-if="active.status==='Connected'"> · {{ elapsedLabel(elapsed) }}</span></p></div><Button variant="ghost" :icon="expanded?'lucide-minus':'lucide-chevron-up'" :label="expanded?__('Minimize'):__('Expand')" @click="expanded=!expanded"/></div>
+      <div class="flex items-center gap-2"><span class="lucide-phone-call size-5 text-ink-green-3"/><div class="min-w-0 flex-1"><p class="truncate text-sm font-medium">{{ active.peer_name }}</p><p class="text-xs text-ink-gray-5">{{ held ? __('On hold') : __(active.status) }}<span v-if="active.status==='Connected'"> · {{ elapsedLabel(elapsed) }}</span></p></div><Button variant="ghost" :icon="expanded?'lucide-minus':'lucide-chevron-up'" :label="expanded?__('Minimize'):__('Expand')" @click="expanded=!expanded"/></div>
       <ErrorMessage :message="error"/>
-      <audio ref="audio" v-show="expanded" autoplay playsinline controls class="mt-2 w-full"/>
-      <Button v-if="expanded && playbackBlocked" class="mt-2 w-full" variant="subtle" :label="__('Play remote audio')" @click="playAudio"/>
+      <p v-if="held" class="mt-2 text-sm text-ink-gray-6" role="status">{{ selfHeld && active.peer_held ? __('Both agents have paused this call.') : selfHeld ? __('You have paused this call.') : __('The other agent has paused this call.') }}</p>
+      <ErrorMessage :message="holdError ? __(holdError) : ''"/>
+      <audio ref="audio" v-show="expanded && !held" autoplay playsinline controls class="mt-2 w-full"/>
+      <Button v-if="expanded && playbackBlocked && !held" class="mt-2 w-full" variant="subtle" :label="__('Play remote audio')" @click="playAudio"/>
       <div v-if="expanded && active.status==='Connected'" class="mt-2">
         <label for="internal-call-mic" class="block text-xs text-ink-gray-6">{{ __('Microphone') }}</label>
         <select id="internal-call-mic" class="mt-1 w-full rounded border bg-surface-base px-2 py-1 text-sm" :value="microphone" :disabled="switching || !microphones.length" @change="api.selectMicrophone($event.target.value)">
@@ -33,7 +35,7 @@
         <p>{{ __('Recent packet loss') }}: {{ quality?.loss == null ? __('Not available') : quality.loss + '%' }}</p>
         <p>{{ __('Browser measurements, not an audio quality guarantee.') }}</p>
       </details>
-      <div v-if="expanded" class="mt-2 flex flex-wrap gap-2"><Button variant="subtle" :icon-left="muted?'lucide-mic-off':'lucide-mic'" :label="muted?__('Unmute'):__('Mute')" :disabled="active.status!=='Connected'" @click="toggleMute"/><Button variant="subtle" :label="__('Conversation')" @click="router.push({name:'InternalConversations',params:{thread:active.thread}})"/></div>
+      <div v-if="expanded" class="mt-2 flex flex-wrap gap-2"><Button variant="subtle" :icon-left="muted?'lucide-mic-off':'lucide-mic'" :label="muted?__('Unmute'):__('Mute')" :disabled="active.status!=='Connected'" @click="toggleMute"/><Button variant="subtle" :icon-left="selfHeld?'lucide-play':'lucide-pause'" :label="selfHeld?__('Resume'):__('Hold')" :loading="holdBusy" :disabled="active.status!=='Connected'" @click="toggleHold"/><Button variant="subtle" :label="__('Conversation')" @click="router.push({name:'InternalConversations',params:{thread:active.thread}})"/></div>
       <Button class="mt-2 w-full" theme="red" variant="solid" icon-left="lucide-phone-off" :label="__('End call')" @click="end"/>
     </section>
   </Teleport>
@@ -48,7 +50,7 @@ import {ringIncoming} from '@/data/notifications'
 import {elapsedLabel,selectAudioOutput} from '@/utils/internalMediaControls'
 import {translate as __} from '@/translation'
 const router=useRouter(),api=useInternalCall()
-const {incoming,active,busy,muted,remote,error,accept,reject,end,toggleMute,microphones,microphone,speakers,quality,switching,mediaError,elapsed}=api
+const {incoming,active,busy,muted,remote,error,accept,reject,end,toggleMute,microphones,microphone,speakers,quality,switching,mediaError,elapsed,toggleHold,holdBusy,holdError,held,selfHeld}=api
 const audio=ref(null),expanded=ref(true),playbackBlocked=ref(false)
 const speaker=ref(''),outputBusy=ref(false),outputError=ref('')
 const supportsOutput=computed(()=>typeof audio.value?.setSinkId==='function')

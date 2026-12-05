@@ -23,7 +23,10 @@
   "caller_media",
   "callee_claim",
   "callee_seen",
-  "callee_media"
+  "callee_media",
+  "caller_held",
+  "callee_held",
+  "hold_revision"
  ],
  "fields": [
   {
@@ -137,13 +140,34 @@
    "label": "Callee Media reported connected",
    "fieldtype": "Check",
    "default": "0"
+  },
+  {
+   "fieldname": "caller_held",
+   "label": "Caller on hold",
+   "fieldtype": "Check",
+   "default": "0",
+   "read_only": 1
+  },
+  {
+   "fieldname": "callee_held",
+   "label": "Callee on hold",
+   "fieldtype": "Check",
+   "default": "0",
+   "read_only": 1
+  },
+  {
+   "fieldname": "hold_revision",
+   "label": "Hold revision",
+   "fieldtype": "Int",
+   "default": "0",
+   "read_only": 1
   }
  ],
  "permissions": [],
  "track_changes": 0,
  "allow_rename": 0,
  "creation": "2026-12-04 00:00:00.000000",
- "modified": "2026-12-04 00:00:00.000000",
+ "modified": "2026-12-05 12:00:00.000000",
  "modified_by": "Administrator",
  "owner": "Administrator",
  "sort_field": "creation",

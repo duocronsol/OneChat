@@ -1,11 +1,12 @@
 // One authenticated browser-owned pilot call across routes. No persisted SDP.
-import {ref,shallowRef} from 'vue'
+import {computed,ref,shallowRef} from 'vue'
 import {call} from 'frappe-ui'
 import {gatherVoiceIce} from './voiceIce'
 import {useVoiceCall} from './useVoiceCall'
 import {nonce} from '@/utils/internalConversation'
 import {audioConstraints,audioDevices,replaceMicrophone,inboundAudioStats,audioQualitySample} from '@/utils/internalMediaControls'
 import {relayCandidate,readinessLabel,browserVoiceSupport} from '@/utils/internalCallReadiness'
+import {holdPaused,applyAudioGate,mergeHold} from '@/utils/internalHold'
 const API='onechat.calling.internal_signal.'
 const activeStatus=new Set(['Ringing','Connecting','Connected'])
 function token(){return nonce()+nonce()}
@@ -14,6 +15,9 @@ function create(){
   const enabled=ref(false),reason=ref('unavailable'),checking=ref(false),active=ref(null),incoming=ref(null),busy=ref(false),muted=ref(false),remote=shallowRef(null),error=ref('')
   const microphones=ref([]),microphone=ref(''),switching=ref(false),mediaError=ref(''),elapsed=ref(0)
   const speakers=ref([]),quality=ref(null)
+  const holdBusy=ref(false),holdBlocked=ref(false),holdError=ref('')
+  const held=computed(()=>holdPaused(active.value,holdBlocked.value))
+  const selfHeld=computed(()=>!!(active.value?.self_held||holdBlocked.value))
   let connectedSince=0,deviceEpoch=0,lastSample=0,previousStats=null,statsPending=false
   let device,peer,stream,controller,generation=0,polling=false,refreshing=false,lastOk=0,offerSent=false,answerSent=false,disconnectedAt=0
   const external=useVoiceCall()
@@ -23,7 +27,7 @@ function create(){
     if(peer){peer.ontrack=null;peer.close()}peer=null
     stream?.getTracks().forEach(t=>t.stop());stream=null;remote.value=null
     active.value=null;incoming.value=null;device=null;busy.value=false;muted.value=false;offerSent=false;answerSent=false;lastOk=0;disconnectedAt=0
-    microphones.value=[];microphone.value='';switching.value=false;mediaError.value='';elapsed.value=0;connectedSince=0;speakers.value=[];quality.value=null;previousStats=null;lastSample=0;statsPending=false;deviceEpoch++
+    microphones.value=[];microphone.value='';switching.value=false;mediaError.value='';elapsed.value=0;connectedSince=0;speakers.value=[];quality.value=null;previousStats=null;lastSample=0;statsPending=false;deviceEpoch++;holdBusy.value=false;holdBlocked.value=false;holdError.value=''
   }
   let statusEpoch=0
   async function status(){
@@ -53,7 +57,7 @@ function create(){
     const pc=new RTCPeerConnection({iceServers,iceTransportPolicy:'relay'})
     peer=pc
     stream.getAudioTracks().forEach(t=>pc.addTrack(t,stream))
-    pc.ontrack=e=>{if(g===generation)remote.value=e.streams[0]||new MediaStream([e.track])}
+    pc.ontrack=e=>{if(g===generation){remote.value=e.streams[0]||new MediaStream([e.track]);applyGate()}}
     return pc
   }
   async function refreshDevices(){
@@ -68,7 +72,7 @@ function create(){
     const g=generation,p=peer,s=stream
     switching.value=true;mediaError.value=''
     try{await replaceMicrophone({mediaDevices:navigator.mediaDevices,peer:p,stream:s,deviceId:id,
-      muted:()=>muted.value,isCurrent:()=>g===generation&&peer===p&&stream===s})
+      muted:()=>muted.value||held.value,isCurrent:()=>g===generation&&peer===p&&stream===s})
       if(g===generation){microphone.value=id;void refreshDevices()}
     }catch{if(g===generation)mediaError.value='Could not switch microphone. Check your device and try again.'}
     finally{if(g===generation)switching.value=false}
@@ -147,7 +151,7 @@ function create(){
       if(g!==generation)return
       lastOk=Date.now()
       if(!activeStatus.has(r.status)){cleanup();return}
-      const {description,...row}=r;active.value=row
+      const {description,...row}=r;active.value=mergeHold(active.value,row);applyGate()
       if(row.status==='Connected'&&!connectedSince)connectedSince=Date.now()
       if(p&&r.status==='Connecting'&&description&&!p.remoteDescription){
         if(row.role==='caller'&&!offerSent)return
@@ -159,7 +163,27 @@ function create(){
     }catch(e){if(g===generation&&Date.now()-lastOk>12000){error.value=e?.message||'Call connection lost';await finish(endOp(active.value))}}
     finally{polling=false}
   }
-  function toggleMute(){if(!stream)return;muted.value=!muted.value;stream.getAudioTracks().forEach(t=>t.enabled=!muted.value)}
-  return {enabled,reason,checking,active,incoming,busy,muted,remote,error,microphones,microphone,speakers,quality,switching,mediaError,elapsed,refreshDevices,selectMicrophone,status,refresh,revoke,start,accept,reject,tick,toggleMute,cleanup,end:()=>active.value&&finish(endOp(active.value))}
+  function applyGate(){applyAudioGate(stream,remote.value,active.value,muted.value,holdBlocked.value)}
+  function toggleMute(){if(!stream)return;muted.value=!muted.value;applyGate()}
+  async function toggleHold(){
+    const row=active.value,g=generation
+    if(!row||row.status!=='Connected'||holdBusy.value)return
+    const desired=!selfHeld.value
+    // Stop sending and playing audio immediately; never resume on an uncertain RPC.
+    holdBusy.value=true;holdBlocked.value=true;holdError.value='';applyGate()
+    try{
+      const next=await rpc('set_hold',{name:row.name,token:device,held:desired?1:0,revision:row.hold_revision||0})
+      if(g!==generation)return
+      if(!activeStatus.has(next.status)){cleanup();return}
+      active.value=mergeHold(active.value,next)
+      if(!!active.value.self_held!==desired){
+        holdError.value='Call hold changed. Please retry or resume.'
+        return
+      }
+      holdBlocked.value=false;applyGate()
+    }catch{if(g===generation)holdError.value='Hold update was not confirmed. Audio remains paused; use Resume to retry.'}
+    finally{if(g===generation)holdBusy.value=false}
+  }
+  return {enabled,reason,checking,active,incoming,busy,muted,remote,error,microphones,microphone,speakers,quality,switching,mediaError,elapsed,refreshDevices,selectMicrophone,status,refresh,revoke,start,accept,reject,tick,toggleMute,toggleHold,holdBusy,holdError,held,selfHeld,cleanup,end:()=>active.value&&finish(endOp(active.value))}
 }
 export function useInternalCall(){return instance||(instance=create())}

@@ -128,6 +128,8 @@ def _apply(doc, action, role):
     except state.StateError:
         frappe.throw(_("Call action is not available."))
     if changes:
+        if changes.get("status") in state.FINAL:
+            changes.update(caller_held=0,callee_held=0)
         doc.update(changes)
         doc.save(ignore_permissions=True)
         from onechat.collaboration import activity
