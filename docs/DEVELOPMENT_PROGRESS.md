@@ -1427,3 +1427,16 @@ ownership/replay/duplicate/withdrawal checks with synthetic signature
 adapter, production build passed. Portal preflight found one configured
 active WhatsApp account and no active calls. Actual handset proof and
 authenticated browser visual/audio acceptance remain open.
+
+### UNI-07 — conversation-scoped DM consent and timeline
+Private OneChat DM Sync DocType stores selected account, revision, consent
+epoch and forward-only sequence boundary; each participant's consent is
+bound to the verified endpoint revision and current membership interval.
+Both agents need eligible opted-in endpoints on the same business account.
+Both must consent separately; either can withdraw and invalidate the epoch.
+Endpoint or membership changes invalidate saved consent; no history export.
+DM menu exposes request/agree/withdraw and stable pending status; audit
+events are visible in authorized timeline only. No provider traffic or
+live synchronization. 472 Python / 60 frontend tests, isolated DB
+membership/consent/revision/revocation/timeline checks, production build
+passed. Actual handset/provider and authenticated UI acceptance pending.

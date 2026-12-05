@@ -223,3 +223,12 @@ now reconcile background snapshots without recurring skeletons or clearing
 drafts on ordinary transient failures; explicit access revocation still
 clears immediately. Keep these stable-refresh conventions for all future
 conversation and call UI work.
+
+### UNI-07 DM consent increment
+Persistent DM sync requests, both participants' independent consent,
+revision/epoch and forward-only timeline boundary now implemented. Consent
+binds current verified endpoint revision and membership interval; either
+participant may withdraw. A changed endpoint or membership invalidates
+previous consent. The shared conversation menu exposes consent and pending
+delivery status. No dispatch or incoming reply routing yet; UNI-08 durable
+coordinator, provider eligibility and UNI-09 pilot acceptance remain gates.
