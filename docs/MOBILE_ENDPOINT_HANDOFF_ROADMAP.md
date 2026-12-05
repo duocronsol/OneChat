@@ -1,0 +1,107 @@
+# Agent mobile WhatsApp endpoint and device handoff
+
+User direction 2026-12-05: an agent may prefer their own WhatsApp handset;
+administrator defaults/enforcement, manual switching during a customer,
+internal or group call, and parallel ringing must be supported. Prioritize
+the policy and leg foundation alongside TEL-09/10/11, rather than postponing
+all work until the conference release.
+
+## Provider boundary and compatibility
+
+The current meta.py accepts only inbound signaling actions and ledger.py
+rejects business-initiated events. Existing browser internal calls use
+peer-to-peer media via a relay, not a server mixer. Existing Go WhatsApp
+media is a two-peer bridge. A WhatsApp handset is a new separately
+authorized outbound business-call leg, not a transferable consumer account,
+an additional WebRTC browser token, a PSTN number or an unofficial WhatsApp
+session. Keep the customer's business call identity and the same OneChat
+conversation/parent session. Never expose the agent's personal number to
+customers or other agents, or ask for personal WhatsApp credentials.
+
+Business-initiated calls require provider permission and account/region
+eligibility; verify actual Meta account capability, permission lifetime,
+rate/cost constraints and approved use before activation. Separate
+WhatsApp-to-WhatsApp business media bridging and internal/conference-to-
+WhatsApp bridging must be confirmed as permitted use; neither a generic
+SIP integration nor a successful outbound call proves these uses are
+supported. Do not bridge WhatsApp to PSTN. No undocumented call transfer
+API, personal-account automation, or assumption of permission from
+OneChat profile consent. Relevant references (reviewed 2026-12-05):
+- https://developers.facebook.com/documentation/business-messaging/whatsapp/overview/
+- https://docs.360dialog.com/docs/messaging/calling/outbound-calls
+- https://www.infobip.com/docs/whatsapp/whatsapp-business-calling/business-initiated-calling
+- https://developer.vonage.com/en/voice/voice-api/concepts/whatsapp-business-calling
+
+## Product behavior
+
+Admin Settings > Calling > Mobile endpoints: master switch off by default;
+default mode, optional self-service override, independent permission for
+manual switch, bounded fallback delay (initial proposal 15 seconds, 5–30
+seconds constrained by remaining call deadline), explicit system fallback
+policy, approved outbound business account(s), per-context feature gates,
+budget/quotas, consent and emergency stop. Admin may enforce system-only,
+mobile-only, parallel, or system-first. No silent enabling for existing sites.
+
+Agent Profile > Calling preferences: inherit, OneChat only, WhatsApp only,
+ring both, OneChat first then WhatsApp. Register an E.164 number through
+a verified ownership flow, separate explicit consent and live per-business
+number provider permission. Changing number/account invalidates verification
+and permission; offboarding or opt-out revokes eligibility. Private number
+masked for permitted admin/owner, never in shared directory, thread activity,
+push payload or generic user list. No arbitrary destination input for handoff.
+Do not repurpose generic ERP employee/contact phone numbers.
+
+In-call controls: 'Switch to my WhatsApp' and later 'Return to OneChat'.
+Establish target leg privately; do not connect customer/group audio until
+leg is authenticated, policy still valid and media confirmed. Original leg
+remains connected until atomic commit; if target fails, times out, declines,
+permission revokes or source ends, cancel target without dropping original
+(where source remains live). End-call and membership revocation cancel all
+pending legs. Keep mute/hold semantics, recording consent and call history.
+Provide visible switching/cancel/failure state, not a fake connected label.
+
+Parallel: reserve one agent participant, create at most one candidate per
+endpoint, atomically award a single winner when accepted AND media-ready,
+cancel other candidates (including late provider answers); never expose
+audio to losers. Candidate acceptance alone cannot prove audio. A decline
+on one endpoint is not a global decline unless explicitly chosen; explicit
+cancel-all is distinct. System-first fallback does not reset the parent
+deadline; timers must be bounded. DND, shifts, available agent policy and
+existing cross-transport capacity apply to new incoming calls; handoff is
+an endpoint substitution for an existing participant, not a second call.
+
+## Acceptance-gated development packages
+
+| ID | Work package | Acceptance gate | Status |
+|---|---|---|---|
+| TEL-28 | Endpoint preference resolution and policy | Admin precedence, overrides, opt-out, modes, fallback and manual controls fail closed | Pure policy implemented; persistence/UI pending |
+| TEL-29 | Verified private mobile registration | Ownership, agent consent, provider permission/account binding, revocation, masking and access audit | Planned next |
+| TEL-30 | Admin global policy and agent profile UI | Additive migration, default disabled, validated scoped configuration, role enforcement and clear readiness | Planned next |
+| TEL-31 | Outbound WhatsApp adapter | Account/region and policy approval, permission lookup/request lifecycle, authenticated answer/termination webhooks, idempotency, timeout/retry limits | Provider gate; not enabled |
+| TEL-32 | Durable parent/participant/candidate leg coordinator | Atomic winner, duplicate/stale event rejection, capacity ownership, reconciler, transactional outbox, losing leg teardown | Pure arbitration contract implemented; persistence pending |
+| TEL-33 | Customer call device switch | Make-before-break media bridge; retain caller, owner, thread and timeline; rollback on failure | Depends on 29–32, provider approval and media UAT |
+| TEL-34 | Parallel and sequential ringing | Both endpoints alert, first accepted media-ready endpoint wins, cancel loser, bounded fallback, no duplicate audio or billing leaks | Depends on 29–33 |
+| TEL-35 | Internal call endpoint switch | Authorized server media anchor, no changes to peer identity/thread, safe rollback, permitted provider use | Depends on 29–34 and TEL-03/16 media work |
+| TEL-36 | Conference/group participant switch | Membership checks at invite/commit/revocation, replace only one participant leg, consent and moderation intact | Depends on TEL-16–18 and 35 |
+| TEL-37 | Unified settings, diagnostics and lifecycle acceptance | Permission expiry, race/timeout/load/device UAT, cost controls, installer/migration, emergency stop, rollback, unchanged WhatsApp baseline | Pending |
+
+Delivery sequence: policy, registration and admin/profile settings; then
+outbound adapter and durable leg arbitration; customer handoff and parallel
+ringing first under a controlled pilot; internal/group handoff after
+appropriate media anchoring and policy approval. Reuse TEL-10/11 transfer
+and TEL-16 conference infrastructure; no competing call model or second
+TURN service. Add live activation only after applicable provider, media,
+authorization and rollback tests. If provider restrictions block a context,
+keep OneChat mobile web/PWA answer as a separate potential fallback, not a
+claim that native WhatsApp handoff works.
+
+## Current increment
+
+Pure mobile_endpoint_policy.py resolves administrator and agent preferences,
+safe fallback, strict input and verified/consented/provider/bridge/context
+eligibility. Pure mobile_leg_policy.py models first authenticated media-ready
+winner and make-before-break commit/abort. No live RPC, profile field,
+provider request, new database schema or actual ringing. A real coordinator
+must persist state under locks, recheck eligibility and authorization at
+claim/commit, bind each event to account/session/leg, and dispatch teardown
+idempotently. The pure contracts are not evidence of live race safety.

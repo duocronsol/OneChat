@@ -358,3 +358,15 @@ Preserve explicit site overrides and emergency stop, no credential exposure.
 OneChat install/migrate discover the host registry and expose sanitized
 readiness; shared relay removal or rotation is a host dependency decision,
 not a site uninstall action. See docs/SHARED_MEDIA_RELAY.md.
+
+## Agent mobile WhatsApp endpoints — user priority 2026-12-05
+
+Treat an agent's verified WhatsApp handset as an alternative endpoint of
+the same OneChat participant, never a personal account integration. Follow
+docs/MOBILE_ENDPOINT_HANDOFF_ROADMAP.md (TEL-28–37); prioritize alongside
+transfer/call-leg development. Admin and agent preferences, manual handoff,
+parallel/fallback ringing, private ownership verification and current
+provider calling permission required. Make-before-break, atomic winner and
+loser cleanup, preserve capacity/thread/identity, no number leakage or
+automatic live activation; provider approval and actual media acceptance
+per context are separate release gates.

@@ -172,3 +172,15 @@ no interruption of ongoing calls. Tests: 439 Python, 53 frontend, isolated
 schema migration and participant security/hold/DND/busy scenarios, production
 build. Call waiting and transfer remain separate milestones; no live media
 or browser visual certification claimed.
+
+### Agent WhatsApp mobile endpoints — user priority 2026-12-05
+
+See [Mobile endpoint and device handoff roadmap](MOBILE_ENDPOINT_HANDOFF_ROADMAP.md)
+TEL-28–37. Prioritize alongside TEL-09/10/11 and shared participant/leg work:
+admin policy, agent endpoint preference and verified private registration,
+outbound WhatsApp permissions/adapter, durable atomic endpoint arbitration,
+customer call switch and parallel/fallback ringing. Extend to internal and
+group/conference only when the provider-approved media anchor and membership
+gates are available. No customer number disclosure or personal WhatsApp
+credentials. Pure policy/arbitration foundation implemented; live routing
+remains unchanged and off until the required gates are satisfied.
