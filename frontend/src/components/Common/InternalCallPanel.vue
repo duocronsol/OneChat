@@ -7,25 +7,62 @@
       <Button theme="red" variant="subtle" :label="__('Decline')" :disabled="busy" @click="reject"/>
     </section>
     <section v-if="active" class="fixed bottom-4 right-4 z-[60] w-[min(330px,calc(100vw-2rem))] rounded-xl border bg-surface-base p-3 shadow-xl" :aria-label="__('Internal voice call')">
-      <div class="flex items-center gap-2"><span class="lucide-phone-call size-5 text-ink-green-3"/><div class="min-w-0 flex-1"><p class="truncate text-sm font-medium">{{ active.peer_name }}</p><p class="text-xs text-ink-gray-5">{{ __(active.status) }}</p></div><Button variant="ghost" :icon="expanded?'lucide-minus':'lucide-chevron-up'" :label="expanded?__('Minimize'):__('Expand')" @click="expanded=!expanded"/></div>
+      <div class="flex items-center gap-2"><span class="lucide-phone-call size-5 text-ink-green-3"/><div class="min-w-0 flex-1"><p class="truncate text-sm font-medium">{{ active.peer_name }}</p><p class="text-xs text-ink-gray-5">{{ __(active.status) }}<span v-if="active.status==='Connected'"> · {{ elapsedLabel(elapsed) }}</span></p></div><Button variant="ghost" :icon="expanded?'lucide-minus':'lucide-chevron-up'" :label="expanded?__('Minimize'):__('Expand')" @click="expanded=!expanded"/></div>
       <ErrorMessage :message="error"/>
       <audio ref="audio" v-show="expanded" autoplay playsinline controls class="mt-2 w-full"/>
+      <Button v-if="expanded && playbackBlocked" class="mt-2 w-full" variant="subtle" :label="__('Play remote audio')" @click="playAudio"/>
+      <div v-if="expanded && active.status==='Connected'" class="mt-2">
+        <label for="internal-call-mic" class="block text-xs text-ink-gray-6">{{ __('Microphone') }}</label>
+        <select id="internal-call-mic" class="mt-1 w-full rounded border bg-surface-base px-2 py-1 text-sm" :value="microphone" :disabled="switching || !microphones.length" @change="api.selectMicrophone($event.target.value)">
+          <option v-if="!microphones.some(d=>d.id===microphone)" value="" disabled>{{ __('Current microphone') }}</option>
+          <option v-for="d in microphones" :key="d.id" :value="d.id">{{ d.label }}</option>
+        </select>
+        <ErrorMessage :message="mediaError ? __(mediaError) : ''"/>
+      </div>
+      <div v-if="expanded && active.status==='Connected' && supportsOutput && speakers.length" class="mt-2">
+        <label for="internal-call-speaker" class="block text-xs text-ink-gray-6">{{ __('Speaker') }}</label>
+        <select id="internal-call-speaker" class="mt-1 w-full rounded border bg-surface-base px-2 py-1 text-sm" :value="speaker" :disabled="outputBusy" @change="changeSpeaker($event.target.value)">
+          <option value="">{{ __('System default') }}</option>
+          <option v-for="d in speakers" :key="d.id" :value="d.id">{{ d.label }}</option>
+        </select>
+        <ErrorMessage :message="outputError ? __(outputError) : ''"/>
+      </div>
+      <details v-if="expanded && active.status==='Connected'" class="mt-2 text-xs text-ink-gray-6">
+        <summary class="cursor-pointer">{{ __('Incoming audio diagnostics') }}</summary>
+        <p class="mt-1">{{ __('Jitter') }}: {{ quality?.jitter == null ? __('Not available') : quality.jitter + ' ms' }}</p>
+        <p>{{ __('Recent packet loss') }}: {{ quality?.loss == null ? __('Not available') : quality.loss + '%' }}</p>
+        <p>{{ __('Browser measurements, not an audio quality guarantee.') }}</p>
+      </details>
       <div v-if="expanded" class="mt-2 flex flex-wrap gap-2"><Button variant="subtle" :icon-left="muted?'lucide-mic-off':'lucide-mic'" :label="muted?__('Unmute'):__('Mute')" :disabled="active.status!=='Connected'" @click="toggleMute"/><Button variant="subtle" :label="__('Conversation')" @click="router.push({name:'InternalConversations',params:{thread:active.thread}})"/></div>
       <Button class="mt-2 w-full" theme="red" variant="solid" icon-left="lucide-phone-off" :label="__('End call')" @click="end"/>
     </section>
   </Teleport>
 </template>
 <script setup>
-import {ref,watch,onMounted,onBeforeUnmount,nextTick} from 'vue'
+import {ref,computed,watch,onMounted,onBeforeUnmount,nextTick} from 'vue'
 import {useRouter} from 'vue-router'
 import {Button,ErrorMessage} from 'frappe-ui'
 import {useInternalCall} from '@/composables/useInternalCall'
 import {useSocket} from '@/data/socket'
 import {ringIncoming} from '@/data/notifications'
+import {elapsedLabel,selectAudioOutput} from '@/utils/internalMediaControls'
 import {translate as __} from '@/translation'
 const router=useRouter(),api=useInternalCall()
-const {incoming,active,busy,muted,remote,error,accept,reject,end,toggleMute}=api
-const audio=ref(null),expanded=ref(true)
+const {incoming,active,busy,muted,remote,error,accept,reject,end,toggleMute,microphones,microphone,speakers,quality,switching,mediaError,elapsed}=api
+const audio=ref(null),expanded=ref(true),playbackBlocked=ref(false)
+const speaker=ref(''),outputBusy=ref(false),outputError=ref('')
+const supportsOutput=computed(()=>typeof audio.value?.setSinkId==='function')
+let outputEpoch=0
+watch(()=>active.value?.name,()=>{outputEpoch++;speaker.value='';outputBusy.value=false;outputError.value=''})
+async function changeSpeaker(id){
+ const element=audio.value
+ if(!element||outputBusy.value|| (id&&!speakers.value.some(d=>d.id===id)))return
+ const request=++outputEpoch
+ outputBusy.value=true;outputError.value=''
+ try{if(await selectAudioOutput(element,id)&&request===outputEpoch&&element===audio.value)speaker.value=id}
+ catch{if(request===outputEpoch)outputError.value='Could not select speaker. Use system audio settings.'}
+ finally{if(request===outputEpoch)outputBusy.value=false}
+}
 let socket,timer,ring,desktop,alive=true
 function refresh(){api.refresh()}
 function revoke(){void api.revoke()}
@@ -35,8 +72,15 @@ watch(()=>incoming.value?.name,key=>{
  if(key){const open=()=>router.push({name:'InternalConversations',params:{thread:incoming.value?.thread}})
  desktop=ringIncoming('internal-'+key,open,true);ring=setInterval(()=>ringIncoming('internal-'+key,open),3000)}
 })
-watch([remote,audio],async()=>{await nextTick();if(audio.value){audio.value.srcObject=remote.value;if(remote.value)audio.value.play().catch(()=>{})}})
+async function playAudio(){
+ const element=audio.value,source=remote.value
+ if(!element||!source)return
+ try{await element.play();if(audio.value===element&&remote.value===source)playbackBlocked.value=false}
+ catch{if(audio.value===element&&remote.value===source)playbackBlocked.value=true}
+}
+watch([remote,audio],async()=>{await nextTick();playbackBlocked.value=false;if(audio.value){audio.value.srcObject=remote.value;if(remote.value)void playAudio()}})
+function devicesChanged(){void api.refreshDevices()}
 function leaving(e){if(active.value||busy.value){e.preventDefault();e.returnValue=''}}
-onMounted(async()=>{await api.status();if(!alive)return;socket=useSocket();socket.on('onechat_internal_call',refresh);socket.on('onechat_agent_access_changed',revoke);socket.on('onechat_internal_access_changed',recheck);socket.on('connect',recheck);window.addEventListener('focus',recheck);window.addEventListener('beforeunload',leaving);let n=0;timer=setInterval(()=>{if(active.value)api.tick();else if(++n%3===0)api.refresh()},1000);refresh()})
-onBeforeUnmount(()=>{alive=false;clearInterval(timer);clearInterval(ring);desktop?.close();socket?.off('onechat_internal_call',refresh);socket?.off('onechat_agent_access_changed',revoke);socket?.off('onechat_internal_access_changed',recheck);socket?.off('connect',recheck);window.removeEventListener('focus',recheck);window.removeEventListener('beforeunload',leaving);api.cleanup()})
+onMounted(async()=>{await api.status();if(!alive)return;socket=useSocket();socket.on('onechat_internal_call',refresh);socket.on('onechat_agent_access_changed',revoke);socket.on('onechat_internal_access_changed',recheck);socket.on('connect',recheck);window.addEventListener('focus',recheck);window.addEventListener('beforeunload',leaving);navigator.mediaDevices?.addEventListener?.('devicechange',devicesChanged);let n=0;timer=setInterval(()=>{if(active.value)api.tick();else if(++n%3===0)api.refresh()},1000);refresh()})
+onBeforeUnmount(()=>{alive=false;clearInterval(timer);clearInterval(ring);desktop?.close();socket?.off('onechat_internal_call',refresh);socket?.off('onechat_agent_access_changed',revoke);socket?.off('onechat_internal_access_changed',recheck);socket?.off('connect',recheck);window.removeEventListener('focus',recheck);window.removeEventListener('beforeunload',leaving);navigator.mediaDevices?.removeEventListener?.('devicechange',devicesChanged);api.cleanup()})
 </script>
