@@ -55,7 +55,7 @@
    "fieldname": "kind",
    "label": "Kind",
    "fieldtype": "Select",
-   "options": "Message\nCall\nMember added\nMember removed\nRole changed\nOwnership transferred",
+   "options": "Message\nCall\nMember added\nMember removed\nRole changed\nOwnership transferred\nSync requested\nSync consented\nSync disabled",
    "reqd": 1
   },
   {
@@ -118,7 +118,7 @@
  "track_changes": 0,
  "allow_rename": 0,
  "creation": "2026-12-04 00:00:00.000000",
- "modified": "2026-12-04 00:00:00.000000",
+ "modified": "2026-12-05 15:00:00.000000",
  "modified_by": "Administrator",
  "owner": "Administrator",
  "sort_field": "creation",

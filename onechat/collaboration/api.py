@@ -193,7 +193,8 @@ def timeline(thread: str, before=None):
             **prod.message_extras(row,thread,member,ident),"reactions":reactions.get(row.name,[]),"attachment":attachments.get(row.name),
             "membership_audit":audit.projection(row)})
     next_page=out[-1]["sequence"] if len(rows)>PAGE else None
-    return {"thread":t.describe(doc,ident),"rows":list(reversed(out)),"next":next_page,
+    from onechat.collaboration import dm_sync
+    return {"thread":t.describe(doc,ident),"sync":dm_sync.projection(doc,ident),"rows":list(reversed(out)),"next":next_page,
             "joined_seq":member.joined_seq or 0,"read_seq":member.read_seq or 0,
             "pinned":bool(member.pinned),"muted":bool(member.muted)}
 
