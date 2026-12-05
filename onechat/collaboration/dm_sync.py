@@ -60,7 +60,7 @@ def projection(doc,ident,row=None):
     valid=current_consents(saved,current)
     state="stale" if saved and not valid else "consented" if len(valid)==2 else "requested" if valid else "off"
     return dict(state=state,revision=int(row.revision or 0) if row else 0,
-        epoch=int(row.epoch or 0) if row else 0,account=row.account if row and saved else "",
+        epoch=int(row.epoch or 0) if row else 0,account=row.account if row and valid else "",
         self_consented=ident in valid,peer_consented=any(i!=ident for i in valid),
         delivery_enabled=False)
 

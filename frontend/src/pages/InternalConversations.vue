@@ -23,7 +23,7 @@
         </template>
         <template #identity>
           <p class="truncate text-base font-medium">{{ detail?.title||__('Conversation') }}</p>
-          <p v-if="detail" class="text-xs text-ink-gray-5">{{ detail.members.length }} {{ __('members') }} · {{ __(detail.kind==='Channel'?(channelKindLabel(detail.channel_visibility)):detail.kind) }}</p>
+          <p v-if="detail" class="text-xs text-ink-gray-5">{{ detail.members.length }} {{ __('members') }} · {{ __(detail.kind==='Channel'?(channelKindLabel(detail.channel_visibility)):detail.kind) }}<span v-if="syncState&&syncState.state!=='off'"> · {{ __('Sync pending') }}</span></p>
         </template>
         <template #actions>
         <ConversationSearchButton v-if="detail" :compact="compact" :active="searchOpen" @toggle="toggleConversationSearch"/>
@@ -34,6 +34,7 @@
         <Button v-if="detail?.kind==='DM'" icon="lucide-phone" variant="ghost" :disabled="!internalCall.enabled.value||internalCall.busy.value||!!internalCall.active.value" :label="internalCall.enabled.value?__('Call agent'):__(readinessLabel(internalCall.reason.value))" :tooltip="internalCall.enabled.value?__('Call agent'):__(readinessLabel(internalCall.reason.value))" @click="dialMember" />
         </template>
       </ConversationHeaderFrame>
+      <DMSyncPanel v-if="syncOpen&&syncState&&detail?.kind==='DM'" :key="selected" :thread="selected" :sync="syncState" @close="syncOpen=false" @changed="syncChanged"/>
       <ErrorMessage class="px-3 py-1" :message="threadError" />
       <div ref="scroller" class="min-h-0 flex-1 overflow-auto px-3 py-4 sm:px-6" @scroll="onScroll">
         <div v-if="threadBusy&&!detail" class="text-sm text-ink-gray-5">{{ __('Loading conversation…') }}</div>
@@ -67,6 +68,9 @@
             <div v-else-if="row.kind==='Call'" class="flex items-center gap-3 rounded-6 border border-outline-gray-2 p-3">
               <span class="lucide-phone size-5 text-ink-gray-6" aria-hidden="true"/>
               <div><p class="text-sm font-medium">{{ __('Internal call') }} · {{ __(row.call_status||'Unknown') }}</p><p class="text-xs text-ink-gray-5">{{ formatDateTime(row.creation) }}</p></div>
+            </div>
+            <div v-else-if="['Sync requested','Sync consented','Sync disabled'].includes(row.kind)" class="mx-auto max-w-lg text-center text-xs text-ink-gray-5">
+              <span class="lucide-refresh-cw size-3 inline-block align-middle"/> {{ row.self?__('You'):row.author }} · {{ __(syncEventLabels[row.kind]) }} · {{ formatDateTime(row.creation) }}
             </div>
             <div v-else class="mx-auto max-w-lg text-center text-xs text-ink-gray-5">
               <p>{{ membershipEventLabel(row) }} · {{ formatDateTime(row.creation) }}</p>
@@ -235,6 +239,7 @@ import AppHeader from '@/components/Layouts/AppHeader.vue'
 import ConversationList from '@/components/Inbox/ConversationList.vue'
 import ConversationComposerFrame from '@/components/Inbox/ConversationComposerFrame.vue'
 import ConversationHeaderFrame from '@/components/Inbox/ConversationHeaderFrame.vue'
+import DMSyncPanel from '@/components/Inbox/DMSyncPanel.vue'
 import ConversationSearchButton from '@/components/Inbox/ConversationSearchButton.vue'
 import {isConversationSearchShortcut} from '@/utils/conversationSearch'
 import {reconcileRows,sameSnapshot,accessFailure} from '@/utils/stableRefresh'
@@ -377,7 +382,10 @@ async function joinChannel(channel){
   }catch(e){if(g===channelGeneration)channelError.value=errorMessage(e)}finally{if(g===channelGeneration)channelBusy.value=false}
 }
 const mentionOptions=computed(()=>(detail.value?.members||[]).filter(m=>!m.self).map(m=>({label:'@'+m.name, onClick:()=>toggleMention(m)})))
-const preferenceOptions=computed(()=>[{label:prefs.value.pinned?__('Unpin'):__('Pin conversation'),icon:'lucide-pin',onClick:()=>setPreference('pinned')},{label:prefs.value.muted?__('Unmute'):__('Mute conversation'),icon:'lucide-bell-off',onClick:()=>setPreference('muted')}])
+const syncOpen=ref(false),syncState=ref(null)
+const syncEventLabels={'Sync requested':'Requested WhatsApp sync','Sync consented':'Agreed to WhatsApp sync — delivery pending','Sync disabled':'Turned off WhatsApp sync'}
+function syncChanged(value){if(value&&(!syncState.value||value.revision>=syncState.value.revision))syncState.value=value;void loadThread()}
+const preferenceOptions=computed(()=>[...(syncState.value?[{label:__('WhatsApp synchronization'),icon:'lucide-smartphone',onClick:()=>{syncOpen.value=!syncOpen.value}}]:[]),{label:prefs.value.pinned?__('Unpin'):__('Pin conversation'),icon:'lucide-pin',onClick:()=>setPreference('pinned')},{label:prefs.value.muted?__('Unmute'):__('Mute conversation'),icon:'lucide-bell-off',onClick:()=>setPreference('muted')}])
 const reactionLabels={like:'👍',heart:'❤️',laugh:'😄',celebrate:'🎉',acknowledge:'✅'}
 function reactionLabel(key){return reactionLabels[key]||key}
 function reactionOptions(row){return Object.keys(reactionLabels).map(key=>({label:reactionLabel(key),onClick:()=>react(row,key,!row.reactions?.some(r=>r.reaction===key&&r.mine))}))}
@@ -428,6 +436,7 @@ async function loadThread(more=false){
     if(changed){timeline.value=[];threadNext.value=null;marked=r.read_seq||0}
     joined=r.joined_seq
     lastThreadOk=Date.now()
+    if(changed||!syncState.value||!r.sync||r.sync.revision>=syncState.value.revision){if(!sameSnapshot(syncState.value,r.sync||null))syncState.value=r.sync||null}
     if(!sameSnapshot(detail.value,r.thread))detail.value=r.thread
     const nextPrefs={pinned:!!r.pinned,muted:!!r.muted};if(!sameSnapshot(prefs.value,nextPrefs))prefs.value=nextPrefs
     if(changed){replyTo.value=null;mentionUsers.value=[];searchOpen.value=false;clearSearch();clearFile();recorder.cancel();composerError.value=''}
@@ -440,7 +449,7 @@ async function loadThread(more=false){
     if(more&&scroller.value)scroller.value.scrollTop=oldTop+scroller.value.scrollHeight-oldHeight
     else if(bottom&&scroller.value)scroller.value.scrollTop=scroller.value.scrollHeight
     if(!more)markRead()
-  }catch(e){if(alive&&g===generation&&(accessFailure(e)||!detail.value||Date.now()-lastThreadOk>60000)){detail.value=null;timeline.value=[];threadNext.value=null;draft.value='';searchOpen.value=false;clearSearch();clearFile();recorder.cancel();threadError.value=errorMessage(e)}}
+  }catch(e){if(alive&&g===generation&&(accessFailure(e)||!detail.value||Date.now()-lastThreadOk>60000)){syncOpen.value=false;syncState.value=null;detail.value=null;timeline.value=[];threadNext.value=null;draft.value='';searchOpen.value=false;clearSearch();clearFile();recorder.cancel();threadError.value=errorMessage(e)}}
   finally{if(threadRequest===g)threadRequest=null;if(g===generation)threadBusy.value=false}
 }
 function refresh(){if(document.visibilityState==='visible')loadThread()}
@@ -449,7 +458,7 @@ function refresh(){if(document.visibilityState==='visible')loadThread()}
 // requests; only a fresh authorized timeline may populate it again.
 function revokeAccess(){
   ++generation;++expansionGeneration;++policyGeneration;creating.value=false;policyBusy.value=false;channelTeam.value='';channelTeams.value=[];channelsOpen.value=false;resetChannels()
-  detail.value=null;timeline.value=[];threadNext.value=null;joined=null;marked=0
+  syncOpen.value=false;syncState.value=null;detail.value=null;timeline.value=[];threadNext.value=null;joined=null;marked=0
   threadBusy.value=false;sending.value=false;sendAttempt=null;draft.value='';composerError.value=''
   replyTo.value=null;mentionUsers.value=[];membersOpen.value=false
   expansionOpen.value=false;expansionChoices.value=[];expansionAttempt=null
@@ -524,7 +533,7 @@ function changeMember(user,adding){
     catch(e){dialogError.value=errorMessage(e)}finally{dialogBusy.value=false}
   }})
 }
-watch(selected,()=>{++generation;expansionOpen.value=false;searchOpen.value=false;clearSearch();clearFile();recorder.cancel();replyTo.value=null;mentionUsers.value=[];prefs.value={pinned:false,muted:false};detail.value=null;timeline.value=[];threadNext.value=null;threadError.value='';composerError.value='';draft.value='';joined=null;marked=0;threadBusy.value=false;sending.value=false;sendAttempt=null;membersOpen.value=false;loadThread()})
+watch(selected,()=>{++generation;syncOpen.value=false;syncState.value=null;expansionOpen.value=false;searchOpen.value=false;clearSearch();clearFile();recorder.cancel();replyTo.value=null;mentionUsers.value=[];prefs.value={pinned:false,muted:false};detail.value=null;timeline.value=[];threadNext.value=null;threadError.value='';composerError.value='';draft.value='';joined=null;marked=0;threadBusy.value=false;sending.value=false;sendAttempt=null;membersOpen.value=false;loadThread()})
 watch(()=>internalInbox.newDialog,v=>{if(v&&enabled.value)showCreate()})
 onMounted(async()=>{
   document.addEventListener('keydown',conversationSearchKey)
