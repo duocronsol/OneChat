@@ -4,7 +4,7 @@ export const INTERNAL_SECTIONS = Object.freeze([
   {kind:'DM',label:'Direct messages',icon:'lucide-message-circle',createKind:'DM'},
 ])
 export function emptySections(){
-  return Object.fromEntries(INTERNAL_SECTIONS.map(({kind})=>[kind,{rows:[],next:null,loading:false,error:'',depth:1}]))
+  return Object.fromEntries(INTERNAL_SECTIONS.map(({kind})=>[kind,{rows:[],next:null,loading:false,loaded:false,error:'',depth:1}]))
 }
 export function mergePage(rows,page,kind){
   return [...new Map([...rows,...page.filter(row=>row.kind===kind)].map(row=>[row.name,row])).values()]

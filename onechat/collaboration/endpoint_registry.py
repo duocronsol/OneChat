@@ -1,7 +1,7 @@
-"""Private pending endpoint registry for UNI-06/TEL-29.
+"""Private endpoint registry for UNI-06/TEL-29.
 
-No caller can mark a registration verified, send a challenge, or authorize
-delivery. Consent requests are separate from actual provider permissions.
+Only authenticated provider proof may mark an endpoint verified;
+no registration authorizes delivery. Consent requests are separate from actual provider permissions.
 All writes are self-service under a user lock and optimistic revision.
 """
 import re
@@ -52,7 +52,7 @@ def actor():
 
 def allowed_account(account,user):
     if not isinstance(account,str) or not account or len(account)>140:return None
-    row=frappe.db.get_value(ACCOUNT,account,["name","status","channel","phone_id"],as_dict=True)
+    row=frappe.db.get_value(ACCOUNT,account,["name","status","channel","phone_id","business_id","display_phone_number"],as_dict=True)
     if not row or row.status!="Active" or row.channel!="WhatsApp" or not row.phone_id:
         return None
     if not accounts.can_use(account,user) or account in numbers.hidden(user):
@@ -68,7 +68,7 @@ def project(row,account):
     if not row:return {"account":account,"state":"Not registered","revision":0,"verified":False,
                        "number":"","message_requested":False,"call_requested":False,"call_preference":"inherit"}
     return {"account":account,"state":row.state,"revision":int(row.revision or 0),
-            "verified":False,"number":masked(row.sender),"message_requested":bool(row.message_requested),
+            "verified":row.state=="Verified","number":masked(row.sender),"message_requested":bool(row.message_requested),
             "call_requested":bool(row.call_requested),"call_preference":row.call_preference or "inherit"}
 
 
@@ -78,10 +78,17 @@ def profile():
     eligible=[r.name for r in frappe.get_all(ACCOUNT,filters={"status":"Active","channel":"WhatsApp"},fields=["name"],order_by="name",limit_page_length=0) if allowed_account(r.name,user)]
     # Also show revoked/inaccessible accounts already registered to allow
     # the owner to withdraw a request after an account is restricted.
-    rows=frappe.get_all(DOCTYPE,filters={"agent":user},fields=["account","sender","state","revision","message_requested","call_requested","call_preference"],limit_page_length=0)
+    rows=frappe.get_all(DOCTYPE,filters={"agent":user},fields=["account","sender","state","revision","message_requested","call_requested","call_preference","phone_id","proof_business_id"],limit_page_length=0)
     by_account={r.account:r for r in rows}
-    return {"rows":[{**project(by_account.get(a),a),"account_available":a in eligible}
-                    for a in sorted(set(eligible)|set(by_account))],"delivery_enabled":False}
+    result=[]
+    for a in sorted(set(eligible)|set(by_account)):
+        row=by_account.get(a)
+        provider=allowed_account(a,user) if a in eligible else None
+        item=project(row,a)
+        if item["verified"] and (not provider or row.phone_id!=provider.phone_id or row.proof_business_id!=provider.business_id):
+            item.update(verified=False,state="Pending")
+        result.append({**item,"account_available":bool(provider)})
+    return {"rows":result,"delivery_enabled":False}
 
 
 def locked(user,account,expected):
@@ -108,6 +115,7 @@ def request_registration(account,number,expected_revision=0,message_requested=0,
     if not provider:frappe.throw(_("Business account is not available."),frappe.PermissionError)
     if not row:
         row=frappe.get_doc(dict(doctype=DOCTYPE,record_key=name,agent=user,account=account))
+    row.update(proof_reset())
     row.update(dict(phone_id=provider.phone_id,sender=sender,state="Pending",revision=expected+1,
                     message_requested=int(message),call_requested=int(calling),call_preference=call_preference))
     row.save(ignore_permissions=True)
@@ -122,6 +130,12 @@ def revoke(account,expected_revision):
     except ValueError as e:frappe.throw(_(str(e)))
     row,_name=locked(user,account,expected)
     if not row:return project(None,account)
+    row.update(proof_reset())
     row.update(dict(sender="",state="Revoked",revision=expected+1,message_requested=0,call_requested=0,call_preference="inherit"))
     row.save(ignore_permissions=True)
     return project(row,account)
+
+
+def proof_reset():
+    return dict(challenge_lookup="",challenge_digest="",challenge_issued=0,
+                challenge_expires=0,proof_business_id="",verified_at=None)

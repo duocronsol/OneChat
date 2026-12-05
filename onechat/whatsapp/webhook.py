@@ -35,6 +35,26 @@ def webhook():
 	except ValueError:
 		return Response("Invalid payload", status=400)
 
+	# Handle reserved ownership-control messages before ordinary ingestion.
+	# Never persist verification tokens in chat history or raw webhook error logs.
+	from onechat.collaboration import endpoint_proof
+	try:
+		for entry_id, change in changes(payload):
+			if change.get("field") != "messages":
+				continue
+			value = change.get("value") or {}
+			ordinary = []
+			for message in value.get("messages") or []:
+				if endpoint_proof.is_control(message):
+					endpoint_proof.consume(message, (value.get("metadata") or {}).get("phone_number_id"),
+						entry_id, frappe.request.get_data(), frappe.get_request_header("X-Hub-Signature-256"))
+				else:
+					ordinary.append(message)
+			value["messages"] = ordinary
+	except Exception:
+		frappe.db.rollback()
+		return Response("Retry", status=503)
+
 	call_failed = False
 	for entry_id, change in changes(payload):
 		if change.get("field") == "calls":

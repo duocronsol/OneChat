@@ -69,7 +69,7 @@ async function changeSpeaker(id){
 let socket,timer,ring,desktop,alive=true
 function refresh(){api.refresh()}
 function revoke(){void api.revoke()}
-async function recheck(){await api.status();if(!api.enabled.value)api.cleanup();else refresh()}
+async function recheck(){if(await api.status(true)){if(!api.enabled.value)api.cleanup();else refresh()}}
 watch(()=>incoming.value?.name,key=>{
  clearInterval(ring);desktop?.close();desktop=null
  if(key){const open=()=>router.push({name:'InternalConversations',params:{thread:incoming.value?.thread}})
