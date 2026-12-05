@@ -1,9 +1,11 @@
 <template>
   <section class="flex min-h-0 min-w-0 flex-1 flex-col bg-surface-base" :aria-label="title">
-    <header v-if="compact" class="flex h-14 shrink-0 items-center gap-1 border-b pl-1 pr-2">
+    <ConversationHeaderFrame v-if="compact" compact>
+      <template #navigation>
       <PageHeaderBackButton :to="back" :label="__('Back')" class="!size-10" />
-      <Avatar :image="contact.profile_image" :label="title" size="xl" class="shrink-0" />
-      <div class="ml-1.5 min-w-0 flex-1">
+      </template>
+      <template #avatar><Avatar :image="contact.profile_image" :label="title" size="xl" class="shrink-0" /></template>
+      <template #identity>
         <TruncatedText as="p" class="truncate text-base font-medium leading-5 text-ink-gray-9" :text="title" />
         <p class="truncate text-xs leading-4" :class="typingLine ? 'text-ink-green-7' : 'text-ink-gray-5'" aria-live="polite">
           <template v-if="typingLine">{{ typingLine }}</template>
@@ -17,7 +19,9 @@
             </span>
           </template>
         </p>
-      </div>
+      </template>
+      <template #actions>
+      <ConversationSearchButton compact :active="searching" @toggle="toggleSearch"/>
       <ConversationActions :contact="contactName" @completed="loadDetails(contactName)" />
       <FollowUpMenu :contact="{ ...contact, name: contactName }" size="lg" icon-class="size-[1.05rem]" />
       <Dropdown :options="statusMenu" align="end">
@@ -32,9 +36,11 @@
       <Dropdown :options="phoneMenu" align="end">
         <Button variant="ghost" size="lg" icon="lucide-ellipsis-vertical" :label="__('More actions')" />
       </Dropdown>
-    </header>
+      </template>
+    </ConversationHeaderFrame>
 
-    <header v-else class="flex h-14 shrink-0 items-center gap-1 border-b px-3 sm:px-4">
+    <ConversationHeaderFrame v-else>
+      <template #navigation>
       <Button
         variant="ghost"
         class="-ml-1"
@@ -43,8 +49,9 @@
         :label="listOpen ? __('Hide conversation list') : __('Show conversation list')"
         @click="emit('list')"
       />
-      <Avatar :image="contact.profile_image" :label="title" size="lg" class="ml-2 shrink-0" />
-      <div class="ml-2 mr-2 min-w-0 flex-1">
+      </template>
+      <template #avatar><Avatar :image="contact.profile_image" :label="title" size="lg" class="ml-2 shrink-0" /></template>
+      <template #identity>
         <div class="flex min-w-0 items-center gap-2">
           <TruncatedText as="p" class="truncate text-base font-medium text-ink-gray-9" :text="title" />
           <LabelBadges :names="contact.labels || []" :max="3" />
@@ -79,7 +86,8 @@
             <TruncatedText class="truncate" :text="__('Assigned to {0}').format(assignee)" />
           </template>
         </p>
-      </div>
+      </template>
+      <template #actions>
       <Tooltip v-if="present.length" :text="presentTooltip">
         <div class="mr-1 flex shrink-0 items-center -space-x-1.5" :aria-label="presentTooltip">
           <span v-for="person in present.slice(0, 3)" :key="person.user" class="relative rounded-full ring-2 ring-surface-base">
@@ -99,14 +107,7 @@
           </span>
         </div>
       </Tooltip>
-      <Button
-        variant="ghost"
-        icon="lucide-search"
-        :label="__('Search in conversation')"
-        :tooltip="__('Search in conversation (Ctrl+F)')"
-        :class="{ 'bg-surface-gray-3': searching }"
-        @click="toggleSearch"
-      />
+      <ConversationSearchButton :active="searching" @toggle="toggleSearch"/>
       <Button
         v-if="isAdmin"
         variant="ghost"
@@ -153,7 +154,8 @@
         :class="{ 'bg-surface-gray-3': panelOpen }"
         @click="emit('details')"
       />
-    </header>
+      </template>
+    </ConversationHeaderFrame>
 
     <ResolveDialog
       v-model:open="resolving"
@@ -445,6 +447,8 @@ import {
 } from 'frappe-ui'
 import ResponsiveDialog from '@/components/Common/ResponsiveDialog.vue'
 import Composer from './Composer.vue'
+import ConversationHeaderFrame from './ConversationHeaderFrame.vue'
+import ConversationSearchButton from './ConversationSearchButton.vue'
 import DaySeparator from './DaySeparator.vue'
 import MessageBubble from './MessageBubble.vue'
 import NoteBubble from './NoteBubble.vue'

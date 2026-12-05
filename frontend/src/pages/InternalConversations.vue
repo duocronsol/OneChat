@@ -13,21 +13,27 @@
   <div v-else class="flex min-h-0 flex-1">
     <ConversationList v-if="!compact||!selected" :active-internal="selected" :compact="compact" class="min-w-0" :class="compact?'flex-1':'w-72 shrink-0 border-r 2xl:w-80'" />
     <section v-if="selected" class="flex min-h-0 min-w-0 flex-1 flex-col bg-surface-base">
-      <header class="flex h-14 shrink-0 items-center gap-2 border-b px-3">
+      <ConversationHeaderFrame :compact="compact">
+        <template #navigation>
         <Button v-if="compact" icon="lucide-arrow-left" variant="ghost" :label="__('Back')" @click="router.push({name:'Inbox',query:route.query})" />
+        </template>
+        <template #avatar>
         <Avatar v-if="detail?.kind==='DM'" :label="detail.title" size="lg" />
-        <span v-else class="lucide-users size-5 text-ink-gray-6" aria-hidden="true"/>
-        <div class="min-w-0 flex-1">
+        <span v-else :class="detail?.kind==='Channel'?'lucide-hash':'lucide-users'" class="size-5 text-ink-gray-6" aria-hidden="true"/>
+        </template>
+        <template #identity>
           <p class="truncate text-base font-medium">{{ detail?.title||__('Conversation') }}</p>
           <p v-if="detail" class="text-xs text-ink-gray-5">{{ detail.members.length }} {{ __('members') }} · {{ __(detail.kind==='Channel'?(channelKindLabel(detail.channel_visibility)):detail.kind) }}</p>
-        </div>
+        </template>
+        <template #actions>
+        <ConversationSearchButton v-if="detail" :compact="compact" :active="searchOpen" @toggle="toggleConversationSearch"/>
         <Dropdown v-if="detail" :options="preferenceOptions" align="end">
           <Button icon="lucide-ellipsis" variant="ghost" :label="__('Conversation preferences')" />
         </Dropdown>
-        <Button v-if="detail" icon="lucide-search" variant="ghost" :label="__('Search conversation')" @click="openSearch"/>
         <Button v-if="detail" icon="lucide-users" variant="ghost" :label="__('Members')" @click="showMembers" />
         <Button v-if="detail?.kind==='DM'" icon="lucide-phone" variant="ghost" :disabled="!internalCall.enabled.value||internalCall.busy.value||!!internalCall.active.value" :label="internalCall.enabled.value?__('Call agent'):__(readinessLabel(internalCall.reason.value))" :tooltip="internalCall.enabled.value?__('Call agent'):__(readinessLabel(internalCall.reason.value))" @click="dialMember" />
-      </header>
+        </template>
+      </ConversationHeaderFrame>
       <ErrorMessage class="px-3 py-1" :message="threadError" />
       <div ref="scroller" class="min-h-0 flex-1 overflow-auto px-3 py-4 sm:px-6" @scroll="onScroll">
         <div v-if="threadBusy&&!detail" class="text-sm text-ink-gray-5">{{ __('Loading conversation…') }}</div>
@@ -228,6 +234,9 @@ import { Avatar, Badge, Button, Dropdown, ErrorMessage, FormControl, call } from
 import AppHeader from '@/components/Layouts/AppHeader.vue'
 import ConversationList from '@/components/Inbox/ConversationList.vue'
 import ConversationComposerFrame from '@/components/Inbox/ConversationComposerFrame.vue'
+import ConversationHeaderFrame from '@/components/Inbox/ConversationHeaderFrame.vue'
+import ConversationSearchButton from '@/components/Inbox/ConversationSearchButton.vue'
+import {isConversationSearchShortcut} from '@/utils/conversationSearch'
 import {internalInbox,loadInternal,refreshInternalCounts} from '@/data/internalInbox'
 import {inbox,startInbox,setFilters,setActive} from '@/data/inbox'
 import ResponsiveDialog from '@/components/Common/ResponsiveDialog.vue'
@@ -290,6 +299,8 @@ const searchOpen=ref(false),searchQuery=ref(''),searchRows=ref([]),searchNext=re
 let searchGeneration=0, lastSearch=''
 function clearSearch(){++searchGeneration;searchRows.value=[];searchNext.value=null;searchBusy.value=false;searchError.value='';searched.value=false;lastSearch=''}
 function openSearch(){clearSearch();searchQuery.value='';searchOpen.value=true}
+function toggleConversationSearch(){if(searchOpen.value)searchOpen.value=false;else openSearch()}
+function conversationSearchKey(event){if(!detail.value||!selected.value||!isConversationSearchShortcut(event))return;event.preventDefault();if(!searchOpen.value)openSearch()}
 watch(searchQuery,clearSearch)
 async function searchMessages(more=false){
   const query=searchQuery.value.trim(),thread=selected.value
@@ -512,9 +523,10 @@ function changeMember(user,adding){
 watch(selected,()=>{++generation;expansionOpen.value=false;searchOpen.value=false;clearSearch();clearFile();recorder.cancel();replyTo.value=null;mentionUsers.value=[];prefs.value={pinned:false,muted:false};detail.value=null;timeline.value=[];threadNext.value=null;threadError.value='';composerError.value='';draft.value='';joined=null;marked=0;threadBusy.value=false;sending.value=false;sendAttempt=null;membersOpen.value=false;loadThread()})
 watch(()=>internalInbox.newDialog,v=>{if(v&&enabled.value)showCreate()})
 onMounted(async()=>{
+  document.addEventListener('keydown',conversationSearchKey)
   startInbox();setActive(null)
   try{const r=await rpc('status');if(!alive)return;enabled.value=r.enabled;attachmentsEnabled.value=!!r.attachments;publicChannels.value=!!r.public_channels;restrictedChannels.value=!!r.restricted_channels;roleChannels.value=!!r.role_channels;departmentChannels.value=!!r.department_channels;if(enabled.value){if(internalInbox.newDialog)showCreate();if(!alive)return;loadThread();socket=useSocket();socket.on('onechat_internal_activity',refresh);socket.on('onechat_internal_access_changed',revokeAccess);socket.on('connect',revokeAccess);timer=setInterval(refresh,10000);document.addEventListener('visibilitychange',refresh)}}
   catch(e){error.value=errorMessage(e)}finally{checking.value=false}
 })
-onBeforeUnmount(()=>{alive=false;++generation;++channelGeneration;++policyGeneration;clearFile();recorder.cancel();clearInterval(timer);socket?.off('onechat_internal_activity',refresh);socket?.off('onechat_internal_access_changed',revokeAccess);socket?.off('connect',revokeAccess);document.removeEventListener('visibilitychange',refresh)})
+onBeforeUnmount(()=>{alive=false;++generation;++channelGeneration;++policyGeneration;clearFile();recorder.cancel();clearInterval(timer);socket?.off('onechat_internal_activity',refresh);socket?.off('onechat_internal_access_changed',revokeAccess);socket?.off('connect',revokeAccess);document.removeEventListener('visibilitychange',refresh);document.removeEventListener('keydown',conversationSearchKey)})
 </script>
