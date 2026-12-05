@@ -75,6 +75,11 @@ def post(thread, user, body, nonce, reply_to=None, mentions=None, attachment=Non
     row = append(doc, key, "Message", ident, body=body, source_nonce=nonce, reply_to=reply_to, mentions_json=encoded_mentions)
     if attachment:
         frappe.get_doc({"doctype":media.ATTACHMENT,"activity":row.name,"thread":thread,**attachment}).insert(ignore_permissions=True)
+    # Only newly created text messages can enqueue; nonce replays and
+    # attachments never backfill. The release gate is closed by default.
+    from onechat.collaboration import mirror_transport
+    if not attachment:
+        mirror_transport.enqueue_new(doc,row)
     invalidate(doc)
     from onechat.collaboration import alerts
     alerts.publish(doc,row)
