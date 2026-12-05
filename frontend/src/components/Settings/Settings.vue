@@ -58,6 +58,10 @@
           </template>
           {{ __('Defaults') }}
         </SettingsNavItem>
+        <SettingsNavItem value="communication-policy">
+          <template #prefix><span class="lucide-phone-forwarded size-4 shrink-0 text-ink-gray-6"/></template>
+          {{ __('Communication policy') }}
+        </SettingsNavItem>
         <SettingsNavItem value="team">
           <template #prefix>
             <span class="lucide-users size-4 shrink-0 text-ink-gray-6" />
@@ -210,6 +214,7 @@
           <DefaultsPanel />
         </SettingsPanel>
 
+        <SettingsPanel value="communication-policy"><CommunicationPolicyPanel /></SettingsPanel>
         <SettingsPanel value="team">
           <TeamPanel />
         </SettingsPanel>
@@ -285,6 +290,7 @@ import AccountsPanel from './AccountsPanel.vue'
 import AppPanel from './AppPanel.vue'
 import AutomationPanel from './AutomationPanel.vue'
 import DefaultsPanel from './DefaultsPanel.vue'
+import CommunicationPolicyPanel from './CommunicationPolicyPanel.vue'
 import DevelopersPanel from './DevelopersPanel.vue'
 import HealthPanel from './HealthPanel.vue'
 import InboxRulesPanel from './InboxRulesPanel.vue'
@@ -364,6 +370,7 @@ const TAB_LABELS = {
   'quick-replies': 'Quick replies',
   accounts: 'Accounts',
   defaults: 'Defaults',
+  'communication-policy': 'Communication policy',
   team: 'Team',
   teams: 'Teams',
   labels: 'Labels',

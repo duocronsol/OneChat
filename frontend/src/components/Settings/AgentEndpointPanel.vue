@@ -25,11 +25,19 @@
           <p>{{ __('No administrator ownership approval is needed. WhatsApp message sync and mobile calling are still disabled until their routing and permission integration is ready.') }}</p>
         </div>
         <template v-if="current.account_available">
-          <FormControl v-model="number" :label="__('WhatsApp number (international format)')" placeholder="+971…" :disabled="busy"/>
+          <FormControl v-model="number" :label="current.verified?__('New WhatsApp number (optional)'):__('WhatsApp number (international format)')" placeholder="+971…" :disabled="busy"/>
           <label class="flex items-start gap-2 text-sm"><input v-model="message" type="checkbox" :disabled="busy" class="mt-0.5"/><span>{{ __('Request WhatsApp message synchronization (separate conversation consent will still be required).') }}</span></label>
           <label class="flex items-start gap-2 text-sm"><input v-model="calling" type="checkbox" :disabled="busy" class="mt-0.5"/><span>{{ __('Request WhatsApp calling and device handoff (provider calling permission will still be required).') }}</span></label>
           <FormControl v-if="calling" type="select" v-model="preference" :label="__('Requested calling preference')" :options="modes" :disabled="busy"/>
-          <Button variant="solid" :label="__('Save registration request')" :loading="busy" :disabled="!validNumber" @click="save"/>
+          <div v-if="current.calling_readiness" class="rounded-md bg-surface-gray-2 p-3 text-xs space-y-1">
+            <p>{{ __('Requested mode under company policy') }}: {{ modeLabel(current.calling_readiness.requested_mode) }}</p>
+            <p>{{ __('Effective mode today') }}: {{ modeLabel(current.calling_readiness.effective_mode) }}</p>
+            <p v-if="calling">{{ __('Provider calling permission and media bridge are not confirmed.') }}</p>
+          </div>
+          <div class="flex flex-wrap gap-2">
+            <Button v-if="current.verified" variant="solid" :label="__('Save preferences')" :loading="busy" :disabled="!!number.trim()" @click="savePreferences"/>
+            <Button :variant="current.verified?'subtle':'solid'" :label="current.verified?__('Register new number'):__('Save registration request')" :loading="busy" :disabled="!validNumber" @click="save"/>
+          </div>
         </template>
         <Button v-if="(current.state==='Pending'||current.verified)" variant="subtle" theme="red" :label="__('Withdraw request and remove number')" :disabled="busy" @click="withdraw"/>
       </div>
@@ -55,7 +63,9 @@ function clearProof(){proof.value=null;clearInterval(proofTimer)}
 function reset(){number.value='';message.value=!!current.value?.message_requested;calling.value=!!current.value?.call_requested;preference.value=current.value?.call_preference||'inherit';notice.value=''}
 watch(account,()=>{clearProof();reset()})
 async function load(){loading.value=true;error.value='';try{const data=await call(API+'profile');if(!alive)return;rows.value=data.rows||[];if(!current.value)account.value=rows.value[0]?.account||'';reset()}catch(e){if(alive)error.value=errorMessage(e)}finally{if(alive)loading.value=false}}
-async function change(method,args){if(busy.value||!current.value)return;const selected=account.value;busy.value=true;error.value='';notice.value='';try{const r=await call(API+method,{account:selected,expected_revision:current.value.revision,...args});if(!alive)return;rows.value=rows.value.map(row=>row.account===selected?{...row,...r}:row);clearProof();reset();notice.value=method==='revoke'?__('Request withdrawn.'):__('Preference saved. Use Verify with WhatsApp to prove ownership.')}catch(e){if(alive)error.value=errorMessage(e)}finally{if(alive)busy.value=false}}
+async function change(method,args){if(busy.value||!current.value)return;const selected=account.value;busy.value=true;error.value='';notice.value='';try{const r=await call(API+method,{account:selected,expected_revision:current.value.revision,...args});if(!alive)return;rows.value=rows.value.map(row=>row.account===selected?{...row,...r}:row);clearProof();reset();notice.value=method==='revoke'?__('Request withdrawn.'):method==='save_preferences'?__('Preferences saved. Ownership remains verified; conversation consent may need renewal.'):__('Preference saved. Use Verify with WhatsApp to prove ownership.')}catch(e){if(alive)error.value=errorMessage(e)}finally{if(alive)busy.value=false}}
+function modeLabel(mode){return modes.find(m=>m.value===mode)?.label||mode}
+function savePreferences(){void change('save_preferences',{message_requested:message.value?1:0,call_requested:calling.value?1:0,call_preference:calling.value?preference.value:'inherit'})}
 function save(){if(validNumber.value)void change('request_registration',{number:number.value.trim(),message_requested:message.value?1:0,call_requested:calling.value?1:0,call_preference:calling.value?preference.value:'inherit'})}
 function withdraw(){clearProof();void change('revoke',{})}
 async function begin(){
