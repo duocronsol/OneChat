@@ -143,3 +143,13 @@ recovery, connected timer and local inbound audio diagnostics. Tested
 Actual microphone/speaker selection on real browsers, network quality
 under load, reconnect behavior and two-device audio remain unverified.
 TEL-07 relay allocation and pilot activation remain gating dependencies.
+
+### TEL-07 / TEL-26 shared host relay — 2026-12-05
+Pilot coturn provisioned once, active/enabled, authenticated local UDP/TCP
+relay data zero packet loss, anonymous allocation denied, public STUN
+binding reachable from an external server. PR #70 adds secure root-admin
+provision/adopt/setup scripts and automatic enrolled relay discovery on
+normal install/migrate. See SHARED_MEDIA_RELAY.md. Frappe Meet SFU and
+WhatsApp configuration unchanged. Actual device allocation, two-way
+agent audio, TURN/TLS and full installation portability remain open;
+do not treat infrastructure tests as real call certification.

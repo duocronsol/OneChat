@@ -1266,3 +1266,43 @@ certification. Browser support varies; unavailable metrics are unknown,
 not a zero-loss guarantee. TEL-08 remains partial. No changes to live
 provider settings, activation flags or relay infrastructure. GitHub
 issues are disabled on this fork; PR and versioned roadmap are the tracker.
+
+### Shared STUN/TURN installation lifecycle — PR #70 (2026-12-05)
+Eighteen implementation/verification increments within TEL-07/TEL-26:
+1. Audit Pilot listeners, existing media services and Suite/Meet sources.
+2. Host-owned relay registry with permission/symlink/size guards.
+3. Site enrollment, explicit opt-out and site override precedence.
+4. Internal signaling integration and site-namespaced REST credentials.
+5. Admin readiness/source projection and UI.
+6. Install/migrate discovery and sanitized site preflight.
+7. Serialized host provisioning and input/address/port conflict validation.
+8. Single coturn installation with masked pre-auth startup.
+9. REST authentication, quotas and private-peer hardening.
+10. Local-host egress restriction and scoped UFW rules.
+11. Idempotent enrollment without restart/secret rotation.
+12. Existing compatible relay adoption without service changes.
+13. Single administrator install/migrate/build wrapper with explicit activation.
+14. Reusable local UDP/TCP authenticated traffic acceptance.
+15. Real Pilot provisioning and successful repeat enrollment.
+16. Local authenticated traffic (zero loss), anonymous allocation rejection,
+    and external UDP/TCP STUN binding.
+17. 12 new standalone tests, isolated DB readiness regression and production build.
+18. Shared Meet coexistence, lifecycle, failure/rollback and setup documentation.
+
+Evidence: Pilot coturn 4.6.1-1build4 active/enabled; registry root:frappe 0640;
+scoped UFW 3478 TCP/UDP, 49160–49359 UDP, local host egress rule active.
+Fresh provision job job_01M927V2F200SEWXFC9DEQ44HR; idempotence job
+job_01M927WZY300PHV8WFVK81JXMN local traffic passed both transports; external
+STUN job job_01M927Y1VE00HN2J37JZ4PXR5K; anonymous allocation rejected.
+431 Python / 46 Node regressions, Vite/PWA 132 precache entries and local
+authenticated UDP/TCP data accepted (job job_01M92838FQ00T0E5XQRC2MCY5Y);
+5 isolated readiness checks at 5ac4af2 (job job_01M92884SF00F6VWFT0FXZGSYM).
+Wrapper dry-run verified; full clean-host wrapper not run end-to-end. The
+actual Pilot host setup executed its provisioning helper successfully.
+Suite 5848cf7 Meet has its independent SFU; optional TURN example keys
+are not consumed by its installed transport implementation. No changes
+to Suite or external provider configuration. Cross-network authenticated
+TURN data, real browser allocation, two-agent microphone/audio UAT,
+TURN/TLS, other host environments and full WhatsApp voice clean-host
+automation remain unverified. Local transport tests are not user audio UAT.
+Portal activation/deployment is recorded separately.
