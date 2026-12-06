@@ -185,6 +185,9 @@ class OneChatMessage(Document):
 
 	def interactive_payload(self, spec):
 		options = spec.get("options") or []
+		if spec.get("type") == "call_permission_request":
+			from onechat.calling.permission_request import validate_message
+			return validate_message(self)
 		if spec.get("type") == "voice_call":
 			from onechat.calling.invite import payload, validate_message
 

@@ -57,6 +57,7 @@ import { useSocket } from '@/data/socket'
 import { embedded } from '@/data/embed'
 import AppHeader from '@/components/Layouts/AppHeader.vue'
 import { useVoiceCall } from '@/composables/useVoiceCall'
+import { useOutboundCall } from '@/composables/useOutboundCall'
 import {useInternalCall} from '@/composables/useInternalCall'
 import { errorMessage, formatDateTime } from '@/utils/format'
 import {reconcileRows,accessFailure} from '@/utils/stableRefresh'
@@ -102,8 +103,8 @@ const loading = ref(false)
 const error = ref('')
 const loadError = ref('')
 const { active, busy, answer } = useVoiceCall()
-const internal=useInternalCall()
-const localBusy=computed(()=>!!(active.value||busy.value||internal.active.value||internal.busy.value))
+const internal=useInternalCall(),outbound=useOutboundCall()
+const localBusy=computed(()=>!!(active.value||busy.value||internal.active.value||internal.busy.value||outbound.active.value||outbound.busy.value))
 let timer
 let socket
 let alive = true,requesting=false,lastOk=0

@@ -38,6 +38,7 @@ def webhook():
 	# Handle reserved ownership-control messages before ordinary ingestion.
 	# Never persist verification tokens in chat history or raw webhook error logs.
 	from onechat.collaboration import endpoint_proof
+	from onechat.calling import permission_request
 	try:
 		for entry_id, change in changes(payload):
 			if change.get("field") != "messages":
@@ -48,6 +49,8 @@ def webhook():
 				if endpoint_proof.is_control(message):
 					endpoint_proof.consume(message, (value.get("metadata") or {}).get("phone_number_id"),
 						entry_id, frappe.request.get_data(), frappe.get_request_header("X-Hub-Signature-256"))
+				elif permission_request.is_reply(message):
+					permission_request.consume_reply(message,(value.get("metadata") or {}).get("phone_number_id"),entry_id,frappe.request.get_data(),frappe.get_request_header("X-Hub-Signature-256"))
 				else:
 					ordinary.append(message)
 			value["messages"] = ordinary

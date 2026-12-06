@@ -1744,3 +1744,49 @@ timeline. Outbound dispatch uses the short queue to protect inbound workers;
 dedicated outbound worker qualification, outbound hold/transfer, permission
 request messaging, personal WhatsApp endpoint handoff, two-call switching and
 real concurrency/quality acceptance remain open.
+
+### TEL-28 — outbound usability, history and reliability: 28 scoped increments
+
+1. Typed outbound conversation activity without fabricated chat messages.
+2. Outbound history contact/account permission enforcement.
+3. Private active-call visibility to owning agent.
+4. Exclude cancelled preflight from placed-call history.
+5. Merge inbound/outbound timeline with active/missed-review priority.
+6. Direction-specific paged outbound history and metrics.
+7. Direction-aware call activity cards and customer acceptance state.
+8. Contact details call history from unified timeline.
+9. Call history direction selector; no misleading outbound IVR journey.
+10. Commit-gated, identifier-free outbound activity refresh.
+11. Guard late contact timeline responses when switching conversations.
+12. Native Meta free-form permission-request payload.
+13. Exact business phone and contact permission request authorization.
+14. Strict customer-service-window and opt-out checks.
+15. Explicit user confirmation and fresh provider permission eligibility.
+16. Atomic site/number cooldown shared across agents, retained on uncertain send.
+17. Normal message ledger hook with server-only scoped send authority.
+18. Permission-request composer, confirmation outcome and message bubble.
+19. Dedicated permission-reply parser and exact WABA signature check.
+20. Reply deduplication and scoped advisory invalidation, never a cached grant.
+21. Durable outbound Held status and verified hold control.
+22. Explicit two-peer media-ready resume; heartbeat cannot unhold.
+23. Hold state and outbound ownership included in agent presence and admission.
+24. Browser mutation fence against stale poll audio activation.
+25. Browser setup timeout and cleanup of stale microphone permission.
+26. Outbound busy-state parity in incoming notice, call list and directory.
+27. Admin read-only native media capacity and worker/account counts.
+28. Malformed callback bounds, status correlation, and confirmed cleanup retry.
+
+535 Python regression tests, 73 frontend tests, production build, real Go RTP
+hold/resume integration tests, disposable Frappe schema/ACL/lifecycle tests
+and permission-request DocType/Redis tests passed. All synthetic fixtures
+rolled back, provider send/permission transport mocked. No actual customer
+calls or permission requests. The free-form request is pilot-gated and
+conservatively limited to one local attempt per 24 hours; Meta independently
+enforces its current limits. Redis cooldown is not a permanent consent
+ledger. Permission replies only invalidate the UI; fresh Meta GET remains
+authoritative. Outbound calls remain opt-in and require live handset UAT.
+Known provider calls with unconfirmed termination stay closing rather than
+falsely freeing capacity; operational intervention may be needed if provider
+termination stays unavailable. Hold does not grant permission to answer a
+second call. Outbound transfer, attended transfer, conference, multi-leg
+switching and personal WhatsApp endpoint orchestration remain pending.

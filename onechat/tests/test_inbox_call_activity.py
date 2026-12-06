@@ -28,7 +28,7 @@ class TestInboxCallActivity(unittest.TestCase):
     def test_permission_and_account_preferences(self):
         prefs=SimpleNamespace(hidden=lambda:["hidden"],hidden_teams=lambda:["hidden-team"])
         items=[row(name="allowed"),row(name="denied"),row(name="hidden",account="hidden"),row(name="team",queue_team="hidden-team"),row(name="other",contact="other")]
-        with patch.object(reviews,"pending_rows",return_value=[]),patch.object(workspace,"numbers",prefs,create=True),patch.object(a,"guard"),patch.object(a.visibility,"check") as check,patch.object(a.frappe.db,"table_exists",return_value=True),patch.object(a.frappe,"get_all",side_effect=[items,[]]),patch.object(a,"visible",side_effect=lambda item:item.name!="denied"):
+        with patch.object(reviews,"pending_rows",return_value=[]),patch.object(workspace,"numbers",prefs,create=True),patch.object(a,"guard"),patch.object(a.visibility,"check") as check,patch.object(a.frappe.db,"table_exists",side_effect=lambda dt:dt==a.CALL),patch.object(a.frappe,"get_all",side_effect=[items,[]]),patch.object(a,"visible",side_effect=lambda item:item.name!="denied"):
             result=a.timeline("customer")
             check.assert_called_once_with("customer")
             self.assertEqual([r["name"] for r in result["rows"]],["allowed"])
@@ -36,7 +36,7 @@ class TestInboxCallActivity(unittest.TestCase):
 
     def test_active_rows_retained_before_history(self):
         prefs=SimpleNamespace(hidden=lambda:[],hidden_teams=lambda:[])
-        with patch.object(reviews,"pending_rows",return_value=[]),patch.object(workspace,"numbers",prefs,create=True),patch.object(a,"guard"),patch.object(a.visibility,"check"),patch.object(a.frappe.db,"table_exists",return_value=True),patch.object(a.frappe,"get_all",side_effect=[[row(name="active")],[row(name=str(i),status="Completed",creation="2026-12-03 11:00:00") for i in range(101)]]),patch.object(a,"visible",return_value=True):
+        with patch.object(reviews,"pending_rows",return_value=[]),patch.object(workspace,"numbers",prefs,create=True),patch.object(a,"guard"),patch.object(a.visibility,"check"),patch.object(a.frappe.db,"table_exists",side_effect=lambda dt:dt==a.CALL),patch.object(a.frappe,"get_all",side_effect=[[row(name="active")],[row(name=str(i),status="Completed",creation="2026-12-03 11:00:00") for i in range(101)]]),patch.object(a,"visible",return_value=True):
             result=a.timeline("customer")
             self.assertEqual(len(result["rows"]),100)
             self.assertIn("active",[r["name"] for r in result["rows"]])

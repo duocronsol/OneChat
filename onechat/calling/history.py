@@ -30,7 +30,7 @@ def summarize(rows):
 			missed += 1
 		if row.get("first_agent_at"):
 			connected += 1
-			waits.append(seconds(row.get("started_at"), row.get("first_agent_at")))
+			waits.append(None if row.get("direction")=="Outbound" else seconds(row.get("started_at"), row.get("first_agent_at")))
 			talk.append(seconds(row.get("first_agent_at"), row.get("ended_at")))
 	def average(values):
 		values = [v for v in values if v is not None]

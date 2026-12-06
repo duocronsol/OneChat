@@ -133,6 +133,42 @@ func TestNativeOutboundBridge(t *testing.T) {
 			t.Fatal("no media")
 		}
 	}
+	// Hold and resume after both legs have carried actual RTP. Drain old
+	// packets so any newly forwarded hold marker is an unambiguous failure.
+	require("outgoing", "hold", "")
+	if require("outgoing", "status", "")["held"] != true {
+		t.Fatal("hold not confirmed")
+	}
+	packets(41, 20)
+	for _, ch := range []chan byte{ch1, ch2} {
+		for draining := true; draining; {
+			select {
+			case got := <-ch:
+				if got == 20 || got == 21 {
+					t.Fatal("audio forwarded during hold")
+				}
+			default:
+				draining = false
+			}
+		}
+	}
+	require("outgoing", "outbound_enable", "")
+	if require("outgoing", "status", "")["held"] != false {
+		t.Fatal("resume not confirmed")
+	}
+	packets(61, 30)
+	for j, ch := range []chan byte{ch1, ch2} {
+		for received := false; !received; {
+			select {
+			case got := <-ch:
+				if got == byte(31-j) {
+					received = true
+				}
+			case <-ctx.Done():
+				t.Fatal("no audio after resume")
+			}
+		}
+	}
 	other := require("another", "outbound_offer", "")["sdp"].(string)
 	if other == offer {
 		t.Fatal("shared media")

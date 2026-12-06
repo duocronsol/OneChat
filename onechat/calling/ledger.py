@@ -57,10 +57,12 @@ def accept_change(value, waba_id, raw, header):
 		return
 	# Same verified Meta account/signature, separate business-initiated
 	# attempts. Never route outbound callbacks into inbound IVR or offers.
-	if value.get("statuses") or any(isinstance(row,dict) and row.get("direction")=="BUSINESS_INITIATED" for row in value.get("calls") or []):
+	calls=value.get("calls")
+	calls=calls if isinstance(calls,list) else []
+	if value.get("statuses") or any(isinstance(row,dict) and row.get("direction")=="BUSINESS_INITIATED" for row in calls):
 		from onechat.calling.outbound_attempts import record_change
 		record_change(account.name,phone,value)
-	inbound={**value,"calls":[row for row in value.get("calls") or [] if isinstance(row,dict) and row.get("direction")!="BUSINESS_INITIATED"]}
+	inbound={**value,"calls":[row for row in calls if isinstance(row,dict) and row.get("direction")!="BUSINESS_INITIATED"]}
 	for event in normalize({"field": "calls", "value": inbound}, phone):
 		if event.direction != "USER_INITIATED":
 			continue

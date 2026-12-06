@@ -55,4 +55,7 @@ def contact_permission(contact_name):
     result=check(account,contact_name)
     from onechat.calling.outbound_attempts import enabled,capabilities
     if result.get("can_call") and enabled(account):result["outbound_ready"]=capabilities()
+    if result.get("can_request") and not result.get("can_call"):
+        from onechat.calling.permission_request import request_available
+        result["request_ready"]=request_available(contact_name)
     return result
