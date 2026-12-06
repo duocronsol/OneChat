@@ -260,3 +260,16 @@ webhook isolation, agent UI and explicit permission request flow, regional
 eligibility and runtime provider permission/limits, retries and cleanup.
 Treat personal WhatsApp parallel ringing as a separate endpoint orchestration
 and provider authorization gate. No live outbound activation in this increment.
+
+TEL-10/28 increment: individual active WhatsApp blind transfer and permission
+check in native conversation header implemented. Provider contract source:
+https://developers.facebook.com/documentation/business-messaging/whatsapp/calling/user-call-permissions
+and https://developers.facebook.com/documentation/business-messaging/whatsapp/calling/business-initiated-calls .
+Do not use third-party platforms; direct Graph API and native OneChat media only.
+Actual outbound call dispatch still requires durable attempt and callback
+correlation, media offer/answer service, agent capacity and UI integration,
+permission request message delivery with explicit authorization, and real UAT.
+Official regional restrictions depend on business phone number country code,
+not agent location; quality-based calling only when provider eligible. No
+provider settings changed. Existing individual transfer path is a blind
+handoff; no new promise of queue audio, consultation or endpoint ringing.

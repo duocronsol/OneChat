@@ -161,7 +161,7 @@ class TestVoiceLedger(TestCase):
 		contact=SimpleNamespace(channel="WhatsApp",disable=0,whatsapp_account="a",wa_number="15550001234")
 		account=SimpleNamespace(channel="WhatsApp",status="Active",phone_id="123",url="https://graph.facebook.com")
 		adapter=ModuleType("onechat.whatsapp.accounts")
-		adapter.graph=MagicMock(return_value={"messaging_product":"whatsapp","permission":{"status":"granted"},"actions":[{"action_name":"start_call","can_perform_action":True}]})
+		adapter.graph=MagicMock(return_value={"messaging_product":"whatsapp","permission":{"status":"permanent"},"actions":[{"action_name":"start_call","can_perform_action":True}]})
 		with patch.dict(sys.modules,{"onechat.whatsapp.accounts":adapter}),patch.object(preflight,"account_enabled",return_value=True),patch.object(preflight,"registered",return_value=True),patch.object(preflight.visibility,"can_see",return_value=True),patch.object(preflight,"can_read",return_value=True),patch.object(preflight,"exact_contact",return_value="contact"),patch.object(preflight.frappe,"get_doc",side_effect=[contact,account]):
 			self.assertTrue(preflight.check("a","contact")["can_call"])
 			adapter.graph.assert_called_once_with(account,"123/call_permissions",params={"user_wa_id":"15550001234"},method="GET")

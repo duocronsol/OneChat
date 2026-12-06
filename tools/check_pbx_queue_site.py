@@ -83,6 +83,45 @@ def run():
                 reservations.cancel(second,lease["token"])
             assert reservations.capacity_conflict(b,second,now) is None
             print("Same business account: independent agents, connected first call, reservable second call PASS")
+            # Connected customer A is transferred directly from agent A to C;
+            # customer B is unchanged, and only the new target sees the offer.
+            frappe.set_user(a)
+            assert c in [r["user"] for r in agent.transfer_destinations(name)["agents"]]
+            with patch.object(agent,"control",return_value={"ok":True}) as media:
+                deny(lambda:agent.transfer(name,target_user=a))
+                media.assert_not_called()
+                assert agent.transfer(name,target_user=c)=={"ok":True}
+                assert media.call_count==1 and media.call_args.args[1]=="detach_agent"
+                assert not agent.visible(frappe.get_doc(ledger.CALL,name))
+                assert frappe.get_doc(ledger.CALL,second).queue_user==b
+                frappe.set_user(c)
+                doc=frappe.get_doc(ledger.CALL,name)
+                assert doc.status=="Queued" and doc.queue_user==c and not doc.agent and doc.last_transfer_agent==a
+                assert any(r["name"]==name and r["can_answer"] for r in agent.calls()["rows"])
+                deny(lambda:agent.transfer(name,target_user=b))
+            print("Real exclusive active transfer ACL, independent second caller and previous-owner denial PASS")
+            # No real provider contact: actual Frappe/Redis permission checks
+            # with a fake signed provider response and synthetic account/number.
+            from onechat.calling import outbound_preflight as outbound
+            from hashlib import sha256
+            frappe.set_user("Administrator")
+            frappe.db.set_value("OneChat Account",account,{"phone_id":"123456789","url":"https://graph.facebook.com"})
+            frappe.db.set_value("OneChat Contact",other_contact,"wa_number","15550001235")
+            frappe.set_user(b)
+            cache=frappe.cache()
+            throttle=cache.make_key("onechat:outbound-check:"+sha256((b+"\n"+other_contact).encode()).hexdigest())
+            try:
+                with patch("onechat.whatsapp.accounts.graph",return_value={"messaging_product":"whatsapp","permission":{"status":"permanent"},"actions":[{"action_name":"start_call","can_perform_action":True}]}) as graph:
+                    assert outbound.contact_permission(other_contact)["can_call"]
+                    assert outbound.contact_permission(other_contact)["status"]=="throttled"
+                    assert graph.call_count==1
+                    assert graph.call_args.args[1]=="123456789/call_permissions"
+                    assert graph.call_args.kwargs=={"params":{"user_wa_id":"15550001235"},"method":"GET"}
+                print("Real authorized contact scope, live-shaped Meta permission response and Redis throttle PASS")
+            finally:
+                cache.delete(throttle)
+
+
 
     finally:
         frappe.set_user("Administrator")

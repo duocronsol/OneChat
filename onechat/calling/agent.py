@@ -243,7 +243,7 @@ def teams(name: str):
 
 
 @frappe.whitelist(methods=["POST"])
-def transfer(name: str, team: str):
+def transfer(name: str, team: str = None, target_user: str = None):
 	from onechat.calling.ivr import team_allowed
 	from onechat.calling.notify import incoming
 
@@ -252,23 +252,45 @@ def transfer(name: str, team: str):
 	require_visible(doc)
 	if doc.agent != frappe.session.user or doc.status not in ("Connected", "Held") or not account_enabled(doc.account):
 		frappe.throw(_("You do not own this active call."), frappe.PermissionError)
-	if not team_allowed(doc.account, team):
-		frappe.throw(_("Team is unavailable."))
-	# Do not weaken conversation permissions. A target team needs at least one
-	# agent with access to this contact and account before a blind transfer.
-	if not has_transfer_target(doc, team):
-		frappe.throw(_("No other authorized agent in this team can access the conversation."))
+	if bool(team)==bool(target_user):
+		frappe.throw(_("Select exactly one transfer destination."))
+	if target_user:
+		if not individual_transfer_allowed(doc,target_user):
+			frappe.throw(_("Agent is unavailable."),frappe.PermissionError)
+	else:
+		if not team_allowed(doc.account, team):
+			frappe.throw(_("Team is unavailable."))
+		if not has_transfer_target(doc, team):
+			frappe.throw(_("No other authorized agent in this team can access the conversation."))
 	control(doc, "detach_agent")
 	doc.last_transfer_agent = doc.agent
 	doc.assign_on_connect = 0
 	doc.agent = None
 	doc.agent_seen_at = None
 	doc.queue_team = team
-	doc.queue_user = None
+	doc.queue_user = target_user or None
 	doc.queue_since = now_datetime()
 	doc.status = "Queued"
 	doc.transfer_count = cint(doc.transfer_count) + 1
 	reservations.set_deadline(doc, 120, now=doc.queue_since, source="Transfer")
 	doc.save(ignore_permissions=True)
 	incoming(doc)
-	return public(doc)
+	return {"ok":True} if target_user else public(doc)
+
+def individual_transfer_allowed(doc,user):
+    from onechat.calling.direct_agent import registered
+    return bool(isinstance(user,str) and 0<len(user)<=140 and user!=doc.agent
+        and registered(user,doc.account) and reservations.available_agent(user)
+        and visibility.can_see(doc.contact,user) and can_read("OneChat Contact",doc.contact,user))
+
+
+@frappe.whitelist()
+def transfer_destinations(name:str):
+    guard()
+    doc=frappe.get_doc(CALL,name)
+    require_visible(doc)
+    if doc.agent!=frappe.session.user or doc.status not in ("Connected","Held") or not account_enabled(doc.account):
+        return {"agents":[],"teams":[]}
+    users=frappe.get_all("OneChat User",filters={"enabled":1,"availability":"Available"},fields=["user","full_name"],order_by="full_name asc",limit_page_length=200)
+    return {"agents":[{"user":r.user,"label":r.full_name or r.user} for r in users if individual_transfer_allowed(doc,r.user)],
+        "teams":transfer_choices(doc)}

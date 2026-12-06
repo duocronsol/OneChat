@@ -28,7 +28,8 @@
       <Button variant="subtle" size="sm" :label="__('Open conversation')" @click="router.push({ name: 'Inbox', params: { contact: active.contact } })" />
       <Button variant="subtle" size="sm" :label="__('Transfer')" :disabled="busy" @click="openTransfer" />
       <div v-if="transferOpen" class="flex flex-col gap-2">
-        <FormControl v-model="target" type="select" :options="options" :label="__('Transfer to team')" />
+        <FormControl v-model="target" type="select" :options="options" :label="__('Transfer to agent or team')" />
+        <p class="text-xs text-ink-gray-5">{{ __('This hands the caller over without consultation. The destination must answer before the queue expires.') }}</p>
         <Button :label="__('Transfer call')" variant="solid" :loading="busy" :disabled="!target" @click="sendTransfer" />
         <Button variant="ghost" :label="__('Cancel')" :disabled="busy" @click="transferOpen = false" />
       </div>
@@ -91,14 +92,16 @@ async function openTransfer() {
   const name = active.value?.name
   if (!name || busy.value) return
   try {
-    const rows = await call('onechat.calling.agent.teams', { name })
+    const rows = await call('onechat.calling.agent.transfer_destinations', { name })
     if (active.value?.name !== name) return
-    options.value = [{ label: __('Select team'), value: '' }, ...rows.map(team => ({ label: team, value: team }))]
+    options.value = [{ label: __('Select destination'), value: '' }, ...(rows.agents || []).map(a => ({ label: __('Agent') + ': ' + a.label, value: 'agent:' + a.user })), ...(rows.teams || []).map(team => ({ label: __('Team') + ': ' + team, value: 'team:' + team }))]
     target.value = ''; transferOpen.value = true
   } catch (err) { error.value = errorMessage(err) }
 }
 async function sendTransfer() {
-  try { await transfer(target.value); transferOpen.value = false } catch (err) { error.value = errorMessage(err) }
+  const i=target.value.indexOf(':')
+  if(i<0)return
+  try { if(await transfer(target.value.slice(i+1),target.value.slice(0,i))) transferOpen.value = false } catch (err) { error.value = errorMessage(err) }
 }
 function leaving(event) {
   if (!active.value && !busy.value) return

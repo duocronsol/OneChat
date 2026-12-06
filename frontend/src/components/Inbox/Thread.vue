@@ -21,6 +21,7 @@
         </p>
       </template>
       <template #actions>
+      <OutboundPermission v-if="contact.channel==='WhatsApp'" :contact="contactName" :title="title" compact />
       <ConversationSearchButton compact :active="searching" @toggle="toggleSearch"/>
       <ConversationActions :contact="contactName" @completed="loadDetails(contactName)" />
       <FollowUpMenu :contact="{ ...contact, name: contactName }" size="lg" icon-class="size-[1.05rem]" />
@@ -107,6 +108,7 @@
           </span>
         </div>
       </Tooltip>
+      <OutboundPermission v-if="contact.channel==='WhatsApp'" :contact="contactName" :title="title" />
       <ConversationSearchButton :active="searching" @toggle="toggleSearch"/>
       <Button
         v-if="isAdmin"
@@ -449,6 +451,7 @@ import ResponsiveDialog from '@/components/Common/ResponsiveDialog.vue'
 import Composer from './Composer.vue'
 import ConversationHeaderFrame from './ConversationHeaderFrame.vue'
 import ConversationSearchButton from './ConversationSearchButton.vue'
+import OutboundPermission from './OutboundPermission.vue'
 import {isConversationSearchShortcut} from '@/utils/conversationSearch'
 import DaySeparator from './DaySeparator.vue'
 import MessageBubble from './MessageBubble.vue'

@@ -4,18 +4,31 @@ from onechat.calling.outbound_contract import permission,connect_payload,respons
 from onechat.calling.signaling import SignalError
 
 def granted():
-    return {"messaging_product":"whatsapp","permission":{"status":"granted","expiration_time":200},"actions":[{"action_name":"start_call","can_perform_action":True,"limits":[{"current_usage":1,"max_allowed":100}]}]}
+    return {"messaging_product":"whatsapp","permission":{"status":"temporary","expiration_time":200},"actions":[{"action_name":"start_call","can_perform_action":True,"limits":[{"current_usage":1,"max_allowed":100}]}]}
 
 class TestOutbound(unittest.TestCase):
     def test_permission_and_provider_limits(self):
         self.assertTrue(permission(granted(),100)["can_call"])
-        for status in ("expired","denied","pending"):
+        for status in ("no_permission","expired","denied","pending","granted"):
             value=granted();value["permission"]["status"]=status
             self.assertFalse(permission(value,100)["can_call"])
         self.assertFalse(permission(granted(),200)["can_call"])
         value=granted();value["actions"][0]["limits"][0]["current_usage"]=100
         self.assertFalse(permission(value,100)["can_call"])
         value=granted();value["actions"][0]["can_perform_action"]="true"
+        self.assertFalse(permission(value,100)["can_call"])
+    def test_meta_current_permission_schema(self):
+        value=granted();value["permission"]={"status":"permanent"}
+        self.assertTrue(permission(value,100)["can_call"])
+        value["permission"]={"status":"temporary","expiration":200}
+        self.assertTrue(permission(value,100)["can_call"])
+        value["permission"]["expiration_time"]=300
+        self.assertFalse(permission(value,100)["can_call"])
+        value["permission"]={"status":"temporary"}
+        self.assertFalse(permission(value,100)["can_call"])
+        value["permission"]={"status":"no_permission"}
+        value["actions"]=[{"action_name":"send_call_permission_request","can_perform_action":True}]
+        self.assertTrue(permission(value,100)["can_request"])
         self.assertFalse(permission(value,100)["can_call"])
     def test_malformed_or_duplicate_permission_fails_closed(self):
         for value in (None,{},{"permission":{"status":"granted"}},[]):

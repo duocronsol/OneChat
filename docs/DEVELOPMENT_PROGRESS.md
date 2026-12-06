@@ -1687,3 +1687,23 @@ permission query, and pure outbound connect payload and response validation.
 No outbound dispatch or customer permissions requested, no customer calls
 placed, no runtime outbound signaling activated. 511 standalone Python tests
 passed, including queue configuration, ledger isolation and outbound contracts.
+
+### TEL-10/28 — individual transfer and native outbound permission check
+Corrected the outbound permission contract against Meta’s official User Call
+Permissions reference (temporary, permanent, no_permission, expiration_time;
+accept expiration as documented alternative, fail closed on conflict). Do not
+infer explicit permanent consent from the quality-based model’s permanent
+status. Explicit action availability and provider limits remain required.
+Native WhatsApp conversation header has a permission dialog on desktop and
+mobile: on-demand direct Graph permission check, exact conversation/account
+scope, agent/contact authorization, five-second Redis throttle and stale
+response protection. It does not send permission requests or place calls.
+Active WhatsApp call transfer now accepts exactly one named agent or team;
+registered/available/authorized agent targets are listed, the original caller
+leg is retained via existing detach_agent, exclusive queue target and 120s
+answer deadline are persisted, and former owner cannot redirect the offer.
+Blind transfer only, no attended consultation or personal WhatsApp ringing;
+real media and destination answer UAT remain required. A disposable database
+verified active transfer ACL, independent second caller, former-owner denial,
+exact scoped Graph GET with a fake response and real Redis throttle. All
+fixture rows rolled back. Frontend production build and 73 frontend tests passed.
