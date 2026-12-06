@@ -1707,3 +1707,40 @@ real media and destination answer UAT remain required. A disposable database
 verified active transfer ACL, independent second caller, former-owner denial,
 exact scoped Graph GET with a fake response and real Redis throttle. All
 fixture rows rolled back. Frontend production build and 73 frontend tests passed.
+
+### TEL-28 — native outbound pilot: fifteen scoped increments
+
+1. Direct outbound WebRTC offer generation in OneChat's Go service.
+2. Idempotent answer application and conflicting-answer rejection.
+3. Initially held RTP bridge; enable only when both peers are connected.
+4. Authenticated, read-only media capability and session-capacity reporting.
+5. Bounded configurable media ceiling, default remains 16.
+6. Additive per-account outbound feature (off by default; capability gated).
+7. Restricted durable outbound attempt schema with exact phone/account/contact identity.
+8. Browser-generated per-device claim digest and idempotent reservation key.
+9. Shared internal/inbound/outbound per-agent capacity lock.
+10. Same-contact duplicate attempt exclusion while different agents/contacts stay independent.
+11. Browser media preparation before any provider connect.
+12. Fresh Meta permission and a committed one-shot dispatch claim; no ambiguous connect retry.
+13. Signed business-initiated answer/status/termination callback routing and bounded early-status reconciliation.
+14. Terminal/unknown recovery, exact provider termination, local cleanup and heartbeat expiry.
+15. Native conversation dial action, global outgoing call panel, shared microphone gate and busy presence.
+
+All provider traffic uses the existing direct Graph API account; no telephony intermediary.
+Source: Meta Business-Initiated Calls, User Call Permissions, and Calls API reference.
+Pinned Go 1.26.0 toolchain fetched to private build directory and verified SHA-256
+aac1b08a0fb0c4e0a7c1555beb7b59180b05dfc5a3d62e40e9de90cd42f88235.
+Go service tests included actual local WebRTC peers and bidirectional RTP,
+held-before-ready, duplicate/conflicting answer, media cap and call isolation.
+523 standalone Python regression tests and 73 frontend tests passed; production
+build passed. Disposable actual Frappe DB verified reservations/device ACL,
+two-agent capacity, one-shot provider claim, callback identity, readiness gate,
+monotonic terminal status and ambiguous dispatch recovery using simulated
+Meta/sidecar transport. All fixture data rolled back. No customer call, new
+Meta permission request, provider settings write or actual remote handset test.
+Keep outbound disabled until controlled live account/region/permission UAT.
+The new private outbound attempt is not yet projected to the unified call
+timeline. Outbound dispatch uses the short queue to protect inbound workers;
+dedicated outbound worker qualification, outbound hold/transfer, permission
+request messaging, personal WhatsApp endpoint handoff, two-call switching and
+real concurrency/quality acceptance remain open.

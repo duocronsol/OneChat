@@ -89,6 +89,7 @@
   "voice_rotation",
   "voice_reservation",
   "voice_cta",
+  "voice_outbound",
   "voice_correlation",
   "voice_invitation_route",
   "voice_chat_handoff"
@@ -592,6 +593,13 @@
    "fieldtype": "Check",
    "read_only": 1,
    "default": "0"
+  },
+  {
+   "default": "0",
+   "fieldname": "voice_outbound",
+   "fieldtype": "Check",
+   "label": "Native Outbound Calling",
+   "description": "Opt-in after native media qualification. Meta call permission is still required."
   },
   {
    "fieldname": "voice_cta",

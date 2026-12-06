@@ -8,7 +8,7 @@ from onechat.inbox import visibility
 from onechat.workspace.session import can_read
 from onechat.calling.signaling import SignalError
 
-def check(account_name,contact_name):
+def scope(account_name,contact_name):
     user=frappe.session.user
     if not (account_enabled(account_name) and registered(user,account_name)
         and visibility.can_see(contact_name,user) and can_read("OneChat Contact",contact_name,user)):
@@ -23,6 +23,11 @@ def check(account_name,contact_name):
     phone=str(account.phone_id)
     if account.channel!="WhatsApp" or account.status!="Active" or not phone.isdecimal() or str(account.url).rstrip("/")!="https://graph.facebook.com":
         raise SignalError("Calling account is unavailable.")
+    return account,number
+
+def check(account_name,contact_name):
+    account,number=scope(account_name,contact_name)
+    phone=str(account.phone_id)
     from onechat.whatsapp.accounts import graph
     try:
         response=graph(account,phone+"/call_permissions",params={"user_wa_id":number},method="GET")
@@ -47,4 +52,7 @@ def contact_permission(contact_name):
     key="onechat:outbound-check:"+sha256((user+"\n"+contact_name).encode()).hexdigest()
     if not frappe.cache().set(frappe.cache().make_key(key),"1",ex=5,nx=True):
         return {"status":"throttled","can_call":False,"can_request":False}
-    return check(account,contact_name)
+    result=check(account,contact_name)
+    from onechat.calling.outbound_attempts import enabled,capabilities
+    if result.get("can_call") and enabled(account):result["outbound_ready"]=capabilities()
+    return result

@@ -178,7 +178,7 @@ class TestReservations(TestCase):
 	def test_expiry_cleanup_does_not_clear_newer_lease(self):
 		old = leased(reservation_until=NOW-timedelta(seconds=1))
 		new = leased(reservation_until=NOW+timedelta(seconds=20))
-		with patch.object(ledger,"enabled",return_value=True), patch.object(r.frappe,"get_all",return_value=["old","new"]), patch.object(ledger,"lock",side_effect=[old,new]), patch("onechat.calling.notify.incoming") as notify, patch.object(r.frappe.db,"commit") as commit, patch("onechat.calling.internal_sessions.expire_pending") as expire_internal:
+		with patch.object(ledger,"enabled",return_value=True), patch.object(r.frappe,"get_all",return_value=["old","new"]), patch.object(ledger,"lock",side_effect=[old,new]), patch("onechat.calling.notify.incoming") as notify, patch.object(r.frappe.db,"commit") as commit, patch("onechat.calling.internal_sessions.expire_pending") as expire_internal, patch("onechat.calling.outbound_attempts.sweep") as expire_outbound:
 			r.expire()
 			self.assertIsNone(old.reservation_owner)
 			new.save.assert_not_called()
@@ -186,6 +186,7 @@ class TestReservations(TestCase):
 			notify.assert_called_once_with(old)
 			self.assertEqual(commit.call_count,2)
 			expire_internal.assert_called_once_with()
+			expire_outbound.assert_called_once_with()
 
 	def test_offer_honors_lease_even_without_rotation(self):
 		doc = leased()

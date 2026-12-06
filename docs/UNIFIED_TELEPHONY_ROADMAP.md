@@ -273,3 +273,16 @@ Official regional restrictions depend on business phone number country code,
 not agent location; quality-based calling only when provider eligible. No
 provider settings changed. Existing individual transfer path is a blind
 handoff; no new promise of queue audio, consultation or endpoint ringing.
+
+TEL-28 native outbound pilot: browser + durable device-bound attempt + direct
+Meta dispatch + signed callback handling + native Go WebRTC bridge now implemented
+and locally qualified. Account feature off by default; no production activation
+or actual customer call. Admin capability check is not provider eligibility or
+live remote audio proof. Require separate-device tests with an expressly
+authorized destination, simultaneous inbound/outbound and multiple agents,
+permission revocation, ambiguous response, disconnect, overflow and UAT.
+Keep the 16-session media ceiling until load qualification. No automatic
+callback-permission setting changes. Do not claim outbound conversations appear
+in unified history until projection is implemented; outbound hold/transfer,
+permission-request sends, personal mobile endpoint ringing and multi-leg
+switching remain distinct acceptance packages.

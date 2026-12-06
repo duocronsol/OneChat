@@ -1,0 +1,312 @@
+"""Native business-initiated calling: private device-bound, durable attempts.
+
+All provider writes are gated by an explicit account feature, fresh Meta
+permission and a one-shot committed dispatch claim. No retry of an uncertain
+connect request. Existing inbound calls use their own call IDs and media.
+"""
+import hashlib
+import re
+import frappe
+from frappe import _
+from frappe.utils import now_datetime,add_to_date,get_datetime
+from onechat.calling import reservations, outbound_contract as contract, outbound_preflight as preflight
+from onechat.calling import internal_signal_policy as device
+from onechat.calling.signaling import SignalError
+from onechat.calling.client import request_voice
+from onechat.calling.ledger import account_enabled
+from onechat.calling.outbound_events import KEY,parse
+
+DOCTYPE="OneChat Outbound Attempt"
+LIVE=("Reserved","Prepared","Queued","Dispatching","Dialing","Ringing","Connecting","Connected","Closing","Unknown")
+TERMINAL=("Completed","Rejected","Failed","Expired")
+WAITING=("Dispatching","Dialing","Ringing","Connecting")
+HEARTBEAT=45
+def ready():return frappe.db.table_exists(DOCTYPE)
+def enabled(account):
+    from onechat.calling.settings import feature
+    return bool(ready() and account_enabled(account) and feature(account,"voice_outbound"))
+def deny():frappe.throw(_("Outbound call is unavailable."),frappe.PermissionError)
+def media(doc,op,sdp=None):
+    return request_voice(frappe.local.site,doc.phone_id,"out-"+doc.name,op,sdp)
+def capabilities():
+    try:
+        result=request_voice(frappe.local.site,"configuration-test","outbound-capabilities","capabilities")
+        return result.get("outbound") is True
+    except Exception:return False
+def key_for(account,call_id):
+    return hashlib.sha256((account+"\n"+call_id).encode()).hexdigest()
+def lock(name):
+    if not isinstance(name,str) or not KEY.fullmatch(name):return None
+    if not frappe.db.sql("select name from `tabOneChat Outbound Attempt` where name=%s for update",(name,)):return None
+    return frappe.get_doc(DOCTYPE,name,for_update=True)
+def owned(name,token):
+    from onechat.workspace.session import require_app_user
+    require_app_user()
+    if not ready():deny()
+    doc=lock(name)
+    if not doc or doc.agent!=frappe.session.user or not device.matches(doc.device_digest,token):deny()
+    return doc
+def public(doc,media_ready=False):
+    return {"name":doc.name,"contact":doc.contact,"status":doc.status,"deadline":doc.deadline,
+        "connected_at":doc.connected_at,"failure_stage":doc.failure_stage,"media_ready":bool(media_ready)}
+def save(doc):doc.save(ignore_permissions=True)
+def deadline(doc,seconds):doc.deadline=add_to_date(now_datetime(),seconds=seconds)
+def expired(doc):return not doc.deadline or get_datetime(doc.deadline)<=now_datetime()
+def check_scope(doc):
+    if not enabled(doc.account):deny()
+    account,number=preflight.scope(doc.account,doc.contact)
+    if str(account.phone_id)!=doc.phone_id or number!=doc.destination:deny()
+    return account
+def close_local(doc):
+    if doc.media_closed:return
+    try:
+        doc.media_closed=int(media(doc,"close").get("ok") is True)
+    except Exception:pass
+def enqueue_cleanup(doc):
+    frappe.enqueue("onechat.calling.outbound_attempts.cleanup",name=doc.name,queue="short",timeout=60,enqueue_after_commit=True)
+def finalize(doc,status,stage=None):
+    if stage:doc.failure_stage=stage
+    close_local(doc)
+    if not doc.media_closed:
+        doc.status="Closing";deadline(doc,120);save(doc);enqueue_cleanup(doc);return
+    doc.status=status;doc.ended_at=now_datetime();save(doc)
+def begin_close(doc,stage=None):
+    if doc.status in TERMINAL:
+        enqueue_cleanup(doc);return
+    if doc.status!="Closing":
+        doc.status="Closing";deadline(doc,120)
+    if stage:doc.failure_stage=stage
+    close_local(doc);save(doc)
+    enqueue_cleanup(doc)
+
+@frappe.whitelist(methods=["POST"])
+def reserve(contact_name,attempt_key,token):
+    from onechat.workspace.session import require_app_user
+    require_app_user()
+    if not ready() or not isinstance(attempt_key,str) or not KEY.fullmatch(attempt_key) or not isinstance(contact_name,str) or not 0<len(contact_name)<=140:deny()
+    try:digest=device.claim_digest(token)
+    except ValueError:deny()
+    user=frappe.session.user
+    account_name=frappe.db.get_value("OneChat Contact",contact_name,"whatsapp_account")
+    if not enabled(account_name) or not capabilities():deny()
+    account,number=preflight.scope(account_name,contact_name)
+    reservations.lock_user(user)
+    old=lock(attempt_key)
+    if old:
+        if old.agent!=user or old.contact!=contact_name or not device.matches(old.device_digest,token):deny()
+        return public(old)
+    if not reservations.available_agent(user):deny()
+    if reservations.capacity_conflict(user,"",now_datetime(),locking=True):frappe.throw(_("Finish your current call first."))
+    # One attempt to a contact at a time, even across agents. Serialize
+    # duplicate destinations via contact row; different contacts remain parallel.
+    frappe.db.sql("select name from `tabOneChat Contact` where name=%s for update",(contact_name,))
+    account,number=preflight.scope(account_name,contact_name)
+    if frappe.db.sql("select name from `tabOneChat Outbound Attempt` where contact=%s and account=%s and status in "+LIVE_SQL+" for update",(contact_name,account_name)):
+        frappe.throw(_("This contact already has an outbound call in progress."))
+    doc=frappe.get_doc({"doctype":DOCTYPE,"attempt_key":attempt_key,"agent":user,"account":account_name,
+        "contact":contact_name,"phone_id":str(account.phone_id),"destination":number,"device_digest":digest,"status":"Reserved","deadline":add_to_date(now_datetime(),seconds=45)})
+    doc.insert(ignore_permissions=True)
+    return public(doc)
+
+LIVE_SQL="("+",".join("'"+s+"'" for s in LIVE)+")"
+
+@frappe.whitelist(methods=["POST"])
+def prepare(name,token,sdp):
+    doc=owned(name,token)
+    if doc.status not in ("Reserved","Prepared") or expired(doc):deny()
+    check_scope(doc)
+    device.validate_sdp(sdp)
+    try:
+        offer=media(doc,"outbound_offer").get("sdp")
+        if not isinstance(offer,str) or not offer.startswith("v=0"):raise SignalError("Missing media offer.")
+        answer=media(doc,"agent_offer",sdp).get("sdp")
+        if not isinstance(answer,str) or not answer.startswith("v=0"):raise SignalError("Missing agent answer.")
+    except Exception:
+        finalize(doc,"Failed","media_prepare")
+        return {"call":public(doc)}
+    doc.status="Prepared";deadline(doc,45);save(doc)
+    return {"call":public(doc),"sdp":answer}
+
+@frappe.whitelist(methods=["POST"])
+def dial(name,token):
+    doc=owned(name,token)
+    if doc.status!="Prepared":return public(doc)
+    if expired(doc):finalize(doc,"Expired");return public(doc)
+    check_scope(doc)
+    try:state=media(doc,"status")
+    except Exception:return public(doc)
+    if state.get("agent")!="connected" or not state.get("held") or state.get("outbound") is not True:return public(doc)
+    doc.status="Queued";deadline(doc,45);save(doc)
+    # Preserve inbound IVR preparation capacity. Outbound dispatch uses
+    # normal short workers until dedicated outbound workers are provisioned.
+    frappe.enqueue("onechat.calling.outbound_attempts.dispatch",name=name,queue="short",timeout=120,enqueue_after_commit=True)
+    return public(doc)
+
+def bind(doc,provider_id):
+    if doc.provider_id and doc.provider_id!=provider_id:return False
+    key=key_for(doc.account,provider_id)
+    other=frappe.db.get_value(DOCTYPE,{"provider_key":key},"name")
+    if other and other!=doc.name:return False
+    doc.provider_id=provider_id;doc.provider_key=key
+    return True
+
+def dispatch(name):
+    """Trusted worker; once Dispatching is durable, never repeat connect."""
+    if not ready():return
+    doc=lock(name)
+    if not doc or doc.status!="Queued":return
+    if expired(doc):finalize(doc,"Expired");return
+    previous=frappe.session.user
+    try:
+        frappe.set_user(doc.agent)
+        account=check_scope(doc)
+        if not preflight.check(doc.account,doc.contact).get("can_call"):
+            finalize(doc,"Failed","permission");return
+        status=media(doc,"status")
+        if status.get("agent")!="connected" or status.get("held") is not True:raise SignalError("Agent media unavailable.")
+        payload=contract.connect_payload(doc.destination,media(doc,"outbound_offer").get("sdp"),doc.name)
+    except Exception:
+        finalize(doc,"Failed","dispatch_preflight");return
+    finally:frappe.set_user(previous)
+    if expired(doc):finalize(doc,"Expired");return
+    doc.status="Dispatching";deadline(doc,90);save(doc)
+    # Must be committed before the irreversible provider side effect.
+    frappe.db.commit()
+    try:
+        from onechat.whatsapp.accounts import graph
+        provider_id=contract.response_id(graph(account,str(account.phone_id)+"/calls",method="POST",payload=payload))
+    except Exception:
+        doc=lock(name)
+        if doc and doc.status=="Dispatching" and not doc.provider_id:
+            doc.status="Unknown";doc.failure_stage="provider_unknown";deadline(doc,120);close_local(doc);save(doc)
+        return
+    doc=lock(name)
+    if not doc:return
+    if not bind(doc,provider_id):
+        begin_close(doc,"provider_identity_conflict");return
+    if doc.status=="Dispatching":
+        doc.status="Dialing";deadline(doc,90)
+    save(doc)
+    if doc.status in ("Closing","Unknown",*TERMINAL):enqueue_cleanup(doc)
+
+def pending_key(account,phone_id,provider_id,kind):
+    return "onechat:outbound-status:"+hashlib.sha256((account+"\n"+phone_id+"\n"+provider_id+"\n"+kind).encode()).hexdigest()
+
+def defer_status(account,phone_id,event):
+    if event.destination and event.kind in ("ringing","accepted","rejected","ended","failed"):
+        frappe.cache().set_value(pending_key(account,phone_id,event.call_id,event.kind),event.destination,expires_in_sec=180)
+
+def reconcile_pending(doc):
+    if not doc.provider_id:return
+    from onechat.calling.outbound_events import Event
+    for kind in ("failed","ended","rejected","accepted","ringing"):
+        key=pending_key(doc.account,doc.phone_id,doc.provider_id,kind)
+        number=frappe.cache().get_value(key)
+        if number==doc.destination:
+            frappe.cache().delete_value(key)
+            record(doc.account,doc.phone_id,Event(doc.provider_id,kind,number))
+
+def record(account,phone_id,event):
+    if not ready():return
+    known=frappe.db.get_value(DOCTYPE,{"provider_key":key_for(account,event.call_id)},"name")
+    if known and event.correlation and known!=event.correlation:return
+    name=known or event.correlation
+    if not name:
+        defer_status(account,phone_id,event);return
+    doc=lock(name)
+    if not doc or doc.account!=account or doc.phone_id!=phone_id:return
+    # Without provider binding, correlation plus explicit destination is required.
+    if event.destination and event.destination!=doc.destination:return
+    if not known and event.destination!=doc.destination:return
+    if doc.status in ("Reserved","Prepared","Queued"):return
+    if not bind(doc,event.call_id):return
+    if event.kind in ("ended","failed","rejected"):
+        if doc.status in TERMINAL:save(doc);return
+        doc.terminate_sent=1
+        terminal="Rejected" if event.kind=="rejected" else "Failed" if event.kind=="failed" else "Completed" if doc.connected_at else "Expired"
+        finalize(doc,terminal);return
+    if doc.status in ("Closing","Unknown",*TERMINAL):
+        save(doc);enqueue_cleanup(doc);return
+    if not enabled(doc.account) or expired(doc):begin_close(doc,"expired_or_disabled");return
+    if event.kind=="answer":
+        try:
+            if media(doc,"outbound_answer",event.sdp).get("ok") is not True:raise SignalError("Answer unavailable.")
+        except Exception:begin_close(doc,"remote_answer");return
+        doc.answer_applied=1
+        if doc.status!="Connected":doc.status="Connecting"
+    elif event.kind=="accepted":
+        doc.provider_accepted=1
+        if doc.status!="Connected":doc.status="Connecting"
+    elif event.kind=="ringing" and doc.status in ("Dispatching","Dialing"):
+        doc.status="Ringing"
+    save(doc)
+
+def record_change(account,phone_id,value):
+    if not ready():return
+    for event in parse(value):record(account,phone_id,event)
+
+@frappe.whitelist(methods=["POST"])
+def status(name,token):
+    doc=owned(name,token)
+    reconcile_pending(doc)
+    doc=owned(name,token)
+    if doc.status in TERMINAL or doc.status in ("Closing","Unknown"):return public(doc)
+    if expired(doc):begin_close(doc,"lease_expired");return public(doc)
+    try:check_scope(doc)
+    except Exception:begin_close(doc,"access_revoked");return public(doc)
+    if doc.status not in ("Connecting","Connected"):return public(doc)
+    try:
+        state=media(doc,"status")
+        connected=state.get("caller")=="connected" and state.get("agent")=="connected" and state.get("outbound_answered") is True
+        if state.get("caller") in ("failed","closed","absent") or state.get("agent") in ("failed","closed","absent"):
+            begin_close(doc,"media_lost");return public(doc)
+        if connected and doc.answer_applied and doc.provider_accepted:
+            if doc.status!="Connected" or state.get("held") is True:
+                if media(doc,"outbound_enable").get("ok") is not True:return public(doc)
+                doc.status="Connected";doc.connected_at=doc.connected_at or now_datetime()
+            deadline(doc,HEARTBEAT);save(doc);return public(doc,True)
+    except Exception:pass
+    return public(doc)
+
+@frappe.whitelist(methods=["POST"])
+def hangup(name,token):
+    doc=owned(name,token)
+    if doc.status not in TERMINAL:
+        if doc.status in ("Reserved","Prepared","Queued"):
+            finalize(doc,"Completed")
+        else:begin_close(doc,"agent_ended")
+    return public(doc)
+
+def cleanup(name):
+    if not ready():return
+    doc=lock(name)
+    if not doc or doc.status not in ("Closing","Unknown",*TERMINAL):return
+    close_local(doc)
+    if doc.provider_id and not doc.terminate_sent:
+        try:
+            from onechat.calling.meta import send
+            account=frappe.get_doc("OneChat Account",doc.account)
+            if str(account.phone_id)==doc.phone_id:
+                doc.terminate_sent=int(send(account,doc.provider_id,"terminate") is True)
+        except Exception:pass
+    if doc.status in ("Closing","Unknown") and doc.media_closed and (doc.terminate_sent or expired(doc)):
+        doc.status="Completed" if doc.connected_at else "Expired"
+        doc.ended_at=now_datetime()
+    save(doc)
+
+def sweep():
+    if not ready():return
+    rows=frappe.get_all(DOCTYPE,filters={"status":["in",LIVE],"deadline":["<=",now_datetime()]},pluck="name",limit_page_length=100)
+    rows += frappe.get_all(DOCTYPE,filters={"status":["in",TERMINAL],"media_closed":0,"modified":[">=",add_to_date(now_datetime(),minutes=-10)]},pluck="name",limit_page_length=100)
+    for name in dict.fromkeys(rows):
+        doc=lock(name)
+        if doc and doc.status in TERMINAL and not doc.media_closed:
+            cleanup(name)
+            frappe.db.commit();continue
+        if doc and doc.status in LIVE and expired(doc):
+            if doc.status in ("Reserved","Prepared","Queued"):
+                finalize(doc,"Expired")
+            elif doc.status in ("Closing","Unknown"):
+                cleanup(name)
+            else:begin_close(doc,"lease_expired")
+        frappe.db.commit()

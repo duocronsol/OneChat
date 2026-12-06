@@ -32,7 +32,9 @@ func main(){
  parsePort:=func(key string)uint16{raw:=os.Getenv(key);if raw==""{return 0};p,e:=strconv.ParseUint(raw,10,16);if e!=nil||p==0{log.Fatal("invalid UDP port")};return uint16(p)}
  cfg.UDPPortMin=parsePort("ONECHAT_VOICE_UDP_MIN");cfg.UDPPortMax=parsePort("ONECHAT_VOICE_UDP_MAX")
  holdFrames,err:=service.LoadHoldAsset(os.Getenv("ONECHAT_VOICE_HOLD_ASSET"));if err!=nil{log.Fatal("invalid hold music asset")}
- s:=&service.Server{HoldFrames:holdFrames,Site:site,Auth:service.Authenticator{Secret:[]byte(secret)},Config:cfg,Prompts:service.PromptSource{Directory:os.Getenv("ONECHAT_VOICE_PROMPT_DIR"),TTS:os.Getenv("ONECHAT_VOICE_TTS"),FFmpeg:os.Getenv("ONECHAT_VOICE_FFMPEG")},MaxSessions:16}
+ limit:=16
+ if raw:=os.Getenv("ONECHAT_VOICE_MAX_SESSIONS");raw!=""{n,e:=strconv.Atoi(raw);if e!=nil||n<1||n>128{log.Fatal("invalid media session limit")};limit=n}
+ s:=&service.Server{HoldFrames:holdFrames,Site:site,Auth:service.Authenticator{Secret:[]byte(secret)},Config:cfg,Prompts:service.PromptSource{Directory:os.Getenv("ONECHAT_VOICE_PROMPT_DIR"),TTS:os.Getenv("ONECHAT_VOICE_TTS"),FFmpeg:os.Getenv("ONECHAT_VOICE_FFMPEG")},MaxSessions:limit}
  httpServer:=&http.Server{Addr:addr,Handler:s,ReadHeaderTimeout:3*time.Second,ReadTimeout:5*time.Second,WriteTimeout:20*time.Second,IdleTimeout:30*time.Second,MaxHeaderBytes:8192}
  ctx,stop:=signal.NotifyContext(context.Background(),os.Interrupt,syscall.SIGTERM);defer stop()
  go func(){ticker:=time.NewTicker(time.Minute);defer ticker.Stop();for{select{case <-ctx.Done():return;case now:=<-ticker.C:s.Sweep(now)}}}()

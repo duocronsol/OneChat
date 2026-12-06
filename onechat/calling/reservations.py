@@ -78,6 +78,10 @@ def capacity_conflict(user, name, now, locking=False):
 		and (answer_deadline is null or answer_deadline>%s) and name!=%s""" + suffix, (user, now, now, name))
 	if leased:
 		return "leased"
+	if frappe.db.table_exists("OneChat Outbound Attempt"):
+		from onechat.calling.outbound_attempts import LIVE_SQL
+		if frappe.db.sql("select name from `tabOneChat Outbound Attempt` where agent=%s and status in "+LIVE_SQL+suffix,(user,)):
+			return "active"
 	if frappe.db.table_exists("OneChat Call Session"):
 		# Same User row lock serializes both transports on claim.
 		for field in ("caller","callee"):
@@ -199,3 +203,5 @@ def expire():
 
 	from onechat.calling.internal_sessions import expire_pending
 	expire_pending()
+	from onechat.calling.outbound_attempts import sweep
+	sweep()
