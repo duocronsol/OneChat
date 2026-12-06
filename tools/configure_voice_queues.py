@@ -18,21 +18,27 @@ QUEUES = {"onechat_voice_prepare": {"timeout": 60, "background_workers": 1},
 FLAG = "onechat_voice_dedicated_queues"
 
 
-def plan(current, action):
+def plan(current, action, prepare=None, ivr=None):
     if not isinstance(current, dict):
         raise ValueError("Expected a configuration object.")
     result = dict(current)
     if action == "register":
+        requested={"onechat_voice_prepare":prepare,"onechat_voice_ivr":ivr}
+        if any(n is not None and (type(n) is not int or not 1<=n<=16) for n in requested.values()):
+            raise ValueError("Worker count must be 1–16.")
         workers = current.get("workers", {})
         if not isinstance(workers, dict):
             raise ValueError("Invalid worker configuration.")
         workers = dict(workers)
         for name, definition in QUEUES.items():
-            if name in workers and workers[name] != definition:
+            existing=workers.get(name)
+            if existing is not None and (not isinstance(existing,dict) or set(existing)!=set(definition) or existing.get("timeout")!=definition["timeout"] or type(existing.get("background_workers")) is not int or not 1<=existing["background_workers"]<=16):
                 raise ValueError("Existing dedicated queue definition conflicts.")
-            workers[name] = dict(definition)
+            count=requested[name]
+            workers[name]={**definition,"background_workers":count if count is not None else (existing or definition)["background_workers"]}
         result["workers"] = workers
     elif action in ("enable", "disable"):
+        if prepare is not None or ivr is not None:raise ValueError("Worker counts require register action.")
         if current.get(FLAG) not in (None, "", 0, 1, "0", "1", False, True):
             raise ValueError("Existing queue setting conflicts.")
         result[FLAG] = int(action == "enable")
@@ -41,7 +47,7 @@ def plan(current, action):
     return result
 
 
-def apply_config(path, action, apply=False):
+def apply_config(path, action, apply=False, prepare=None, ivr=None):
     fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
     with os.fdopen(fd, "r", encoding="utf-8") as f:
         info = os.fstat(f.fileno())
@@ -49,7 +55,7 @@ def apply_config(path, action, apply=False):
             raise ValueError("Expected private bench-owned configuration.")
         original = f.read(1048577)
     current = json.loads(original)
-    proposed = plan(current, action)
+    proposed = plan(current, action, prepare, ivr)
     if current == proposed:
         return "already_configured"
     if not apply:
@@ -77,6 +83,8 @@ def main():
     p.add_argument("--site")
     p.add_argument("--action", choices=("register", "enable", "disable"), required=True)
     p.add_argument("--apply", action="store_true")
+    p.add_argument("--prepare-workers",type=int)
+    p.add_argument("--ivr-workers",type=int)
     args = p.parse_args()
     try:
         if os.geteuid() == 0:
@@ -88,7 +96,7 @@ def main():
             if not args.site or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9.-]{0,252}", args.site) or ".." in args.site:
                 raise ValueError("Invalid site.")
             path = args.bench / "sites" / args.site / "site_config.json"
-        print("OneChat voice queues: " + apply_config(path, args.action, args.apply))
+        print("OneChat voice queues: " + apply_config(path, args.action, args.apply,args.prepare_workers,args.ivr_workers))
     except Exception:
         print("OneChat voice queue configuration refused; inspect ownership and conflicts.")
         return 1

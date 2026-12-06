@@ -1,0 +1,31 @@
+"""Read-only per-contact Meta permission preflight; never places a call."""
+import time
+import frappe
+from onechat.calling import outbound_contract as contract
+from onechat.calling.ledger import account_enabled,exact_contact
+from onechat.calling.direct_agent import registered
+from onechat.inbox import visibility
+from onechat.workspace.session import can_read
+from onechat.calling.signaling import SignalError
+
+def check(account_name,contact_name):
+    user=frappe.session.user
+    if not (account_enabled(account_name) and registered(user,account_name)
+        and visibility.can_see(contact_name,user) and can_read("OneChat Contact",contact_name,user)):
+        frappe.throw("Call permission is unavailable.",frappe.PermissionError)
+    contact=frappe.get_doc("OneChat Contact",contact_name)
+    if contact.channel!="WhatsApp" or contact.disable or contact.whatsapp_account!=account_name:
+        frappe.throw("Call permission is unavailable.",frappe.PermissionError)
+    number=contract.destination(contact.wa_number)
+    if exact_contact(account_name,number)!=contact_name:
+        frappe.throw("Call permission is unavailable.",frappe.PermissionError)
+    account=frappe.get_doc("OneChat Account",account_name)
+    phone=str(account.phone_id)
+    if account.channel!="WhatsApp" or account.status!="Active" or not phone.isdecimal() or str(account.url).rstrip("/")!="https://graph.facebook.com":
+        raise SignalError("Calling account is unavailable.")
+    from onechat.whatsapp.accounts import graph
+    try:
+        response=graph(account,phone+"/call_permissions",params={"user_wa_id":number},method="GET")
+    except Exception:
+        return {"status":"unavailable","can_call":False,"can_request":False}
+    return contract.permission(response,int(time.time()))

@@ -132,3 +132,39 @@ class TestVoiceLedger(TestCase):
 			ledger.record("a",event)
 			self.assertEqual(doc.status,"Failed")
 			self.assertEqual(doc.failure_stage,"provider_terminated_failed")
+
+	def test_same_workline_independent_call_ids_and_terminal_isolation(self):
+		a,b="provider-call-a","provider-call-b"
+		keys=[ledger.call_key("workline",call) for call in (a,b)]
+		self.assertNotEqual(*keys)
+		self.assertNotEqual(keys[0],ledger.call_key("another-workline",a))
+		first,second=MagicMock(),MagicMock()
+		for doc,peer in [(first,"15550001234"),(second,"15550001235")]:
+			doc.status="Ringing";doc.peer=peer;doc.contact=None;doc.offer_received=0;doc.prepared=0;doc.accepted_at=None;doc.failure_stage=None
+		with patch.object(ledger,"lock",side_effect=lambda key:dict(zip(keys,(first,second)))[key]),patch.object(ledger.frappe,"cache") as cache,patch.object(ledger.frappe,"enqueue") as enqueue,patch("onechat.calling.conversation_episode.schedule"):
+			for call,doc in [(a,first),(b,second)]:
+				event=CallEvent("123",call,"connect","USER_INITIATED",doc.peer,"1","v=0","offer")
+				ledger.record("workline",event)
+				ledger.record("workline",event)
+			self.assertEqual([c.kwargs["name"] for c in enqueue.call_args_list],keys)
+			self.assertEqual([c.args[0] for c in cache.return_value.set_value.call_args_list],["onechat:voice:offer:"+key for key in keys])
+			ledger.record("workline",CallEvent("123",a,"terminate","USER_INITIATED",first.peer,"2"))
+			self.assertEqual(first.status,"Missed")
+			self.assertEqual(second.status,"Ringing")
+			self.assertEqual(second.offer_received,1)
+			self.assertNotIn("onechat:voice:offer:"+keys[1],[c.args[0] for c in cache.return_value.delete_value.call_args_list])
+
+	def test_outbound_preflight_checks_permissions_and_never_dials(self):
+		import sys
+		from types import ModuleType
+		from onechat.calling import outbound_preflight as preflight
+		contact=SimpleNamespace(channel="WhatsApp",disable=0,whatsapp_account="a",wa_number="15550001234")
+		account=SimpleNamespace(channel="WhatsApp",status="Active",phone_id="123",url="https://graph.facebook.com")
+		adapter=ModuleType("onechat.whatsapp.accounts")
+		adapter.graph=MagicMock(return_value={"messaging_product":"whatsapp","permission":{"status":"granted"},"actions":[{"action_name":"start_call","can_perform_action":True}]})
+		with patch.dict(sys.modules,{"onechat.whatsapp.accounts":adapter}),patch.object(preflight,"account_enabled",return_value=True),patch.object(preflight,"registered",return_value=True),patch.object(preflight.visibility,"can_see",return_value=True),patch.object(preflight,"can_read",return_value=True),patch.object(preflight,"exact_contact",return_value="contact"),patch.object(preflight.frappe,"get_doc",side_effect=[contact,account]):
+			self.assertTrue(preflight.check("a","contact")["can_call"])
+			adapter.graph.assert_called_once_with(account,"123/call_permissions",params={"user_wa_id":"15550001234"},method="GET")
+		with patch.object(preflight,"account_enabled",return_value=True),patch.object(preflight,"registered",return_value=False),patch.object(preflight.frappe,"throw",side_effect=PermissionError),patch.object(preflight.frappe,"get_doc") as read:
+			with self.assertRaises(PermissionError):preflight.check("a","contact")
+			read.assert_not_called()

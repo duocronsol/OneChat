@@ -65,6 +65,25 @@ def run():
             assert not extensions.set_external_dialable(a,0)["external_dialable"]
             assert extensions.external_target(number) is None
             print("Real extension opt-in and admin enforcement PASS")
+            # Two separate customers share one business line. Capacity is
+            # measured per agent, never per account.
+            second=secrets.token_hex(32)
+            other_contact=insert("OneChat Contact",tag+"-second-contact",contact_name=tag+"-other",channel="WhatsApp",whatsapp_account=account,disable=0)
+            insert(ledger.CALL,second,call_key=second,account=account,call_id=tag+"-second",phone_id="fixture-phone",peer="fixture-other",contact=other_contact,status="Queued",prepared=1,provider_accepted=1,queue_user=b,queue_since=now,started_at=now,answer_deadline=deadline,queue_source="IVR")
+            frappe.db.set_value(ledger.CALL,name,{"status":"Connected","agent":a,"queue_team":None,"queue_user":None})
+            assert reservations.capacity_conflict(a,second,now)=="active"
+            assert reservations.capacity_conflict(b,second,now) is None
+            frappe.set_user(b)
+            assert any(r["name"]==second and r["can_answer"] for r in agent.calls()["rows"])
+            with patch.object(reservations,"required",return_value=True):
+                lease=reservations.reserve(second)
+                assert lease["required"] and lease["seconds"]>0
+                assert reservations.active_owner(frappe.get_doc(ledger.CALL,second),now)==b
+                assert frappe.get_doc(ledger.CALL,name).status=="Connected"
+                reservations.cancel(second,lease["token"])
+            assert reservations.capacity_conflict(b,second,now) is None
+            print("Same business account: independent agents, connected first call, reservable second call PASS")
+
     finally:
         frappe.set_user("Administrator")
         frappe.db.rollback()

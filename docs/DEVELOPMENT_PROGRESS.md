@@ -1669,3 +1669,21 @@ recovery dispatch, media and real-device UAT. The prior release dbc3aaa
 was deployed on Portal with backup, additive schema sync, shared web and
 voice-worker restart, and HTTP/service checks; this foundation is not
 part of that deployed release.
+
+### TEL-07/12/28 — shared workline concurrency and outbound contract
+Portal Meta phone settings read succeeded; calling is enabled and no explicit
+capacity field was returned. Existing inbound call keys, media session keys
+and agent capacity are independently scoped. Increased dedicated Portal
+preparation workers from one to two and IVR workers from two to four;
+registered counts persisted with private config backup. All workers active,
+queues empty, Portal HTTP 200; no existing worker or media restart. Existing
+16-session media cap retained; no blanket account busy gate or change to
+Meta settings. Two synthetic concurrent-lifetime media sessions under one
+scope negotiated locally; close of one preserved the other; both cleaned up.
+Real disposable DB confirmed one connected agent does not block another
+agent reserving a second customer call on the same account. Added exact
+provider destination and permission parsing, read-only account/contact-scoped
+permission query, and pure outbound connect payload and response validation.
+No outbound dispatch or customer permissions requested, no customer calls
+placed, no runtime outbound signaling activated. 511 standalone Python tests
+passed, including queue configuration, ledger isolation and outbound contracts.
