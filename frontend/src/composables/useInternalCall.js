@@ -3,6 +3,7 @@ import {computed,ref,shallowRef} from 'vue'
 import {call} from 'frappe-ui'
 import {gatherVoiceIce} from './voiceIce'
 import {useVoiceCall} from './useVoiceCall'
+import {callMediaOwner} from '@/utils/callMediaOwner'
 import {nonce} from '@/utils/internalConversation'
 import {audioConstraints,audioDevices,replaceMicrophone,inboundAudioStats,audioQualitySample} from '@/utils/internalMediaControls'
 import {relayCandidate,readinessLabel,browserVoiceSupport} from '@/utils/internalCallReadiness'
@@ -21,13 +22,14 @@ function create(){
   const held=computed(()=>holdPaused(active.value,holdBlocked.value))
   const selfHeld=computed(()=>!!(active.value?.self_held||holdBlocked.value))
   let connectedSince=0,deviceEpoch=0,lastSample=0,previousStats=null,statsPending=false
+  let mediaClaim=null
   let device,peer,stream,controller,generation=0,polling=false,refreshing=false,lastOk=0,offerSent=false,answerSent=false,disconnectedAt=0
   const external=useVoiceCall()
   const rpc=(method,args={})=>{const g=generation;return retryCallRequest((m,a)=>call(API+m,a),method,args,{current:()=>g===generation})}
   function cleanup(){
     ++generation;controller?.abort();controller=null
     if(peer){peer.ontrack=null;peer.close()}peer=null
-    stream?.getTracks().forEach(t=>t.stop());stream=null;remote.value=null
+    stream?.getTracks().forEach(t=>t.stop());stream=null;callMediaOwner.release(mediaClaim);mediaClaim=null;remote.value=null
     active.value=null;incoming.value=null;device=null;busy.value=false;muted.value=false;offerSent=false;answerSent=false;lastOk=0;disconnectedAt=0
     microphones.value=[];microphone.value='';switching.value=false;mediaError.value='';elapsed.value=0;connectedSince=0;speakers.value=[];quality.value=null;previousStats=null;lastSample=0;statsPending=false;deviceEpoch++;holdBusy.value=false;holdBlocked.value=false;holdError.value='';holdIntent.value=null
   }
@@ -98,6 +100,7 @@ function create(){
   async function start(extension){
     if(!enabled.value){error.value=readinessLabel(reason.value);return}
     if(active.value||busy.value||external.active.value||external.busy.value)return
+    mediaClaim=callMediaOwner.claim('internal');if(!mediaClaim){error.value='Finish your current call first.';return}
     const g=++generation;busy.value=true;error.value='';device=token()
     const claim=device
     try{
@@ -111,6 +114,7 @@ function create(){
   }
   async function accept(){
     if(!incoming.value||busy.value||active.value||external.active.value||external.busy.value)return
+    mediaClaim=callMediaOwner.claim('internal');if(!mediaClaim){error.value='Finish your current call first.';return}
     const row=incoming.value,g=++generation;busy.value=true;device=token();const claim=device;error.value=''
     try{
       const result=await rpc('action',{name:row.name,token:claim,op:'accept'})

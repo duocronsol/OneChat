@@ -227,3 +227,14 @@ New permission defaults off. Offline compiler/runtime/simulator, 492 Python,
 67 frontend tests, production build and disposable schema/ACL checks passed.
 Actual handset behavior and UI acceptance pending; not multi-call capacity,
 internal active transfer, attended handoff or conference implementation.
+
+### TEL-09/10/11/16 — two-leg switch foundation
+Browser ownership and bidirectional hold gate protect single-call media
+across transports. Private, device-bound workspace persists revisioned
+hold/connection/swap/restore intents and ordered exact acknowledgements.
+No second-call admission or live media dispatch is enabled. Next gates:
+trusted adapter and recovery dispatcher, server-confirmed hold and media
+readiness, safe foreground selection, terminal cleanup, internal transfer
+and multiparty topology, real-device acceptance. Do not expose Hold &
+Answer, Swap, attended transfer or conference as live capabilities until
+those gates pass.

@@ -1645,3 +1645,27 @@ isolated queue/extension/participant signaling and hold/presence checks
 passed, synthetic fixtures rolled back. Browser/mobile/handset acceptance
 and real hold-and-switch, internal active transfer and conference remain
 pending. No provider or live site changes.
+
+### TEL-09/10/11/16 — safe browser audio and durable two-leg switch foundation
+Shared SPA media-ownership fence prevents simultaneous internal/WhatsApp
+microphone claims, including stale release; WhatsApp audio gates pause both
+directions during pending/held/uncertain requests while preserving mute.
+Explicit retry and resume controls and mutation generation prevent old
+heartbeats or late responses overriding the current call state. Phonebook
+remains visible in collapsed WhatsApp call controls.
+A pure revisioned two-leg policy stages hold, muted candidate connection,
+media-ready activation, abort, timeout restoration and swap. The private
+Call Switch Workspace DocType and trusted store bind the initial internal
+leg to the authenticated device claim, persist revisioned state plus
+ordered deterministic effect intents transactionally and require exact
+confirmed acknowledgements; stale or unauthorized updates and third legs
+are rejected. No raw device token, SDP, provider request or scheduler.
+504 standalone Python tests, 73 frontend checks, production PWA build and
+isolated DB schema/device ownership/CAS/effect journal/rollback checks
+passed; synthetic fixtures rolled back. No runtime second-call capacity
+override, media adapter, dispatcher, internal transfer or conference
+activation. Actual hold-and-answer remains gated on adapter evidence,
+recovery dispatch, media and real-device UAT. The prior release dbc3aaa
+was deployed on Portal with backup, additive schema sync, shared web and
+voice-worker restart, and HTTP/service checks; this foundation is not
+part of that deployed release.

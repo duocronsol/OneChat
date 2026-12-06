@@ -4,11 +4,15 @@
       <span class="lucide-phone-call size-5 text-ink-green-3" aria-hidden="true" />
       <div class="min-w-0 flex-1">
         <p class="truncate text-sm font-medium">{{ active?.contact || pending?.contact || __('Connecting call') }}</p>
-        <p class="text-xs text-ink-gray-5">{{ active ? __(active.status) : __('Connecting') }} · {{ __(state) }} <span v-if="active">· {{ elapsed }}</span></p>
+        <p class="text-xs text-ink-gray-5">{{ holdBlocked ? __('Audio paused — awaiting confirmation') : active ? __(active.status) : __('Connecting') }} · {{ __(state) }} <span v-if="active">· {{ elapsed }}</span></p>
       </div>
       <Button variant="ghost" :icon="expanded ? 'lucide-chevron-down' : 'lucide-chevron-up'" :label="expanded ? __('Minimize') : __('Expand')" @click="expanded = !expanded" />
     </div>
-    <ErrorMessage :message="error" />
+    <ErrorMessage :message="error || (holdError ? __(holdError) : '')" />
+    <div v-if="holdIntent && active && holdBlocked" class="flex gap-2">
+      <Button size="sm" variant="subtle" :label="holdIntent==='hold'?__('Retry hold'):__('Retry resume')" :disabled="busy" @click="run(holdIntent)" />
+      <Button v-if="holdIntent==='hold'" size="sm" variant="subtle" :label="__('Resume explicitly')" :disabled="busy" @click="run('resume')" />
+    </div>
     <div v-if="pending && !active" class="flex flex-wrap items-center gap-2">
       <p class="flex-1 text-xs text-ink-gray-5">{{ state === 'connecting' ? __('Finishing connection') : pendingDeadline ? __('Connection window: {0}s').format(remaining) : __('Reserving call') }}</p>
       <Button v-if="state !== 'connecting'" size="sm" variant="subtle" :label="__('Cancel connection')" @click="release" />
@@ -16,11 +20,11 @@
     <audio ref="audio" v-show="expanded && active" autoplay playsinline controls class="w-full" />
     <div v-if="active" class="flex flex-wrap gap-1.5">
       <Button size="sm" :icon-left="muted ? 'lucide-mic-off' : 'lucide-mic'" :label="muted ? __('Unmute') : __('Mute')" @click="toggleMute" />
-      <Button size="sm" :label="active.status === 'Held' ? __('Resume') : __('Hold')" :disabled="busy" @click="run(active.status === 'Held' ? 'resume' : 'hold')" />
+      <Button size="sm" :label="active.status === 'Held' ? __('Resume') : __('Hold')" :disabled="busy || holdBlocked" @click="run(active.status === 'Held' ? 'resume' : 'hold')" />
+      <Button size="sm" icon-left="lucide-book-user" :label="__('Phonebook')" @click="ui.dialerDialog=!ui.dialerDialog" />
       <Button size="sm" theme="red" variant="solid" icon-left="lucide-phone-off" :label="__('End')" :loading="busy" @click="run('hangup')" />
     </div>
     <template v-if="active && expanded">
-      <Button variant="subtle" size="sm" icon-left="lucide-book-user" :label="__('Phonebook')" @click="ui.dialerDialog=!ui.dialerDialog" />
       <Button variant="subtle" size="sm" :label="__('Open conversation')" @click="router.push({ name: 'Inbox', params: { contact: active.contact } })" />
       <Button variant="subtle" size="sm" :label="__('Transfer')" :disabled="busy" @click="openTransfer" />
       <div v-if="transferOpen" class="flex flex-col gap-2">
@@ -40,7 +44,7 @@ import { useVoiceCall } from '@/composables/useVoiceCall'
 import { errorMessage } from '@/utils/format'
 import { translate as __ } from '@/translation'
 const router = useRouter(),ui=useUI()
-const { active, busy, state, muted, remote, pending, pendingDeadline, toggleMute, control, transfer, heartbeat, release } = useVoiceCall()
+const { active, busy, state, muted, remote, pending, pendingDeadline, holdBlocked, holdError, holdIntent, toggleMute, control, transfer, heartbeat, release } = useVoiceCall()
 const audio = ref(null)
 const expanded = ref(true)
 const error = ref('')
