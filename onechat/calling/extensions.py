@@ -116,8 +116,8 @@ def directory():
     from onechat.workspace.session import is_admin
     if not frappe.db.table_exists(DOCTYPE) or not frappe.db.has_column(DOCTYPE,"internal_dnd"):
         return {"rows":[], "admin":False, "calling_ready":False}
-    from onechat.calling.call_presence import busy_users, presence
-    busy = busy_users()
+    from onechat.calling.call_presence import busy_states, presence
+    busy = busy_states()
     admin=is_admin()
     external_ready=frappe.db.has_column(DOCTYPE,"external_dialable")
     rows = []
@@ -132,6 +132,7 @@ def directory():
         rows.append({"user":row.user,"name":row.full_name or row.user,
                      "extension":number,"availability":row.availability,
                      "call_presence":presence(row.availability,dnd,row.user in busy),
+                     "call_detail":busy.get(row.user),
                      "self":row.user==frappe.session.user,
                      **({"internal_dnd":dnd} if row.user==frappe.session.user else {}),
                      **({"external_dialable":bool(fields and fields.get("external_dialable"))} if admin and external_ready else {})})

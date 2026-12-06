@@ -66,6 +66,20 @@ class TestRedirect(TestCase):
             doc.save.assert_not_called()
             notify.assert_not_called()
 
+    def test_personal_queue_survives_general_limit_and_is_deduplicated(self):
+        direct=self.fixture(name="personal")
+        other=row(name="other")
+        with patch.object(agent.frappe,"get_all",side_effect=[[other],[direct]]),patch.object(agent,"visible",return_value=True),patch.object(r,"capacity_conflict",return_value="active"),patch("onechat.calling.offers.may_answer",return_value=True):
+            result=agent.calls()["rows"]
+            self.assertEqual([item["name"] for item in result],["personal","other"])
+            self.assertTrue(result[0]["directed_to_me"])
+            self.assertFalse(result[0]["can_answer"])
+        with patch.object(agent.frappe,"get_all",side_effect=[[direct,other],[direct]]),patch.object(agent,"visible",return_value=True),patch.object(r,"capacity_conflict",return_value=None),patch("onechat.calling.offers.may_answer",return_value=True):
+            self.assertEqual(len(agent.calls()["rows"]),2)
+        with patch.object(agent.frappe,"get_all",return_value=[direct]) as fetch,patch.object(agent,"visible",return_value=True),patch.object(r,"capacity_conflict",return_value=None),patch("onechat.calling.offers.may_answer",return_value=True):
+            agent.calls(contact="contact")
+            fetch.assert_called_once()
+
     def test_destinations_require_scope_and_no_cycle(self):
         doc=self.fixture()
         with patch.object(direct_agent,"registered",return_value=True),patch("onechat.inbox.visibility.can_see",return_value=True),patch("onechat.workspace.session.can_read",return_value=True):

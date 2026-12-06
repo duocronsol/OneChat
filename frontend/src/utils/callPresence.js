@@ -13,3 +13,9 @@ export function participantLabel(row,active){
   if(!row.self&&row.user===peer)return 'On call with you'
   return ''
 }
+
+
+export function presenceDetail(row){
+  const state=callPresence(row)
+  return state==='Busy'&&['Ringing','Connecting','On hold','On call'].includes(row.call_detail)?row.call_detail:state
+}

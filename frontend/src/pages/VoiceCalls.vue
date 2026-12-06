@@ -36,19 +36,11 @@
         <Badge>{{ __(row.status) }}</Badge>
         <Badge v-if="row.reservation_state === 'reserved' || row.reservation_state === 'yours'" theme="orange">{{ row.reservation_state === 'yours' ? __('Your connection') : __('Agent connecting') }}</Badge>
         <Button v-if="['Ringing', 'Queued'].includes(row.status)" theme="green" variant="solid" icon-left="lucide-phone" :label="answerLabel(row)" :disabled="!row.can_answer || localBusy" @click="accept(row)" />
-        <Button v-if="row.can_redirect" variant="subtle" icon-left="lucide-arrow-right-left" :label="__('Redirect')" :disabled="redirectBusy" @click="openRedirect(row)" />
+        <Button v-if="row.can_redirect" variant="subtle" icon-left="lucide-arrow-right-left" :label="__('Redirect')" @click="openRedirect(row)" />
         <Button variant="ghost" :label="__('Conversation')" :disabled="busy" @click="router.push({ name: 'Inbox', params: { contact: row.contact } })" />
       </div>
     </div>
-    <Dialog v-model="redirectOpen" :options="{title:__('Redirect waiting call')}">
-      <template #body-content>
-        <p class="mb-3 text-sm text-ink-gray-6">{{ __('The caller stays in the original queue window. Your current call is not interrupted.') }}</p>
-        <ErrorMessage :message="redirectError" />
-        <FormControl v-model="redirectType" type="select" :label="__('Destination type')" :options="[{label:__('Agent'),value:'agent'},{label:__('Team'),value:'team'}]" />
-        <FormControl v-model="redirectTarget" class="mt-3" type="select" :label="__('Destination')" :options="redirectOptions" />
-        <Button class="mt-3 w-full" variant="solid" :label="__('Redirect call')" :disabled="!redirectTarget||redirectBusy" :loading="redirectBusy" @click="sendRedirect"/>
-      </template>
-    </Dialog>
+    <QueueRedirectDialog v-model:open="redirectOpen" :row="redirectRow" @redirected="load()"/>
     <InternalDirectory v-if="!embedded" />
     <VoiceHistoryPanel />
   </div>
@@ -56,8 +48,9 @@
 
 <script setup>
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import { useRouter } from 'vue-router'
-import { Badge, Button, Dialog, ErrorMessage, FormControl, call } from 'frappe-ui'
+import { useRoute, useRouter } from 'vue-router'
+import { Badge, Button, ErrorMessage, FormControl, call } from 'frappe-ui'
+import QueueRedirectDialog from '@/components/Common/QueueRedirectDialog.vue'
 import VoiceHistoryPanel from '@/components/Inbox/VoiceHistoryPanel.vue'
 import InternalDirectory from '@/components/Inbox/InternalDirectory.vue'
 import { useSocket } from '@/data/socket'
@@ -69,7 +62,7 @@ import { errorMessage, formatDateTime } from '@/utils/format'
 import {reconcileRows,accessFailure} from '@/utils/stableRefresh'
 import { translate as __ } from '@/translation'
 
-const router = useRouter()
+const router = useRouter(),route=useRoute()
 const rows = ref([])
 const enabled = ref(false)
 const teamFilter = ref(''), stateFilter = ref('')
@@ -78,7 +71,7 @@ const stateOptions = [{ label: __('All active calls'), value: '' }, { label: __(
 const filteredRows = computed(() => rows.value.filter(row => (!teamFilter.value || row.queue_team === teamFilter.value) && (
   !stateFilter.value || (stateFilter.value === 'answerable' && row.can_answer) ||
   (stateFilter.value === 'waiting' && ['waiting', 'preparing'].includes(row.reservation_state)) ||
-  (stateFilter.value === 'personal' && (row.waiting_for_you||row.can_redirect)) ||
+  (stateFilter.value === 'personal' && (row.directed_to_me)) ||
   (stateFilter.value === 'reserved' && ['reserved', 'yours'].includes(row.reservation_state)) ||
   (stateFilter.value === 'active' && ['Connected', 'Held'].includes(row.status))
 )).sort((a, b) => (b.wait_seconds ?? -1) - (a.wait_seconds ?? -1)))
@@ -101,21 +94,10 @@ function answerLabel(row) {
   if (row.waiting_for_you) return __('Waiting for you — busy')
   return row.can_answer ? __('Answer') : __('Waiting for offer')
 }
-const redirectOpen=ref(false),redirectBusy=ref(false),redirectError=ref(''),redirectType=ref('agent'),redirectTarget=ref(''),redirectName=ref(''),destinations=ref({agents:[],teams:[]})
-const redirectOptions=computed(()=>[{label:__('Select destination'),value:''},...(redirectType.value==='agent'?destinations.value.agents.map(r=>({label:r.label,value:r.user})):destinations.value.teams.map(t=>({label:t,value:t})))])
-watch(redirectType,()=>{redirectTarget.value=''})
-async function openRedirect(row){
-  if(redirectBusy.value||!row.can_redirect)return
-  redirectBusy.value=true;redirectError.value='';redirectName.value=row.name
-  try{const result=await call('onechat.calling.queue_redirect.choices',{name:row.name});if(!alive)return;destinations.value=result;redirectType.value='agent';redirectTarget.value='';redirectOpen.value=true}
-  catch(e){error.value=errorMessage(e)}finally{redirectBusy.value=false}
-}
-async function sendRedirect(){
-  if(!redirectTarget.value||redirectBusy.value)return
-  redirectBusy.value=true;redirectError.value=''
-  try{await call('onechat.calling.queue_redirect.redirect',{name:redirectName.value,target_type:redirectType.value,destination:redirectTarget.value});redirectOpen.value=false;await load()}
-  catch(e){redirectError.value=errorMessage(e)}finally{redirectBusy.value=false}
-}
+const redirectOpen=ref(false),redirectName=ref('')
+const redirectRow=computed(()=>rows.value.find(r=>r.name===redirectName.value))
+function openRedirect(row){if(row.can_redirect){redirectName.value=row.name;redirectOpen.value=true}}
+watch(()=>route.query.queue,value=>{if(value==='personal'){teamFilter.value='';stateFilter.value='personal'}},{immediate:true})
 const loading = ref(false)
 const error = ref('')
 const loadError = ref('')

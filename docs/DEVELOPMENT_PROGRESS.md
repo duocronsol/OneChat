@@ -1627,3 +1627,21 @@ real disposable schema, redirection ACL/deadline/audit/stale target and
 extension opt-in checks passed. Synthetic fixture rows rolled back.
 Live provider/handset and visual UAT pending. Hold-and-switch, active
 internal transfer and conference remain gated on multi-leg media work.
+
+### TEL-02/06/09/12 / UX-02/05 — persistent call controls and personal queue UX
+Fetch directed unexpired offers independently of the bounded general call
+list, deduplicate and reauthorize; expose directed-to-me separately from
+answerability or redirection capability. Show personal queue filter,
+remaining offer time and redirect action in the global notice, using a
+shared stale-selection-safe dialog on notice and call page. Redirect-only
+offers remain visible even if the agent cannot answer. Internal hold/mute,
+phonebook, queue and conversation controls remain visible when minimized;
+WhatsApp calls can open the same directory while ordinary second dialing
+stays disabled. Directory adds sanitized Ringing/Connecting/On hold/On call
+state without exposing other call participants; retain Busy capacity gate,
+silent stable refresh while open and scoped realtime invalidations.
+494 standalone Python / 69 frontend checks, production PWA build and
+isolated queue/extension/participant signaling and hold/presence checks
+passed, synthetic fixtures rolled back. Browser/mobile/handset acceptance
+and real hold-and-switch, internal active transfer and conference remain
+pending. No provider or live site changes.

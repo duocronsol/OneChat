@@ -5,17 +5,21 @@
       <p class="text-sm font-medium text-ink-gray-9">{{ waiting ? __('WhatsApp call waiting') : incoming.queue_user ? __('Incoming direct WhatsApp call') : __('Incoming WhatsApp call') }}</p>
       <p class="truncate text-sm text-ink-gray-7">{{ incoming.contact }}</p>
       <p class="text-xs text-ink-gray-5">{{ incoming.account }}<span v-if="count > 1"> · {{ count }} {{ __('waiting') }}</span></p>
+      <p v-if="incoming.remaining_seconds!=null" class="text-xs text-ink-gray-5">{{ __('Offer expires in {0}s').format(incoming.remaining_seconds) }}</p>
       <p v-if="waiting" class="text-xs text-ink-gray-6">{{ __('Your current call is protected. Answer becomes available when it ends, if the caller is still waiting.') }}</p>
       <ErrorMessage :message="error" />
     </div>
     <Button v-if="!waiting" theme="green" variant="solid" size="sm" icon-left="lucide-phone" :label="__('Answer')" @click="accept" />
-    <Button variant="subtle" size="sm" :label="__('Open calls')" @click="router.push({ name: 'VoiceCalls' })" />
+    <Button v-if="incoming.can_redirect" variant="subtle" size="sm" :label="__('Redirect')" @click="redirectName=incoming.name;redirectOpen=true" />
+    <Button variant="subtle" size="sm" :label="__('Open calls')" @click="router.push({ name: 'VoiceCalls',query:incoming.directed_to_me?{queue:'personal'}:{} })" />
   </div>
+  <QueueRedirectDialog v-model:open="redirectOpen" :row="redirectRow" @redirected="refresh"/>
 </template>
 <script setup>
 import { computed, onMounted, onBeforeUnmount, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { Button, ErrorMessage, call } from 'frappe-ui'
+import QueueRedirectDialog from '@/components/Common/QueueRedirectDialog.vue'
 import { useVoiceCall } from '@/composables/useVoiceCall'
 import { useInternalCall } from '@/composables/useInternalCall'
 import { waitingCalls, waitingOnly } from '@/utils/waitingCall'
@@ -26,7 +30,9 @@ import {sameSnapshot,accessFailure} from '@/utils/stableRefresh'
 import { translate as __ } from '@/translation'
 const route = useRoute()
 const router = useRouter()
-const count = ref(0), incoming = ref(null), error = ref('')
+const count = ref(0), incoming = ref(null), error = ref(''), queueRows=ref([])
+const redirectOpen=ref(false),redirectName=ref('')
+const redirectRow=computed(()=>queueRows.value.find(r=>r.name===redirectName.value))
 const { active, busy, answer } = useVoiceCall()
 const internal=useInternalCall()
 const localBusy=computed(()=>!!(active.value||busy.value||internal.active.value||internal.busy.value))
@@ -65,11 +71,12 @@ async function refresh() {
     const result = await call('onechat.calling.agent.calls')
     if (alive) {
       const rows = result.enabled ? waitingCalls(result.rows) : []
+      queueRows.value=rows
       count.value = rows.length
       if (incoming.value?.name !== rows[0]?.name) error.value = ''
       const next=rows[0]||null;lastOk=Date.now();if(!sameSnapshot(incoming.value,next))incoming.value=next
     }
-  } catch(e) { if (alive&&(accessFailure(e)||Date.now()-lastOk>12000)) { count.value = 0; incoming.value = null } }
+  } catch(e) { if (alive&&(accessFailure(e)||Date.now()-lastOk>12000)) { count.value = 0; incoming.value = null;queueRows.value=[] } }
   finally { loading = false }
 }
 async function accept() {

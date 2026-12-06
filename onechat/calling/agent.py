@@ -45,10 +45,16 @@ def calls(contact=None):
 		visibility.check(contact)
 	from onechat.calling import queue_redirect
 	redirect_ready = queue_redirect.ready()
-	rows = frappe.get_all(CALL, filters={"contact": contact} if contact else {
-		"status": ["in", ["Ringing", "Queued", "Connected", "Held"]], "creation": [">", add_to_date(now_datetime(), hours=-2)]},
-		fields=["name", "contact", "account", "status", "agent", "started_at", "ended_at", "prepared", "queue_team", "queue_user", "queue_since", "answer_deadline", "queue_source", "reservation_owner", "reservation_until", "last_transfer_agent", "handoff_count", "transfer_count", "last_handoff_at", *(["provider_accepted","queue_redirect_log"] if redirect_ready else [])],
-		order_by="creation desc", limit_page_length=100)
+	now = now_datetime()
+	fields=["name", "contact", "account", "status", "agent", "started_at", "ended_at", "prepared", "queue_team", "queue_user", "queue_since", "answer_deadline", "queue_source", "reservation_owner", "reservation_until", "last_transfer_agent", "handoff_count", "transfer_count", "last_handoff_at", *(["provider_accepted","queue_redirect_log"] if redirect_ready else [])]
+	rows = frappe.get_all(CALL, filters={"contact":contact} if contact else {
+		"status":["in",["Ringing","Queued","Connected","Held"]],"creation":[">",add_to_date(now,hours=-2)]},
+		fields=fields,order_by="creation desc",limit_page_length=100)
+	if not contact:
+		# Independent oldest-first personal cursor; merge without duplicates.
+		personal=frappe.get_all(CALL,filters={"status":"Queued","queue_user":frappe.session.user,
+			"answer_deadline":[">",now]},fields=fields,order_by="queue_since asc, name asc",limit_page_length=100)
+		rows=list({row.name:row for row in [*personal,*rows]}.values())
 	from onechat.calling.offers import may_answer
 	out = []
 	now = now_datetime()
@@ -59,6 +65,7 @@ def calls(contact=None):
 			continue
 		item = public(row)
 		item["reservation_state"] = reservations.public_state(row, frappe.session.user, now)
+		item["directed_to_me"] = bool(row.queue_user==frappe.session.user and item["reservation_state"] in ("waiting","preparing","reserved","yours"))
 		item["can_answer"] = False
 		item["waiting_for_you"] = False
 		if account_enabled(row.account) and item["reservation_state"] == "waiting":
