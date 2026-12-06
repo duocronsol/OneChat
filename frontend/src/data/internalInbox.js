@@ -4,13 +4,13 @@ import {reconcileRows,accessFailure,sameSnapshot} from '@/utils/stableRefresh'
 import { call } from 'frappe-ui'
 import { embedded } from '@/data/embed'
 import { session } from '@/data/session'
-import { INTERNAL_SECTIONS, emptySections, mergePage, scopeKey } from '@/utils/conversationSections'
+import { INTERNAL_SECTIONS, emptySections, mergePage, scopeKey, compatibleInternalScope } from '@/utils/conversationSections'
 
 export const internalInbox=reactive({
   enabled:false,checked:false,sections:emptySections(),
   get rows(){return INTERNAL_SECTIONS.flatMap(({kind})=>this.sections[kind].rows)},
   get loading(){return INTERNAL_SECTIONS.some(({kind})=>this.sections[kind].loading)},
-  counts:{open:0,unread:0,mentions:0},type:'all',newDialog:0,newKind:'DM'
+  counts:{open:0,unread:0,mentions:0,followups:0},type:'all',newDialog:0,newKind:'DM'
 })
 let checking,scope='',epoch=0,countToken=0
 const tokens=Object.fromEntries(INTERNAL_SECTIONS.map(({kind})=>[kind,0]))
@@ -24,7 +24,7 @@ export async function checkInternal(){
   if(!checking)checking=call('onechat.collaboration.api.status').then(r=>{internalInbox.checked=true;internalInbox.enabled=!!r.enabled;return internalInbox.enabled}).catch(()=>false).finally(()=>{checking=null})
   return checking
 }
-export function compatibleScope(inbox){return !inbox.channel&&!inbox.link&&!inbox.label&&(!inbox.status||inbox.status==='open')&&['all','unread','mentions'].includes(inbox.view)}
+export const compatibleScope=compatibleInternalScope
 export function internalAllowed(inbox){
   return internalInbox.enabled&&internalInbox.type!=='external'&&compatibleScope(inbox)
 }
@@ -67,7 +67,7 @@ export async function loadInternal(inbox,more=false,kind=null){
 export async function refreshInternalCounts(){
   if(!internalInbox.enabled)return
   const g=++countToken
-  try{const result=await call('onechat.collaboration.api.inbox_counts');if(g===countToken&&!sameSnapshot(internalInbox.counts,result))internalInbox.counts=result}catch(e){if(g===countToken&&accessFailure(e))internalInbox.counts={open:0,unread:0,mentions:0}}
+  try{const result=await call('onechat.collaboration.api.inbox_counts');if(g===countToken&&!sameSnapshot(internalInbox.counts,result))internalInbox.counts=result}catch(e){if(g===countToken&&accessFailure(e))internalInbox.counts={open:0,unread:0,mentions:0,followups:0}}
 }
 export function setConversationType(value){
   if(['all','internal','external'].includes(value))internalInbox.type=value
@@ -78,6 +78,6 @@ export function requestInternalConversation(kind='DM'){
 }
 export function invalidateInternal(inbox){
   ++countToken;scope='';clearSections()
-  internalInbox.counts={open:0,unread:0,mentions:0}
+  internalInbox.counts={open:0,unread:0,mentions:0,followups:0}
   void loadInternal(inbox);void refreshInternalCounts()
 }

@@ -122,6 +122,8 @@ def change_member(thread, user, target, adding):
         if old:
             values={"active":1,"joined_seq":joined,"read_seq":joined,"joined_at":now_datetime(),
                 "removed_at":None,"pinned":0,"muted":0,"member_role":"Member"}
+            if t.follow_up_ready():
+                values["follow_up"]=0
             if frappe.db.has_column(t.MEMBER,"join_blocked"):
                 values["join_blocked"]=0
             frappe.db.set_value(t.MEMBER,key,values)
@@ -134,6 +136,8 @@ def change_member(thread, user, target, adding):
         if old.member_role == "Owner" or (member.member_role=="Moderator" and old.member_role!="Member"):
             t.deny()
         values={"active":0,"removed_at":now_datetime()}
+        if t.follow_up_ready():
+            values["follow_up"]=0
         from onechat.collaboration import channel_policy
         if doc.get("channel_visibility") in ("Public",*channel_policy.RESTRICTIONS) and frappe.db.has_column(t.MEMBER,"join_blocked"):
             values["join_blocked"]=1

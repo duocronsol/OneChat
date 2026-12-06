@@ -295,3 +295,11 @@ This is navigation groundwork for UNI-13, not a community hierarchy.
 480 Python / 64 frontend tests and isolated database checks passed.
 Live provider mirroring, labels/assignments/follow-ups, actual community
 membership and topics, and authenticated visual acceptance remain open.
+
+### UNI-05 personal follow-up increment — 2026-12-06
+Native DMs, groups and channels now share the Inbox Follow-ups navigation
+through a private member-level flag, authorized filter and count. No
+customer SLA, automatic reminder, assignment or provider effect. Membership
+interval reset and old-schema safe fallback verified in disposable DB;
+480 Python / 65 frontend checks and production build passed. Timed reminders,
+labels, assignment and status/archive parity remain open.

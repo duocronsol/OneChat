@@ -92,8 +92,11 @@ def list_threads(before_time=None,before_name=None,before_pin=None,query=None,vi
     if kind is not None:
         condition += " and th.kind=%s"
         params.append(kind)
-    if view not in (None,"all","unread","mentions"):
+    if view not in (None,"all","unread","mentions","followups"):
         frappe.throw(_("Invalid view."))
+    follow_up_sql="coalesce(m.follow_up,0)" if t.follow_up_ready() else "0"
+    if view=="followups":
+        condition += " and "+follow_up_sql+"=1"
     if activity_filter not in ("all","chats","calls","active","missed"):
         frappe.throw(_("Invalid activity filter."))
     if activity_filter != "all":
@@ -137,7 +140,7 @@ def list_threads(before_time=None,before_name=None,before_pin=None,query=None,vi
         condition += " and (coalesce(m.pinned,0)<%s or (coalesce(m.pinned,0)=%s and (th.last_activity < %s or (th.last_activity = %s and th.name < %s))))"
         params += [pin,pin,time,time,before_name]
     rows = frappe.db.sql("""
-        select th.name, th.last_activity, m.joined_seq, m.read_seq, coalesce(m.pinned,0) as pinned, coalesce(m.muted,0) as muted
+        select th.name, th.last_activity, m.joined_seq, m.read_seq, coalesce(m.pinned,0) as pinned, coalesce(m.muted,0) as muted, """+follow_up_sql+""" as follow_up
         from `tabOneChat Thread Member` m
         join `tabOneChat Thread` th on th.name=m.thread
         where m.identity=%s and m.active=1
@@ -152,6 +155,7 @@ def list_threads(before_time=None,before_name=None,before_pin=None,query=None,vi
         item["unread"]=unread
         item["pinned"]=bool(row.pinned)
         item["muted"]=bool(row.muted)
+        item["follow_up"]=bool(row.follow_up)
         latest=frappe.get_all(t.ACTIVITY,filters={"thread":row.name,"activity_seq":[">",row.joined_seq or 0],"kind":["in",["Message","Call"]]},fields=["kind","body","call_status","creation"],order_by="activity_seq desc",limit_page_length=1)
         item["preview"]=(keys.decode_body(latest[0].body)[:140] if latest[0].kind=="Message" else _("Call activity")) if latest else ""
         item["preview_kind"]=latest[0].kind if latest else None
@@ -198,7 +202,8 @@ def timeline(thread: str, before=None):
     from onechat.collaboration import dm_sync
     return {"thread":t.describe(doc,ident),"sync":dm_sync.projection(doc,ident),"rows":list(reversed(out)),"next":next_page,
             "joined_seq":member.joined_seq or 0,"read_seq":member.read_seq or 0,
-            "pinned":bool(member.pinned),"muted":bool(member.muted)}
+            "pinned":bool(member.pinned),"muted":bool(member.muted),
+            "follow_up":bool(member.get("follow_up")),"follow_up_supported":t.follow_up_ready()}
 
 
 @frappe.whitelist(methods=["POST"])
@@ -237,12 +242,13 @@ def mark_unread(thread: str):
 def inbox_counts():
     user=t.actor()
     ident=t.identity(user)
-    totals={kind:{"open":0,"unread":0,"mentions":0} for kind in ("Channel","Group","DM")}
+    totals={kind:{"open":0,"unread":0,"mentions":0,"followups":0} for kind in ("Channel","Group","DM")}
     if not ident:
-        return {"open":0,"unread":0,"mentions":0,"by_kind":totals}
+        return {"open":0,"unread":0,"mentions":0,"followups":0,"by_kind":totals}
     restriction, scope_params = channel_policy.scope(user)
+    follow_up_sql="coalesce(sum(case when m.follow_up=1 then 1 else 0 end),0)" if t.follow_up_ready() else "0"
     result=frappe.db.sql("""
-      select th.kind,count(*) as open_count,
+      select th.kind,count(*) as open_count, """+follow_up_sql+""" as followups,
         coalesce(sum(case when exists(select 1 from `tabOneChat Thread Activity` a
           where a.thread=m.thread and a.activity_seq>greatest(m.joined_seq,m.read_seq)
           and (a.actor_identity is null or a.actor_identity!=m.identity) and a.kind in ('Message','Call')) then 1 else 0 end),0) as unread,
@@ -253,5 +259,5 @@ def inbox_counts():
       """+restriction+" group by th.kind",('"'+ident+'"',ident,*scope_params),as_dict=True)
     for row in result:
         if row.kind in totals:
-            totals[row.kind]={"open":int(row.open_count),"unread":int(row.unread),"mentions":int(row.mentions)}
-    return {**{key:sum(row[key] for row in totals.values()) for key in ("open","unread","mentions")},"by_kind":totals}
+            totals[row.kind]={"open":int(row.open_count),"unread":int(row.unread),"mentions":int(row.mentions),"followups":int(row.followups)}
+    return {**{key:sum(row[key] for row in totals.values()) for key in ("open","unread","mentions","followups")},"by_kind":totals}

@@ -1,6 +1,6 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
-import {INTERNAL_SECTIONS,emptySections,mergePage,loadedUnread,scopeKey,sectionExpanded} from '../src/utils/conversationSections.js'
+import {INTERNAL_SECTIONS,emptySections,mergePage,loadedUnread,scopeKey,sectionExpanded,compatibleInternalScope} from '../src/utils/conversationSections.js'
 test('fixed Raven-style order with independent section objects',()=>{
   assert.deepEqual(INTERNAL_SECTIONS.map(s=>s.kind),['Channel','Group','DM'])
   const sections=emptySections()
@@ -22,4 +22,13 @@ test('scope key changes on permission-relevant inbox filters',()=>{
   assert.notEqual(scopeKey(base,'all'),scopeKey(base,'internal'))
   assert.notEqual(scopeKey(base,'all'),scopeKey({...base,search:'abc'},'all'))
   assert.notEqual(scopeKey(base,'all'),scopeKey({...base,activity:'calls'},'all'))
+})
+
+test('personal follow-ups are compatible only with native inbox scope',()=>{
+  const base={view:'followups',status:null}
+  assert.equal(compatibleInternalScope(base),true)
+  for(const filters of [{channel:'a'},{link:'a'},{label:'a'},{status:'resolved'},{view:'overdue'},{view:'mine'}]){
+    assert.equal(compatibleInternalScope({...base,...filters}),false)
+  }
+  assert.notEqual(scopeKey(base,'all'),scopeKey({...base,view:'all'},'all'))
 })

@@ -15,6 +15,8 @@ def close_membership(doc, ident, user, reason):
     if not row or not row.active:
         return False
     values={"active":0,"removed_at":now_datetime(),"pinned":0,"muted":0,"member_role":"Member"}
+    if t.follow_up_ready():
+        values["follow_up"]=0
     frappe.db.set_value(t.MEMBER,key,values)
     members=t.member_rows(doc.name,lock=True)
     doc.roster_signature=keys.roster([m.identity for m in members]) if len(members)>=2 else None
@@ -58,7 +60,7 @@ def reopen_dm(doc,ident):
         return
     joined=int(doc.activity_seq or 0)
     frappe.db.set_value(t.MEMBER,key,{"active":1,"member_role":"Member","joined_seq":joined,
-        "read_seq":joined,"joined_at":now_datetime(),"removed_at":None,"pinned":0,"muted":0})
+        "read_seq":joined,"joined_at":now_datetime(),"removed_at":None,"pinned":0,"muted":0,**({"follow_up":0} if t.follow_up_ready() else {})})
     members=t.member_rows(doc.name,lock=True)
     doc.roster_signature=keys.roster([m.identity for m in members]) if len(members)>=2 else None
     event_key=keys.digest("onechat:dm-reopen:v1",doc.name,ident,str(joined+1))

@@ -103,9 +103,11 @@ def set_reaction(thread,user,name,reaction,enabled):
 
 
 def preference(thread,user,field,enabled):
-    if field not in ("pinned","muted") or enabled not in (0,1,False,True,"0","1"):
+    if field not in ("pinned","muted","follow_up") or enabled not in (0,1,False,True,"0","1"):
         frappe.throw(_("Invalid preference."))
     _doc,_ident,member=t.access(thread,user,lock=True)
+    if field=="follow_up" and not t.follow_up_ready():
+        frappe.throw(_("Personal follow-ups require a site update."))
     frappe.db.set_value(t.MEMBER,member.name,field,int(enabled),update_modified=False)
     try: frappe.publish_realtime("onechat_internal_activity",{},user=user,after_commit=True)
     except Exception: pass

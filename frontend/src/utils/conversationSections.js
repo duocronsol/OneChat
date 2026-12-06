@@ -18,3 +18,8 @@ export function scopeKey(inbox,type){
 export function sectionExpanded(collapsed,kind,active,rows,search){
   return !!search || !collapsed[kind] || rows.some(row=>row.name===active)
 }
+
+// Internal threads have no customer SLA, status or integration filters.
+export function compatibleInternalScope(inbox){
+  return !inbox.channel&&!inbox.link&&!inbox.label&&(!inbox.status||inbox.status==="open")&&["all","unread","mentions","followups"].includes(inbox.view)
+}
