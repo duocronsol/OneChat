@@ -238,3 +238,25 @@ readiness, safe foreground selection, terminal cleanup, internal transfer
 and multiparty topology, real-device acceptance. Do not expose Hold &
 Answer, Swap, attended transfer or conference as live capabilities until
 those gates pass.
+
+### TEL-28 — single business workline, simultaneous inbound and outbound
+P0 acceptance: two different customers call the same business number, two
+agents answer independently; the first agent remains connected while the
+second call navigates IVR, is queued or redirected. A third free authorized
+agent places an outbound customer call while inbound calls stay connected;
+repeat with reverse direction, disconnects, stale events, duplicate callbacks
+and exhausted local/provider capacity. Measure end-to-end bidirectional audio,
+IVR latency, service capacity and per-agent/device ownership. Do not treat a
+number-level lock or a busy agent as a busy business line.
+Initial qualification: independent call keys and per-agent reservations tested,
+two coexisting synthetic sidecar sessions and independent cleanup verified;
+Portal 2 preparation and 4 IVR workers registered and running, 16-session
+media ceiling retained. Meta calling enabled; no provider capacity field
+returned by settings GET. Outbound permission/preflight and pure provider
+payload contract implemented. Remaining release gates: live Meta concurrency
+and handset UAT, durable outbound attempt lifecycle, server-originated media
+offer and authenticated answer adapter, provider correlation and terminal
+webhook isolation, agent UI and explicit permission request flow, regional
+eligibility and runtime provider permission/limits, retries and cleanup.
+Treat personal WhatsApp parallel ringing as a separate endpoint orchestration
+and provider authorization gate. No live outbound activation in this increment.

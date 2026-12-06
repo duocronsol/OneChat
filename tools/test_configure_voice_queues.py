@@ -14,6 +14,16 @@ class TestVoiceQueueConfiguration(unittest.TestCase):
         self.assertNotIn("onechat_voice_prepare", current["workers"])
         self.assertEqual(q.plan(proposed, "register"), proposed)
 
+    def test_explicit_scaling_preserves_timeouts_and_existing_custom_counts(self):
+        initial=q.plan({},"register")
+        scaled=q.plan(initial,"register",prepare=2,ivr=4)
+        self.assertEqual(scaled["workers"]["onechat_voice_prepare"],{"timeout":60,"background_workers":2})
+        self.assertEqual(scaled["workers"]["onechat_voice_ivr"],{"timeout":240,"background_workers":4})
+        self.assertEqual(q.plan(scaled,"register"),scaled)
+        for invalid in (0,17,True,"4"):
+            with self.assertRaises(ValueError):q.plan(initial,"register",ivr=invalid)
+        with self.assertRaises(ValueError):q.plan(initial,"enable",prepare=2)
+
     def test_conflicting_queue_refused(self):
         with self.assertRaises(ValueError):
             q.plan({"workers": {"onechat_voice_prepare": {"timeout": 5}}}, "register")
