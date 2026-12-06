@@ -65,7 +65,7 @@ def simulate_graph(graph, outcomes, now, resolve, team_exists, user_exists=lambd
 		if kind == "greeting":
 			engine.advance()
 			continue
-		if kind not in ("menu", "gather", "transfer", "transfer_user"):
+		if kind not in ("menu", "gather", "transfer", "transfer_user", "dial_extension"):
 			raise GraphError("Unsupported simulation step.")
 		# Match the real runner: unknown menu digits fall through only if
 		# a default edge exists; a claimed transfer terminates IVR ownership.
@@ -74,6 +74,8 @@ def simulate_graph(graph, outcomes, now, resolve, team_exists, user_exists=lambd
 				(engine.current, "digit:" + digit) in engine.edges or (engine.current, "default") in engine.edges} | {"max_retries"})
 		elif kind == "gather":
 			options = ["default", "max_retries"]
+		elif kind=="dial_extension":
+			options=["completed","no_answer","max_retries"]
 		else:
 			options = ["completed", "no_answer"]
 		if index == len(outcomes):
@@ -82,6 +84,6 @@ def simulate_graph(graph, outcomes, now, resolve, team_exists, user_exists=lambd
 		index += 1
 		if value not in options:
 			raise GraphError("Invalid simulation outcome for " + kind + ".")
-		if kind in ("transfer", "transfer_user") and value == "completed":
+		if kind in ("transfer", "transfer_user", "dial_extension") and value == "completed":
 			return {"status": "handed_off", "trace": trace}
 		engine.advance(value)

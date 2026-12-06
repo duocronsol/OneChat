@@ -24,6 +24,7 @@
           <Button size="sm" variant="ghost" :label="__('Cancel')" @click="editing=null" />
         </div>
         <Button v-else size="sm" variant="ghost" :label="__('Edit extension')" @click="edit(row)" />
+        <Button v-if="externalReady&&row.extension" size="sm" :variant="row.external_dialable?'subtle':'outline'" :label="row.external_dialable?__('External IVR: on'):__('External IVR: off')" :aria-pressed="!!row.external_dialable" :disabled="saving" @click="toggleExternal(row)" />
       </template>
     </div>
   </section>
@@ -34,7 +35,7 @@ import { Avatar, Badge, Button, ErrorMessage, FormControl, call } from 'frappe-u
 import { translate as __ } from '@/translation'
 import { errorMessage } from '@/utils/format'
 import {callPresence} from '@/utils/callPresence'
-const callingReady=ref(false)
+const callingReady=ref(false),externalReady=ref(false)
 const rows = ref([]), admin = ref(false), loading = ref(false), saving = ref(false), error = ref('')
 const query = ref(''), editing = ref(null), number = ref('')
 const filtered = computed(() => {
@@ -46,8 +47,8 @@ async function load() {
   loading.value=true;error.value=''
   try {
     const result=await call('onechat.calling.extensions.directory')
-    rows.value=result.rows || [];admin.value=!!result.admin;callingReady.value=!!result.calling_ready
-  } catch(e) {rows.value=[];admin.value=false;callingReady.value=false;error.value=errorMessage(e)}
+    rows.value=result.rows || [];admin.value=!!result.admin;callingReady.value=!!result.calling_ready;externalReady.value=!!result.external_dialable_supported
+  } catch(e) {rows.value=[];admin.value=false;callingReady.value=false;externalReady.value=false;error.value=errorMessage(e)}
   finally {loading.value=false}
 }
 function edit(row) {editing.value=row.user;number.value=row.extension || ''}
@@ -59,6 +60,12 @@ async function save(row) {
     editing.value=null;await load()
   } catch(e) {error.value=errorMessage(e)}
   finally {saving.value=false}
+}
+async function toggleExternal(row){
+  if(saving.value||!admin.value||!externalReady.value)return
+  saving.value=true;error.value=''
+  try{await call('onechat.calling.extensions.set_external_dialable',{user:row.user,enabled:row.external_dialable?0:1});await load()}
+  catch(e){error.value=errorMessage(e)}finally{saving.value=false}
 }
 onMounted(load)
 </script>

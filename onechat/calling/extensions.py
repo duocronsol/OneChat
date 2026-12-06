@@ -118,22 +118,25 @@ def directory():
         return {"rows":[], "admin":False, "calling_ready":False}
     from onechat.calling.call_presence import busy_users, presence
     busy = busy_users()
+    admin=is_admin()
+    external_ready=frappe.db.has_column(DOCTYPE,"external_dialable")
     rows = []
     for row in frappe.get_all("OneChat User",filters={"enabled":1},
             fields=["user","full_name","availability"],order_by="full_name asc",
             limit_page_length=0):
         if not registered(row.user):
             continue
-        fields=frappe.db.get_value(DOCTYPE,row.user,["extension","internal_dnd"],as_dict=True)
+        fields=frappe.db.get_value(DOCTYPE,row.user,["extension","internal_dnd",*(["external_dialable"] if admin and external_ready else [])],as_dict=True)
         dnd=bool(fields and fields.internal_dnd)
         number=fields.extension if fields else None
         rows.append({"user":row.user,"name":row.full_name or row.user,
                      "extension":number,"availability":row.availability,
                      "call_presence":presence(row.availability,dnd,row.user in busy),
                      "self":row.user==frappe.session.user,
-                     **({"internal_dnd":dnd} if row.user==frappe.session.user else {})})
+                     **({"internal_dnd":dnd} if row.user==frappe.session.user else {}),
+                     **({"external_dialable":bool(fields and fields.get("external_dialable"))} if admin and external_ready else {})})
     from onechat.calling.internal_signal import ready
-    return {"rows":rows,"admin":is_admin(),"calling_ready":bool(ready() and registered(frappe.session.user))}
+    return {"rows":rows,"admin":admin,"external_dialable_supported":bool(admin and external_ready),"calling_ready":bool(ready() and registered(frappe.session.user))}
 
 
 @frappe.whitelist(methods=["POST"])
@@ -161,3 +164,30 @@ def set_internal_dnd(enabled):
         doc.internal_dnd=int(value)
         doc.save(ignore_permissions=True)
     return {"internal_dnd":bool(doc.internal_dnd)}
+
+@frappe.whitelist(methods=["POST"])
+def set_external_dialable(user:str, enabled):
+    from onechat.workspace.session import require_admin
+    from onechat.calling.call_presence import parse_flag
+    require_admin()
+    try:
+        value=parse_flag(enabled)
+    except ValueError:
+        frappe.throw(_("Choose a valid external extension setting."))
+    if not frappe.db.has_column(DOCTYPE,"external_dialable"):
+        frappe.throw(_("External extension routing requires a site update."))
+    lock_agent(user)
+    doc=frappe.get_doc(DOCTYPE,user,for_update=True)
+    if bool(doc.external_dialable)!=value:
+        doc.external_dialable=int(value)
+        doc.save(ignore_permissions=True)
+    return {"external_dialable":bool(doc.external_dialable)}
+
+
+def external_target(extension):
+    """Trusted IVR-only resolver; do not expose an unauthenticated lookup API."""
+    if not isinstance(extension,str) or not PATTERN.fullmatch(extension):
+        return None
+    if not frappe.db.table_exists(DOCTYPE) or not frappe.db.has_column(DOCTYPE,"external_dialable"):
+        return None
+    return frappe.db.get_value(DOCTYPE,{"extension":extension,"external_dialable":1},"user",for_update=True)

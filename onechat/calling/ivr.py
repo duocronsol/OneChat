@@ -235,6 +235,20 @@ class Transport:
 		frappe.db.commit()
 		return True
 
+	def queue_extension(self, extension, seconds):
+		from onechat.calling.extensions import external_target
+		# Resolve under the same durable call lock; extension row lock keeps
+		# reallocation and opt-out from racing the admission decision.
+		doc=lock(self.name)
+		if not doc or doc.status!="IVR" or not doc.contact:
+			frappe.db.rollback()
+			return False
+		user=external_target(extension)
+		if not user:
+			frappe.db.rollback()
+			return False
+		return self.queue_user(user,seconds)
+
 	def claimed(self):
 		row = self.status()
 		return True if row and row.first_agent_at else None

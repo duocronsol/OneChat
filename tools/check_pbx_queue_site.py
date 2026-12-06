@@ -1,0 +1,72 @@
+"""Disposable schema checks, synthetic records only, no media or provider I/O."""
+from unittest.mock import patch
+import secrets
+import frappe
+from frappe.utils import now_datetime,add_to_date
+from check_isolated_security_site import SITE,fixture_agents,insert
+from onechat.calling import queue_redirect as q,agent,extensions,ledger,reservations
+from onechat.inbox import visibility
+
+def deny(fn):
+    try:fn()
+    except frappe.PermissionError:return
+    raise AssertionError("Expected permission denial")
+
+def run():
+    assert frappe.local.site==SITE and frappe.session.user=="Administrator"
+    assert not frappe.db.count("OneChat User") and q.ready()
+    tables=("User","Has Role","OneChat User","OneChat Account","OneChat Contact","OneChat Voice Call","OneChat Extension","OneChat Team","OneChat Team Member")
+    counts={dt:frappe.db.count(dt) for dt in tables}
+    tag="fixture-"+secrets.token_hex(8)
+    name=secrets.token_hex(32)
+    try:
+        fixture_agents()
+        a,b,c=visibility.app_users()[:3]
+        account=insert("OneChat Account",tag+"-account",account_name=tag,status="Active",channel="WhatsApp",phone_id="fixture-phone",voice_enabled=1)
+        contact=insert("OneChat Contact",tag+"-contact",contact_name=tag,channel="WhatsApp",whatsapp_account=account,disable=0)
+        team=insert("OneChat Team",tag+"-team",team_name=tag)
+        insert("OneChat Team Member",tag+"-member",parent=team,parenttype="OneChat Team",parentfield="members",idx=1,user=c)
+        frappe.local.onechat_visibility_mode=visibility.ALL
+        frappe.local.onechat_account_teams={}
+        now=now_datetime()
+        deadline=add_to_date(now,seconds=110)
+        insert(ledger.CALL,name,call_key=name,account=account,call_id=tag,phone_id="fixture-phone",peer="fixture",contact=contact,status="Queued",prepared=1,provider_accepted=1,queue_user=a,queue_since=now,started_at=now,answer_deadline=deadline,queue_source="IVR",assign_on_connect=1)
+        with patch("onechat.calling.notify.incoming") as notify,patch.object(frappe,"publish_realtime"):
+            frappe.set_user(a)
+            assert agent.visible(frappe.get_doc(ledger.CALL,name))
+            assert b in [r["user"] for r in q.choices(name)["agents"]]
+            assert any(r["name"]==name and r["can_redirect"] for r in agent.calls()["rows"])
+            assert q.redirect(name,"agent",b)=={"ok":True}
+            assert not any(r["name"]==name for r in agent.calls()["rows"])
+            deny(lambda:q.redirect(name,"agent",c))
+            frappe.set_user(b)
+            assert a not in [r["user"] for r in q.choices(name)["agents"]]
+            assert team in q.choices(name)["teams"]
+            assert q.redirect(name,"team",team)=={"ok":True}
+            doc=frappe.get_doc(ledger.CALL,name)
+            assert doc.queue_team==team and not doc.queue_user
+            assert str(doc.answer_deadline)==str(deadline) and str(doc.queue_since)==str(now)
+            assert doc.queue_source=="IVR" and not doc.assign_on_connect
+            assert len(q.audit(doc))==2 and not reservations.eligible_for_transfer(doc,a) and not reservations.eligible_for_transfer(doc,b)
+            assert "queue_redirect_log" not in agent.public(doc)
+            assert notify.call_count==2
+            frappe.set_user(c)
+            assert agent.visible(doc) and reservations.eligible_for_transfer(doc,c)
+            deny(lambda:q.redirect(name,"agent",a))
+            print("Real queue ACL, agent and team redirect, deadline/audit, stale claimant denial PASS")
+            frappe.set_user("Administrator")
+            number=extensions.assign(a)
+            assert extensions.external_target(number) is None
+            assert extensions.set_external_dialable(a,1)["external_dialable"]
+            assert extensions.external_target(number)==a
+            frappe.set_user(b)
+            deny(lambda:extensions.set_external_dialable(a,0))
+            frappe.set_user("Administrator")
+            assert not extensions.set_external_dialable(a,0)["external_dialable"]
+            assert extensions.external_target(number) is None
+            print("Real extension opt-in and admin enforcement PASS")
+    finally:
+        frappe.set_user("Administrator")
+        frappe.db.rollback()
+    assert all(frappe.db.count(dt)==n for dt,n in counts.items())
+    print("Synthetic rows rolled back PASS")

@@ -98,6 +98,10 @@ def ensure_capacity(user, name):
 
 def eligible_for_transfer(doc, user):
 	from onechat.calling.direct_agent import target_matches
+	from onechat.calling.queue_redirect import audit, current_history
+	history = audit(doc) if getattr(doc,"queue_redirect_log",None) else []
+	if history is None or any(row.get("from")==user for row in current_history(doc,history)):
+		return False
 	return target_matches(doc, user) and not (getattr(doc, "queue_source", None) == "Transfer"
 		and getattr(doc, "last_transfer_agent", None) == user)
 

@@ -86,6 +86,16 @@ def validate_publish(graph, team_exists, flow_exists, user_exists=lambda _: Fals
 			if set(config) - {"user", "timeout", "assign_on_connect"} or not user_exists(text_value(config, "user", 140)):
 				raise GraphError("Choose a registered and authorized OneChat agent.")
 			bounded_int(config, "timeout", 5, 120, 30)
+		if kind == "dial_extension":
+			if set(config)-{"prompt","timeout","retries","queue_timeout"}:
+				raise GraphError("Invalid extension dialing configuration.")
+			text_value(config,"prompt")
+			bounded_int(config,"timeout",1,60,10)
+			bounded_int(config,"retries",0,3,1)
+			bounded_int(config,"queue_timeout",5,120,30)
+			ports={e.get("condition","default") for e in graph["edges"] if e["from"]==node["id"]}
+			if "default" not in ports and not {"max_retries","no_answer"}<=ports:
+				raise GraphError("Connect both extension failure paths or a default fallback.")
 		if kind == "goto_flow" and not flow_exists(text_value(config, "flow", 140)):
 			raise GraphError("Destination flow is unavailable.")
 		if kind == "timing":

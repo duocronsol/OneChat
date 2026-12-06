@@ -7,7 +7,7 @@ This is an original implementation; it does not execute calls.
 from collections import defaultdict
 
 NODE_TYPES = frozenset(
-	{"greeting", "menu", "gather", "http_callback", "transfer", "transfer_user", "goto_flow", "timing", "hangup", "continue_chat"}
+	{"greeting", "menu", "gather", "http_callback", "transfer", "transfer_user", "dial_extension", "goto_flow", "timing", "hangup", "continue_chat"}
 )
 TERMINAL = frozenset({"goto_flow", "hangup", "continue_chat"})
 MAX_NODES = 200
@@ -19,6 +19,7 @@ OUTPUTS = {
 	"http_callback": {"default", "http:2xx", "http:non2xx"},
 	"transfer": {"default", "completed", "no_answer", "abandoned"},
 	"transfer_user": {"default", "no_answer"},
+	"dial_extension": {"default", "no_answer", "max_retries"},
 	"timing": {"default", "in_hours", "out_of_hours"},
 }
 DIGITS = frozenset("0123456789*#")

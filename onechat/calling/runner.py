@@ -120,6 +120,43 @@ def run_graph(graph, transport, resolve_flow=None, *, clock=time.monotonic, slee
 					break
 			engine.advance(outcome)
 			continue
+		if kind == "dial_extension":
+			queued=False
+			started=None
+			for _ in range(cfg.get("retries",1)+1):
+				alive()
+				transport.digits()
+				prompt(cfg["prompt"])
+				collected=""
+				def extension_ready():
+					nonlocal collected
+					for digit in transport.digits():
+						if digit not in "0123456789":
+							return False
+						collected+=digit
+						if len(collected)>4:
+							return False
+					return collected if len(collected)==4 else None
+				value=wait(cfg.get("timeout",10),extension_ready)
+				collected=""
+				if not value:
+					continue
+				started=clock()
+				seconds=min(cfg.get("queue_timeout",30),max(0,deadline-started))
+				if seconds<=0:
+					raise CallStopped()
+				queued=transport.queue_extension(value,seconds)
+				value=None
+				if queued:
+					break
+			if not queued:
+				engine.advance("max_retries")
+				continue
+			result=wait(max(0,started+seconds-clock()),transport.claimed)
+			if result or not transport.unqueue():
+				return "handed_off"
+			engine.advance("no_answer")
+			continue
 		if kind in ("transfer", "transfer_user"):
 			# Claim is the handoff boundary: the agent owns the call from here.
 			# If nobody claims, follow the published no-answer edge.

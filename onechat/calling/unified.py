@@ -20,6 +20,7 @@ KINDS = {
     "voice_timing": "timing",
     "voice_transfer": "transfer",
     "voice_transfer_user": "transfer_user",
+    "voice_dial_extension": "dial_extension",
     "voice_hangup": "hangup",
     "voice_continue_chat": "continue_chat",
     "voice_jump": "goto_flow",
