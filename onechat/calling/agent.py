@@ -43,9 +43,11 @@ def calls(contact=None):
 	guard()
 	if contact:
 		visibility.check(contact)
+	from onechat.calling import queue_redirect
+	redirect_ready = queue_redirect.ready()
 	rows = frappe.get_all(CALL, filters={"contact": contact} if contact else {
 		"status": ["in", ["Ringing", "Queued", "Connected", "Held"]], "creation": [">", add_to_date(now_datetime(), hours=-2)]},
-		fields=["name", "contact", "account", "status", "agent", "started_at", "ended_at", "prepared", "queue_team", "queue_user", "queue_since", "answer_deadline", "queue_source", "reservation_owner", "reservation_until", "last_transfer_agent", "handoff_count", "transfer_count", "last_handoff_at"],
+		fields=["name", "contact", "account", "status", "agent", "started_at", "ended_at", "prepared", "queue_team", "queue_user", "queue_since", "answer_deadline", "queue_source", "reservation_owner", "reservation_until", "last_transfer_agent", "handoff_count", "transfer_count", "last_handoff_at", *(["provider_accepted","queue_redirect_log"] if redirect_ready else [])],
 		order_by="creation desc", limit_page_length=100)
 	from onechat.calling.offers import may_answer
 	out = []
@@ -66,6 +68,8 @@ def calls(contact=None):
 			if (not conflict or row.queue_user == frappe.session.user) and may_answer(row, frappe.session.user, now):
 				item["can_answer"] = not conflict
 				item["waiting_for_you"] = bool(conflict and row.queue_user == frappe.session.user)
+		item["can_redirect"] = bool(redirect_ready and queue_redirect.can_redirect(row, frappe.session.user, now, schema_ready=True))
+		item["remaining_seconds"] = max(0, int((get_datetime(row.answer_deadline)-now).total_seconds())) if row.status in reservations.WAITING and row.answer_deadline else None
 		item["wait_seconds"] = max(0, int((now - get_datetime(row.queue_since or row.started_at)).total_seconds())) if row.status in reservations.WAITING and (row.queue_since or row.started_at) else None
 		out.append(item)
 	return {"enabled": enabled(), "rows": out}

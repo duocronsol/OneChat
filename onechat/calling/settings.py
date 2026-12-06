@@ -154,7 +154,7 @@ def prompt_asset_readiness(live, media_state, graphs):
     for graph in graphs.values():
         for node in graph["nodes"]:
             cfg = node.get("config", {})
-            if node["type"] in ("greeting", "menu", "gather", "hangup") and cfg.get("prompt"):
+            if node["type"] in ("greeting", "menu", "gather", "dial_extension", "hangup") and cfg.get("prompt"):
                 prompts.add(cfg["prompt"])
             if node["type"] == "continue_chat":
                 prompts.add(PROMPT)

@@ -1603,3 +1603,27 @@ blind/attended transfer, real conference and direct IVR extension dialing.
 481 standalone Python tests, 67 frontend checks and production PWA build
 passed. Real two-agent plus WhatsApp handset reproduction, browser/mobile
 visual acceptance and exact original disconnect cause remain unverified.
+
+### TEL-09/12/19 — directed queue redirect and direct IVR extension routing
+Authorized target of a prepared, provider-accepted, unclaimed personal
+queue may redirect to eligible named agent or team. The call row and
+current agent are locked; no media detach, no deadline extension, no
+source change, no assignment side effect. Private bounded redirect audit
+excludes visited agents in the same queue epoch; new explicit IVR fallback
+retains its own routing policy. Previous target receives no new private
+projection. Queue rows expose authorized redirect capability and remaining
+seconds, personal filter, destination dialog and local cross-transport
+answer guard. Additive schema; old schema hides redirect action.
+Native Dial agent extension node has bounded exact numeric collection,
+retries, queue duration and explicit unavailable/no-answer fallbacks.
+Administrator-only per-extension external dialing opt-in defaults off,
+resolver is private and exact, and queue admission reuses existing matched
+contact, account, agent registration and visibility checks. Busy eligible
+agents remain queued under current single-call capacity policy. No raw
+digits persisted to flow/trace; static prompt readiness and simulator
+updated. No provider activation or media architecture changes.
+492 standalone Python / 67 frontend tests, production PWA build and
+real disposable schema, redirection ACL/deadline/audit/stale target and
+extension opt-in checks passed. Synthetic fixture rows rolled back.
+Live provider/handset and visual UAT pending. Hold-and-switch, active
+internal transfer and conference remain gated on multi-leg media work.

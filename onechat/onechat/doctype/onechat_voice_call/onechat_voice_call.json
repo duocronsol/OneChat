@@ -52,7 +52,8 @@
   "caller_ice_state",
   "caller_peer_state",
   "assign_on_connect",
-  "assignment_outcome"
+  "assignment_outcome",
+  "queue_redirect_log"
  ],
  "fields": [
   {
@@ -428,6 +429,14 @@
    "options": "\nAssigned\nAlready assigned\nIneligible\nResolved",
    "hidden": 1,
    "read_only": 1
+  },
+  {
+   "fieldname": "queue_redirect_log",
+   "label": "Private queue redirect audit",
+   "fieldtype": "Long Text",
+   "read_only": 1,
+   "no_copy": 1,
+   "hidden": 1
   }
  ],
  "permissions": [
@@ -438,5 +447,6 @@
  ],
  "sort_field": "creation",
  "sort_order": "DESC",
- "track_changes": 0
+ "track_changes": 0,
+ "modified": "2026-12-06 11:00:00.000000"
 }

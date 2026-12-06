@@ -214,3 +214,16 @@ second call. Current single-call capacity guard remains intact until the
 multi-leg release gate. Hold/resume already exists in expanded internal
 call panel; it does not currently release capacity. No provider activation
 or new media topology is implied by this increment.
+
+### TEL-09/12/19 directed queue and extension increment
+Unclaimed prepared provider-accepted personal WhatsApp queue supports
+explicit authorized agent/team redirection without ending the current call,
+resetting deadline, changing IVR source or assigning the contact. Bounded
+private audit, same-queue loop prevention, stale/leased/expired denial,
+queue countdown/filter and target dialog implemented. Native Dial agent
+extension node collects four digits and uses an admin-approved exact
+site-local extension, existing account/contact ACL and bounded fallback.
+New permission defaults off. Offline compiler/runtime/simulator, 492 Python,
+67 frontend tests, production build and disposable schema/ACL checks passed.
+Actual handset behavior and UI acceptance pending; not multi-call capacity,
+internal active transfer, attended handoff or conference implementation.
