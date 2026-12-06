@@ -1564,3 +1564,12 @@ channel-filter checks passed. Synthetic data rolled back. No schema,
 provider or routing activation changes. Browser interaction acceptance
 pending. Actual community/topic hierarchy and live mobile routing remain
 open; this is an incremental native capability release.
+
+### UNI-05 native unread consistency — 2026-12-06
+System-originated call activities without a participant identity now count
+consistently in the native Inbox unread filter, grouped totals, and explicit
+mark-unread action, matching the existing conversation badge. Preserve
+membership and join/read boundaries; no provider or schema changes.
+480 isolated Python tests, 64 frontend tests, and disposable database
+unread/filter/count/mark-read/mark-unread/nonmember/discovery regression
+passed. All synthetic fixture rows rolled back; no real call was placed.
