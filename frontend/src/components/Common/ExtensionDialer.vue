@@ -1,16 +1,16 @@
 <template>
   <Teleport to="body">
-    <div v-if="open && !minimized && !internal.active.value" class="fixed bottom-4 right-4 z-[55] flex max-h-[calc(100dvh-2rem)] max-w-[calc(100vw-2rem)] flex-col overflow-hidden rounded-xl border border-outline-gray-2 bg-surface-base shadow-xl sm:bottom-6 sm:right-6" role="region" :aria-label="__('Softphone')">
+    <div v-if="open && !minimized" class="fixed z-[61] flex max-w-[calc(100vw-2rem)] flex-col overflow-hidden rounded-xl border border-outline-gray-2 bg-surface-base shadow-xl" :class="inCall?'top-16 right-4 max-h-[min(48dvh,440px)] md:top-auto md:bottom-6 md:right-[360px] md:max-h-[calc(100dvh-2rem)]':'bottom-4 right-4 max-h-[calc(100dvh-2rem)] sm:bottom-6 sm:right-6'" role="region" :aria-label="__('Softphone')">
       <header class="flex h-12 shrink-0 items-center gap-1 border-b px-3">
         <span class="lucide-phone size-4 text-ink-gray-6" aria-hidden="true" />
-        <p class="min-w-0 flex-1 truncate text-base font-medium">{{ __('Softphone') }}</p>
+        <p class="min-w-0 flex-1 truncate text-base font-medium">{{ inCall?__('In-call phonebook'):__('Softphone') }}</p>
         <Badge v-if="ownExtension" :label="ownExtension" :title="__('Your extension')" />
-        <Button variant="ghost" icon="lucide-book-user" :label="__('Phonebook')" :tooltip="__('Phonebook')" :aria-expanded="book" @click="book=!book" />
-        <Button variant="ghost" icon="lucide-minus" :label="__('Minimize')" :tooltip="__('Minimize')" @click="minimized=true" />
+        <Button v-if="!inCall" variant="ghost" icon="lucide-book-user" :label="__('Phonebook')" :tooltip="__('Phonebook')" :aria-expanded="book" @click="book=!book" />
+        <Button v-if="!inCall" variant="ghost" icon="lucide-minus" :label="__('Minimize')" :tooltip="__('Minimize')" @click="minimized=true" />
         <Button variant="ghost" icon="lucide-x" :label="__('Close dialer')" @click="close" />
       </header>
       <div class="flex min-h-0 flex-1 overflow-auto">
-        <section class="w-[292px] shrink-0 p-4" :class="book?'hidden md:block':''">
+        <section v-if="!inCall" class="w-[292px] shrink-0 p-4" :class="book?'hidden md:block':''">
           <div v-if="ownAgent" class="mb-3 flex items-center justify-between gap-2 rounded-6 bg-surface-gray-2 p-2">
             <div class="min-w-0"><p class="text-xs font-medium">{{ __('Do not disturb') }}</p><p class="text-2xs text-ink-gray-5">{{ __('Incoming internal calls only') }}</p></div>
             <Button size="sm" :variant="ownAgent.internal_dnd?'solid':'subtle'" :label="ownAgent.internal_dnd?__('On'):__('Off')" :aria-pressed="!!ownAgent.internal_dnd" :loading="dndBusy" @click="toggleDnd"/>
@@ -47,9 +47,9 @@
           <Button v-if="selectedExternal||(collaborationReady&&target&&!target.self)" class="mt-2 w-full" variant="subtle" icon-left="lucide-message-circle" :label="__('Open conversation')" :loading="opening" @click="openConversation" />
         </section>
         <Transition name="book">
-          <aside v-if="book" class="flex w-[min(340px,calc(100vw-2rem))] shrink-0 flex-col gap-2 border-l p-3" :aria-label="__('Phonebook')">
+          <aside v-if="book||inCall" class="flex w-[min(340px,calc(100vw-2rem))] shrink-0 flex-col gap-2 border-l p-3" :aria-label="__('Phonebook')">
             <div class="flex items-center gap-1">
-              <Button class="md:hidden" variant="ghost" icon="lucide-arrow-left" :label="__('Back to dial pad')" @click="book=false" />
+              <Button v-if="!inCall" class="md:hidden" variant="ghost" icon="lucide-arrow-left" :label="__('Back to dial pad')" @click="book=false" />
               <p class="flex-1 text-sm font-medium">{{ __('Phonebook') }}</p>
               <Button variant="ghost" icon="lucide-refresh-cw" :label="__('Refresh')" :loading="loading||externalBusy" @click="refreshBook" />
             </div>
@@ -61,21 +61,21 @@
             <div class="min-h-32 max-h-[min(360px,50dvh)] overflow-auto">
               <template v-if="mode==='Internal'">
                 <div v-for="row in internalRows" :key="row.user" class="flex items-center gap-2 rounded-6 p-2 hover:bg-surface-gray-2">
-                  <button type="button" class="flex min-w-0 flex-1 items-center gap-2 text-left" @click="selectInternal(row)">
+                  <button type="button" class="flex min-w-0 flex-1 items-center gap-2 text-left" :disabled="inCall||row.self" @click="selectInternal(row)">
                     <Avatar :label="row.name" size="md"/>
-                    <div class="min-w-0 flex-1"><p class="truncate text-sm font-medium">{{ row.name }} <span v-if="row.self">({{ __('You') }})</span></p><p class="flex items-center gap-1 text-xs text-ink-gray-5"><span class="size-1.5 rounded-full" :class="callPresence(row)==='Available'?'bg-surface-green-5':callPresence(row)==='Busy'?'bg-red-500':'bg-surface-gray-5'" />{{ __(callPresence(row)) }} · {{ row.extension }}</p></div>
+                    <div class="min-w-0 flex-1"><p class="truncate text-sm font-medium">{{ row.name }} <span v-if="row.self">({{ __('You') }})</span></p><p class="flex items-center gap-1 text-xs text-ink-gray-5"><span class="size-1.5 rounded-full" :class="callPresence(row)==='Available'?'bg-surface-green-5':callPresence(row)==='Busy'?'bg-red-500':'bg-surface-gray-5'" />{{ __(callPresence(row)) }} · {{ row.extension }}</p><p v-if="participantLabel(row,internal.active.value)" class="truncate text-xs text-ink-gray-6">{{ __(participantLabel(row,internal.active.value)) }}</p></div>
                   </button>
-                  <Button variant="ghost" icon="lucide-phone" :label="internal.enabled.value?__('Call agent'):__('Select extension to dial')" :disabled="row.self||!canCallAgent(row)" :tooltip="__(presenceMessage(row)||'Call agent')" @click="dialAgent(row)" />
+                  <Button v-if="!inCall" variant="ghost" icon="lucide-phone" :label="internal.enabled.value?__('Call agent'):__('Select extension to dial')" :disabled="row.self||!canCallAgent(row)" :tooltip="__(presenceMessage(row)||'Call agent')" @click="dialAgent(row)" />
                 </div>
                 <p v-if="!internalRows.length&&!loading" class="p-3 text-sm text-ink-gray-5">{{ __('No matching agents') }}</p>
               </template>
               <template v-else>
                 <div v-for="row in externalRows" :key="row.name" class="flex items-center gap-2 rounded-6 p-2 hover:bg-surface-gray-2">
-                  <button type="button" class="flex min-w-0 flex-1 items-center gap-2 text-left" @click="selectExternal(row)">
+                  <button type="button" class="flex min-w-0 flex-1 items-center gap-2 text-left" :disabled="inCall" @click="selectExternal(row)">
                     <Avatar :label="row.label" size="md"/>
                     <div class="min-w-0 flex-1"><p class="truncate text-sm font-medium">{{ row.label }}</p><p class="truncate text-xs text-ink-gray-5">{{ row.number||row.username||__('No phone number') }} · {{ row.channel }}</p></div>
                   </button>
-                  <Button variant="ghost" icon="lucide-phone" :label="__('Select contact to dial')" @click="selectExternal(row)" />
+                  <Button v-if="!inCall" variant="ghost" icon="lucide-phone" :label="__('Select contact to dial')" @click="selectExternal(row)" />
                 </div>
                 <p v-if="!externalRows.length&&!externalBusy" class="p-3 text-sm text-ink-gray-5">{{ __('No matching contacts') }}</p>
                 <Button v-if="externalNext!==null" class="w-full" variant="ghost" :label="__('Load more')" :loading="externalBusy" @click="loadExternal(true)" />
@@ -97,7 +97,7 @@ import {useInternalCall} from '@/composables/useInternalCall'
 import {Avatar,Badge,Button,ErrorMessage,FormControl,call} from 'frappe-ui'
 import {exactExtension,normalizeExtension} from '@/utils/extensionDialer'
 import {readinessLabel} from '@/utils/internalCallReadiness'
-import {callPresence,canCallAgent,presenceMessage} from '@/utils/callPresence'
+import {callPresence,canCallAgent,presenceMessage,participantLabel} from '@/utils/callPresence'
 import {reconcileRows,accessFailure} from '@/utils/stableRefresh'
 import {errorMessage} from '@/utils/format'
 import {translate as __} from '@/translation'
@@ -107,13 +107,14 @@ const digits=['1','2','3','4','5','6','7','8','9']
 const number=ref(''), rows=ref([]), loading=ref(false), error=ref(''), minimized=ref(false),book=ref(false),mode=ref('Internal'),query=ref('')
 const collaborationReady=ref(false),opening=ref(false),selectedExternal=ref(null)
 const externalRows=ref([]),externalNext=ref(null),externalBusy=ref(false),externalError=ref('')
+const inCall=computed(()=>!!internal.active.value)
 const ownAgent=computed(()=>rows.value.find(r=>r.self))
 const ownExtension=computed(()=>ownAgent.value?.extension)
 const dndBusy=ref(false)
 let presenceTimer
 const target=computed(()=>exactExtension(rows.value,number.value))
 const canDial=computed(()=>internal.enabled.value&&!internal.busy.value&&!internal.active.value&&!selectedExternal.value&&canCallAgent(target.value))
-async function dial(){if(!canDial.value)return;await internal.start(target.value.extension);if(internal.active.value){minimized.value=true;router.push({name:'InternalConversations',params:{thread:internal.active.value.thread}})}else error.value=internal.error.value}
+async function dial(){if(!canDial.value)return;await internal.start(target.value.extension);if(internal.active.value){close();router.push({name:'InternalConversations',params:{thread:internal.active.value.thread}})}else error.value=internal.error.value}
 const internalRows=computed(()=>rows.value.filter(r=>r.extension&&[r.name,r.extension].some(v=>String(v||'').toLowerCase().includes(query.value.trim().toLowerCase()))))
 let generation=0,extGeneration=0,timer,loadingRequest=null,lastDirectoryOk=0
 async function load(silent=false){
@@ -140,8 +141,8 @@ async function loadExternal(more=false){
 }
 function refreshBook(){if(mode.value==='Internal')load();else{++extGeneration;externalBusy.value=false;loadExternal()}}
 function dialAgent(row){selectInternal(row);if(internal.enabled.value&&canDial.value)dial()}
-function selectInternal(row){if(row.self)return;selectedExternal.value=null;number.value=String(row.extension);if(window.innerWidth<768)book.value=false}
-function selectExternal(row){selectedExternal.value=row;number.value='';if(window.innerWidth<768)book.value=false}
+function selectInternal(row){if(row.self||inCall.value)return;selectedExternal.value=null;number.value=String(row.extension);if(window.innerWidth<768)book.value=false}
+function selectExternal(row){if(inCall.value)return;selectedExternal.value=row;number.value='';if(window.innerWidth<768)book.value=false}
 async function openConversation(){
   if(opening.value)return
   if(selectedExternal.value){minimized.value=true;router.push({name:'Inbox',params:{contact:selectedExternal.value.name}});return}
@@ -151,7 +152,8 @@ async function openConversation(){
 }
 function close(){open.value=false}
 watch([book,mode,query],()=>{++extGeneration;externalBusy.value=false;externalRows.value=[];externalNext.value=null;clearTimeout(timer);if(book.value&&mode.value==='External')timer=setTimeout(()=>loadExternal(),250)})
-watch(open,v=>{clearInterval(presenceTimer);if(v){minimized.value=false;load();void internal.status();presenceTimer=setInterval(()=>{if(!minimized.value&&mode.value==='Internal'&&document.visibilityState==='visible')void load(true)},15000)}else{++generation;++extGeneration;loadingRequest=null;lastDirectoryOk=0;clearTimeout(timer);number.value='';selectedExternal.value=null;book.value=false;query.value='';mode.value='Internal';rows.value=[];externalRows.value=[];loading.value=false;externalBusy.value=false;minimized.value=false;error.value='';collaborationReady.value=false}})
+watch(open,v=>{clearInterval(presenceTimer);if(v){minimized.value=false;if(inCall.value)book.value=true;load();void internal.status();presenceTimer=setInterval(()=>{if(!minimized.value&&mode.value==='Internal'&&document.visibilityState==='visible')void load(true)},15000)}else{++generation;++extGeneration;loadingRequest=null;lastDirectoryOk=0;clearTimeout(timer);number.value='';selectedExternal.value=null;book.value=false;query.value='';mode.value='Internal';rows.value=[];externalRows.value=[];loading.value=false;externalBusy.value=false;minimized.value=false;error.value='';collaborationReady.value=false}})
+watch(inCall,v=>{if(v){if(open.value)book.value=true;minimized.value=false}else if(open.value){book.value=false}})
 onBeforeUnmount(()=>{++generation;++extGeneration;clearTimeout(timer);clearInterval(presenceTimer)})
 </script>
 <style scoped>

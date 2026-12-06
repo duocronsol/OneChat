@@ -1587,3 +1587,19 @@ checks, production PWA build, disposable schema reload, private flags and
 counts, revocation/rejoin, fallback and prior unread regression passed.
 Synthetic fixtures rolled back. Timed reminders, assignments and labels
 remain separate native productivity milestones; visual UAT pending.
+
+### P0 TEL-09/12 and UX-02/05 — user PBX acceptance feedback, 2026-12-06
+Directed WhatsApp queue offers no longer disappear from the global notice
+merely because the authorized target has a conflicting active call/lease.
+Show explicit waiting notification, queue count and call-page access;
+answer remains gated by capacity and the existing deadline. Other agents,
+expired offers and unrelated busy team offers are not promoted. No change
+to queue admission, IVR deadlines or actual media ownership. In-call
+phonebook now opens beside the internal call panel with internal/external
+search and local participant-aware labels; third-party peer details are
+not exposed. Existing single-call hold/mute remains unchanged. Added
+acceptance requirements for hold-and-answer, swap, ringing redirection,
+blind/attended transfer, real conference and direct IVR extension dialing.
+481 standalone Python tests, 67 frontend checks and production PWA build
+passed. Real two-agent plus WhatsApp handset reproduction, browser/mobile
+visual acceptance and exact original disconnect cause remain unverified.

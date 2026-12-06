@@ -86,6 +86,7 @@ function answerLabel(row) {
   if (row.reservation_state === 'expired') return __('Offer expired')
   if (row.reservation_state === 'yours') return __('Your connection')
   if (row.reservation_state === 'reserved') return __('Agent connecting')
+  if (row.waiting_for_you) return __('Waiting for you — busy')
   return row.can_answer ? __('Answer') : __('Waiting for offer')
 }
 const loading = ref(false)
