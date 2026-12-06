@@ -170,14 +170,15 @@ function createVoiceCall() {
       throw err
     }finally{if(id===attempt&&epoch===mutation)busy.value=false}
   }
-  async function transfer(team) {
-    if (!active.value || busy.value || !team) return
+  async function transfer(destination, kind = "team") {
+    if (!active.value || busy.value || !destination || !["team","agent"].includes(kind)) return false
     const id = attempt
     ++mutation
     busy.value = true
     try {
-      await call(API + '.transfer', { name: active.value.name, team })
-      if (id === attempt) release()
+      await call(API + '.transfer', { name: active.value.name, ...(kind === 'agent' ? {target_user:destination} : {team:destination}) })
+      if (id === attempt) {release();return true}
+      return false
     } finally { if (id === attempt) busy.value = false }
   }
   async function heartbeat() {

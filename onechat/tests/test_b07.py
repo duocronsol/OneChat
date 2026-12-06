@@ -322,3 +322,23 @@ class TestReservations(TestCase):
 		self.assertEqual(doc.queue_source,"Transfer")
 		self.assertEqual(doc.answer_deadline,NOW+timedelta(seconds=120))
 		control.assert_called_once_with(doc,"detach_agent")
+
+	def test_individual_transfer_retains_provider_leg_and_sets_exclusive_target(self):
+		doc=row(status="Connected",agent=USER,transfer_count=0)
+		with patch.object(agent,"lock",return_value=doc),patch.object(agent,"individual_transfer_allowed",return_value=True),patch.object(agent,"control") as control,patch("onechat.calling.notify.incoming") as notify:
+			self.assertEqual(agent.transfer("call",target_user="other@example.test"),{"ok":True})
+			control.assert_called_once_with(doc,"detach_agent")
+			notify.assert_called_once_with(doc)
+		self.assertEqual(doc.queue_user,"other@example.test")
+		self.assertIsNone(doc.queue_team)
+		self.assertIsNone(doc.agent)
+		self.assertEqual(doc.status,"Queued")
+		self.assertEqual(doc.answer_deadline,NOW+timedelta(seconds=120))
+		self.assertEqual(doc.last_transfer_agent,USER)
+
+	def test_transfer_unauthorized_or_ambiguous_never_detaches(self):
+		doc=row(status="Connected",agent=USER)
+		with patch.object(agent,"lock",return_value=doc),patch.object(agent,"individual_transfer_allowed",return_value=False),patch.object(agent,"control") as control:
+			for args in ({"target_user":"other@example.test"},{"team":"T","target_user":"other@example.test"},{}):
+				with self.assertRaises(PermissionError):agent.transfer("call",**args)
+			control.assert_not_called()

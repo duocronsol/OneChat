@@ -25,13 +25,17 @@ def permission(value,now):
     if not isinstance(p,dict) or not isinstance(actions,list) or len(actions)>16:
         return unavailable
     status=p.get("status")
-    if status not in ("granted","pending","denied","expired"):
+    if status not in ("temporary","permanent","no_permission"):
         return unavailable
-    expiry=p.get("expiration_time")
+    expiry=p.get("expiration_time",p.get("expiration"))
+    if "expiration_time" in p and "expiration" in p and p["expiration_time"]!=p["expiration"]:
+        return unavailable
     if expiry is not None and (type(expiry) is not int or expiry<0):
         return unavailable
-    if status=="granted" and expiry and expiry<=now:
-        status="expired"
+    if status=="temporary" and (type(expiry) is not int or expiry<=now):
+        status="no_permission"
+    if status=="permanent" and expiry is not None:
+        return unavailable
     def allowed(name):
         rows=[row for row in actions if isinstance(row,dict) and row.get("action_name")==name]
         if len(rows)!=1 or rows[0].get("can_perform_action") is not True:return False
@@ -42,7 +46,7 @@ def permission(value,now):
             used,cap=limit.get("current_usage"),limit.get("max_allowed")
             if type(used) is not int or type(cap) is not int or used<0 or cap<1 or used>=cap:return False
         return True
-    return {"status":status,"can_call":status=="granted" and allowed("start_call"),"can_request":allowed("send_call_permission_request")}
+    return {"status":status,"can_call":status in ("temporary","permanent") and allowed("start_call"),"can_request":allowed("send_call_permission_request")}
 
 def connect_payload(number,offer,correlation):
     destination(number)

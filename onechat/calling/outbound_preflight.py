@@ -29,3 +29,22 @@ def check(account_name,contact_name):
     except Exception:
         return {"status":"unavailable","can_call":False,"can_request":False}
     return contract.permission(response,int(time.time()))
+
+@frappe.whitelist(methods=["POST"])
+def contact_permission(contact_name):
+    """Explicit, permission-scoped read from Meta. No automatic polling/sends."""
+    from onechat.workspace.session import require_app_user
+    require_app_user()
+    user=frappe.session.user
+    if not (isinstance(contact_name,str) and 0<len(contact_name)<=140
+        and visibility.can_see(contact_name,user) and can_read("OneChat Contact",contact_name,user)):
+        frappe.throw("Call permission is unavailable.",frappe.PermissionError)
+    account=frappe.db.get_value("OneChat Contact",contact_name,"whatsapp_account")
+    # Shared Redis throttle per agent/contact; never use a caller-supplied account.
+    if not account or not account_enabled(account) or not registered(user,account):
+        return {"status":"unavailable","can_call":False,"can_request":False}
+    from hashlib import sha256
+    key="onechat:outbound-check:"+sha256((user+"\n"+contact_name).encode()).hexdigest()
+    if not frappe.cache().set(frappe.cache().make_key(key),"1",ex=5,nx=True):
+        return {"status":"throttled","can_call":False,"can_request":False}
+    return check(account,contact_name)
