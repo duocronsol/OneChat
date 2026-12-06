@@ -36,7 +36,7 @@ def busy_states():
     if frappe.db.table_exists("OneChat Outbound Attempt"):
         from onechat.calling.outbound_attempts import LIVE_SQL
         for user,status in frappe.db.sql("select distinct agent,status from `tabOneChat Outbound Attempt` where status in "+LIVE_SQL):
-            merge_detail(states,user,"On call" if status=="Connected" else "Ringing" if status=="Ringing" else "Connecting")
+            merge_detail(states,user,"On call" if status=="Connected" else "On hold" if status=="Held" else "Ringing" if status=="Ringing" else "Connecting")
     if frappe.db.table_exists("OneChat Call Session"):
         held_columns=(frappe.db.has_column("OneChat Call Session","caller_held")
             and frappe.db.has_column("OneChat Call Session","callee_held"))

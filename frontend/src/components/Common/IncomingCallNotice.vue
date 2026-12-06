@@ -21,6 +21,7 @@ import { useRoute, useRouter } from 'vue-router'
 import { Button, ErrorMessage, call } from 'frappe-ui'
 import QueueRedirectDialog from '@/components/Common/QueueRedirectDialog.vue'
 import { useVoiceCall } from '@/composables/useVoiceCall'
+import { useOutboundCall } from '@/composables/useOutboundCall'
 import { useInternalCall } from '@/composables/useInternalCall'
 import { waitingCalls, waitingOnly } from '@/utils/waitingCall'
 import { useSocket } from '@/data/socket'
@@ -34,8 +35,8 @@ const count = ref(0), incoming = ref(null), error = ref(''), queueRows=ref([])
 const redirectOpen=ref(false),redirectName=ref('')
 const redirectRow=computed(()=>queueRows.value.find(r=>r.name===redirectName.value))
 const { active, busy, answer } = useVoiceCall()
-const internal=useInternalCall()
-const localBusy=computed(()=>!!(active.value||busy.value||internal.active.value||internal.busy.value))
+const internal=useInternalCall(),outbound=useOutboundCall()
+const localBusy=computed(()=>!!(active.value||busy.value||internal.active.value||internal.busy.value||outbound.active.value||outbound.busy.value))
 const waiting=computed(()=>waitingOnly(incoming.value,localBusy.value))
 let alive = true
 let loading = false,lastOk=0

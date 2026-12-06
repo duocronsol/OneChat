@@ -2,6 +2,7 @@
   <section class="flex flex-col gap-3">
     <div class="flex flex-wrap items-end gap-2">
       <h2 class="mr-auto text-base font-medium">{{ __('Call history') }}</h2>
+      <FormControl v-model="direction" type="select" :options="directions" :label="__('Direction')" />
       <FormControl v-model="days" type="select" :options="periods" :label="__('Period')" />
       <FormControl v-model="status" type="select" :options="statuses" :label="__('Status')" />
       <Button variant="subtle" icon-left="lucide-refresh-cw" :label="__('Refresh')" :loading="loading" @click="load(true)" />
@@ -18,7 +19,7 @@
     <div v-for="row in rows" :key="row.name" class="flex flex-wrap items-center gap-3 rounded-4 border border-outline-gray-2 p-3">
       <div class="min-w-0 flex-1">
         <p class="truncate text-sm font-medium">{{ row.contact }}</p>
-        <p class="text-xs text-ink-gray-5">{{ formatDateTime(row.started_at) }} · {{ row.queue_team || row.account }}</p>
+        <p class="text-xs text-ink-gray-5">{{ row.direction==='Outbound'?__('Outgoing'):__('Incoming') }} · {{ formatDateTime(row.started_at) }} · {{ row.queue_team || row.account }}</p>
         <p class="text-xs text-ink-gray-5">{{ __('Agent') }}: {{ row.agent || '—' }}</p>
         <p v-if="row.handoff_count || row.transfer_count" class="text-xs text-ink-gray-5">{{ __('Handoffs') }}: {{ row.handoff_count || 0 }} · {{ __('Transfers') }}: {{ row.transfer_count || 0 }}</p>
       </div>
@@ -27,7 +28,7 @@
         <p>{{ __('Duration') }} {{ duration(row.duration_seconds) }}</p>
         <p class="text-ink-gray-5">{{ __('Wait') }} {{ duration(row.wait_seconds) }}</p>
       </div>
-      <Button variant="ghost" size="sm" :label="__('Call journey')" :disabled="journeyLoading" @click="showJourney(row)" />
+      <Button v-if="row.direction!=='Outbound'" variant="ghost" size="sm" :label="__('Call journey')" :disabled="journeyLoading" @click="showJourney(row)" />
       <Button variant="ghost" size="sm" :label="__('Conversation')" @click="router.push({ name: 'Inbox', params: { contact: row.contact } })" />
     </div>
     <div v-if="journey" class="rounded-4 border border-outline-gray-2 p-3 text-sm">
@@ -58,10 +59,11 @@ import { Badge, Button, ErrorMessage, FormControl, call } from 'frappe-ui'
 import { formatDateTime, errorMessage } from '@/utils/format'
 import { translate as __ } from '@/translation'
 const router = useRouter()
+const direction=ref('Inbound'),directions=[{label:__('Incoming'),value:'Inbound'},{label:__('Outgoing'),value:'Outbound'}]
 const days = ref('7'), status = ref(''), start = ref(0), more = ref(false)
 const rows = ref([]), summary = ref({}), loading = ref(false), error = ref('')
 const periods = [7, 30, 90].map(value => ({ label: String(value) + ' ' + __('days'), value: String(value) }))
-const statuses = [{ label: __('All finished calls'), value: '' }, ...['Completed', 'Missed', 'Rejected', 'Failed'].map(value => ({ label: __(value), value }))]
+const statuses = computed(()=>[{ label: __('All finished calls'), value: '' }, ...['Completed',direction.value==='Outbound'?'Expired':'Missed','Rejected','Failed'].map(value=>({label:__(value),value}))])
 let generation = 0
 const journey = ref(null), journeyLoading = ref(false)
 async function showJourney(row) {
@@ -81,12 +83,13 @@ async function load(reset) {
   if (reset) start.value = 0
   loading.value = true; error.value = ''; journey.value = null; rows.value = []; summary.value = {}; more.value = false
   try {
-    const result = await call('onechat.calling.history.history', { days: Number(days.value), status: status.value || undefined, start: start.value })
+    const result = await call(direction.value==='Outbound'?'onechat.calling.outbound_history.history':'onechat.calling.history.history', { days: Number(days.value), status: status.value || undefined, start: start.value })
     if (id !== generation) return
     rows.value = result.rows; summary.value = result.summary; more.value = result.has_more
   } catch (err) { if (id === generation) error.value = errorMessage(err) }
   finally { if (id === generation) loading.value = false }
 }
 function move(delta) { start.value = Math.max(0, start.value + delta); load(false) }
+watch(direction,()=>{status.value='';load(true)})
 watch([days, status], () => load(true), { immediate: true })
 </script>

@@ -240,6 +240,9 @@
           <div v-if="cta?.type === 'voice_call'" class="-mx-2 mt-1.5 flex items-center justify-center gap-1.5 border-t border-outline-gray-2 px-2 pt-1.5 text-sm font-medium text-ink-green-6">
             <span class="lucide-phone size-3.5" aria-hidden="true" />{{ __(cta.button || 'Call now') }}
           </div>
+          <div v-if="cta?.type === 'call_permission_request'" class="-mx-2 mt-1.5 flex items-center justify-center gap-1.5 border-t border-outline-gray-2 px-2 pt-1.5 text-sm font-medium text-ink-gray-6">
+            <span class="lucide-phone size-3.5" aria-hidden="true" />{{ __('Call permission requested') }}
+          </div>
           <p v-if="cta?.footer" class="px-0.5 pt-1 text-xs text-ink-gray-5">{{ cta.footer }}</p>
           <a
             v-if="cta?.url && !linkClosed"
@@ -450,7 +453,7 @@ const cta = computed(() => {
   if (kind.value !== 'interactive' || !props.message.buttons) return null
   try {
     const spec = typeof props.message.buttons === 'string' ? JSON.parse(props.message.buttons) : props.message.buttons
-    return ['cta_url', 'voice_call'].includes(spec?.type) ? spec : null
+    return ['cta_url', 'voice_call','call_permission_request'].includes(spec?.type) ? spec : null
   } catch {
     return null
   }

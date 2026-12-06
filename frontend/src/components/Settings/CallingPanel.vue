@@ -31,6 +31,25 @@
         </div>
         <p v-if="notice" role="status" class="text-sm text-ink-green-3">{{ notice }}</p>
       </div>
+      <div class="rounded-6 border border-outline-gray-2 p-4 flex flex-col gap-3">
+        <div class="flex justify-between items-center gap-2">
+          <h4 class="font-medium">{{ __('Workline capacity') }}</h4>
+          <Button size="sm" variant="subtle" icon-left="lucide-refresh-cw" :loading="capacityLoading" :label="__('Check capacity')" @click="loadCapacity" />
+        </div>
+        <ErrorMessage :message="capacityError"/>
+        <template v-if="capacity">
+          <div class="grid grid-cols-2 gap-2 sm:grid-cols-4">
+            <div class="rounded-4 border border-outline-gray-1 p-2"><p class="text-xs text-ink-gray-5">{{ __('Incoming active') }}</p><p class="text-xl font-medium tabular-nums">{{ capacity.account.incoming }}</p></div>
+            <div class="rounded-4 border border-outline-gray-1 p-2"><p class="text-xs text-ink-gray-5">{{ __('Outgoing active') }}</p><p class="text-xl font-medium tabular-nums">{{ capacity.account.outgoing }}</p></div>
+            <div class="rounded-4 border border-outline-gray-1 p-2"><p class="text-xs text-ink-gray-5">{{ __('Media sessions') }}</p><p class="text-xl font-medium tabular-nums">{{ capacity.media.available ? capacity.media.used + ' / ' + capacity.media.limit : '—' }}</p></div>
+            <div class="rounded-4 border border-outline-gray-1 p-2"><p class="text-xs text-ink-gray-5">{{ __('IVR workers') }}</p><p class="text-xl font-medium tabular-nums">{{ capacity.queues.ivr?.workers ?? '—' }}</p></div>
+          </div>
+          <p class="text-xs text-ink-gray-5">{{ __('Media capacity is site-wide, not a Meta account limit. Active counts are for this account. This snapshot does not reserve a session or place a call.') }}</p>
+          <p v-if="capacity.media.available && capacity.media.remaining===0" class="text-sm text-ink-red-6">{{ __('Local media capacity is exhausted.') }}</p>
+          <p class="text-xs">{{ __('Preparation workers') }}: {{ capacity.queues.prepare?.workers ?? '—' }} · {{ __('Pending IVR jobs') }}: {{ capacity.queues.ivr?.pending ?? '—' }}</p>
+        </template>
+        <p v-else class="text-sm text-ink-gray-5">{{ __('Check the native media service and processing queues without calling customers.') }}</p>
+      </div>
       <div class="flex flex-col gap-3 rounded-6 border border-outline-gray-2 p-4" data-tour="calling-meta">
         <h4 class="font-medium text-ink-gray-9">{{ __('Meta calling setup') }}</h4>
         <div v-for="item in metaSteps" :key="item.label" class="flex flex-wrap items-start justify-between gap-2">
@@ -71,7 +90,7 @@
   </div>
 </template>
 <script setup>
-import { computed, onMounted, ref } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import { Badge, Button, ErrorMessage, Switch, call } from 'frappe-ui'
 import { useRouter } from 'vue-router'
 import { session } from '@/data/session'
@@ -108,6 +127,16 @@ async function testMic(){
 }
 const loading=ref(true), saving=ref(false), checking=ref(false), ready=ref(false), error=ref(''), notice=ref('')
 const features=ref({})
+const capacity=ref(null),capacityLoading=ref(false),capacityError=ref('')
+let capacityGeneration=0
+watch(()=>props.account,()=>{capacityGeneration++;capacity.value=null;capacityLoading.value=false;capacityError.value=''})
+async function loadCapacity(){
+ const current=++capacityGeneration,account=props.account
+ capacityLoading.value=true;capacityError.value=''
+ try{const row=await call('onechat.calling.capacity.snapshot',{account});if(current===capacityGeneration&&account===props.account)capacity.value=row}
+ catch{if(current===capacityGeneration){capacity.value=null;capacityError.value=__('Unable to read workline capacity.')}}
+ finally{if(current===capacityGeneration)capacityLoading.value=false}
+}
 const featureOptions=[
   {key:'voice_rotation',label:'Rotate team offers',hint:'Ring available team members in timed order.'},
   {key:'voice_reservation',label:'Exclusive answer reservation',hint:'Prevent two tabs from answering the same call.'},

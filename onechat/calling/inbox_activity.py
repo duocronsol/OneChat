@@ -33,7 +33,7 @@ def project(row):
     from onechat.calling import reviews
     return {
         "kind": "call", "name": row.name, "creation": row.started_at or row.creation,
-        "status": row.status, "channel": "WhatsApp",
+        "status": row.status, "channel": "WhatsApp", "direction": "Inbound",
         "unreviewed": reviews.is_unreviewed(row),
         "accepted_at": row.accepted_at, "first_prompt_at": row.ivr_first_prompt_at,
         "first_agent_at": row.first_agent_at, "ended_at": row.ended_at,
@@ -68,9 +68,18 @@ def timeline(contact: str):
         rows.extend(project(row) for row in batch[:LIMIT]
                     if row.contact == contact and row.account not in hidden
                     and row.queue_team not in hidden_teams and visible(row))
+    from onechat.calling import outbound_history
+    outgoing=outbound_history.rows(contact,hidden,LIMIT) if frappe.db.table_exists("OneChat Outbound Attempt") else []
+    # Prioritize active calls (both directions), then unreviewed missed
+    # calls, then chronological history. Never let outbound history bury
+    # active inbound IVR or waiting calls.
+    rows.extend(outgoing)
     # No raw counts, hidden identities, provider payloads or assignment tokens.
     # Report a page limit only from visible projected records.
     unique = list({row['name']: row for row in rows}.values())
-    selected = unique[:LIMIT]
+    def priority(row):
+        active=row["status"] in ACTIVE or (row.get("direction")=="Outbound" and row["status"] in outbound_history.PUBLIC_ACTIVE)
+        return (int(active),int(bool(row.get("unreviewed"))),str(row["creation"]),row["name"])
+    selected = sorted(unique,key=priority,reverse=True)[:LIMIT]
     selected.sort(key=lambda row: (str(row["creation"]), row["name"]), reverse=True)
     return {"rows": selected, "limited": len(unique) >= LIMIT}

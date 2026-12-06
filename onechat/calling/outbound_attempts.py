@@ -17,7 +17,7 @@ from onechat.calling.ledger import account_enabled
 from onechat.calling.outbound_events import KEY,parse
 
 DOCTYPE="OneChat Outbound Attempt"
-LIVE=("Reserved","Prepared","Queued","Dispatching","Dialing","Ringing","Connecting","Connected","Closing","Unknown")
+LIVE=("Reserved","Prepared","Queued","Dispatching","Dialing","Ringing","Connecting","Connected","Held","Closing","Unknown")
 TERMINAL=("Completed","Rejected","Failed","Expired")
 WAITING=("Dispatching","Dialing","Ringing","Connecting")
 HEARTBEAT=45
@@ -49,7 +49,10 @@ def owned(name,token):
 def public(doc,media_ready=False):
     return {"name":doc.name,"contact":doc.contact,"status":doc.status,"deadline":doc.deadline,
         "connected_at":doc.connected_at,"failure_stage":doc.failure_stage,"media_ready":bool(media_ready)}
-def save(doc):doc.save(ignore_permissions=True)
+def save(doc):
+    doc.save(ignore_permissions=True)
+    from onechat.calling.outbound_history import invalidate
+    invalidate(doc,doc.get_doc_before_save())
 def deadline(doc,seconds):doc.deadline=add_to_date(now_datetime(),seconds=seconds)
 def expired(doc):return not doc.deadline or get_datetime(doc.deadline)<=now_datetime()
 def check_scope(doc):
@@ -135,7 +138,7 @@ def dial(name,token):
     check_scope(doc)
     try:state=media(doc,"status")
     except Exception:return public(doc)
-    if state.get("agent")!="connected" or not state.get("held") or state.get("outbound") is not True:return public(doc)
+    if state.get("agent")!="connected" or state.get("held") is not True or state.get("outbound") is not True:return public(doc)
     doc.status="Queued";deadline(doc,45);save(doc)
     # Preserve inbound IVR preparation capacity. Outbound dispatch uses
     # normal short workers until dedicated outbound workers are provisioned.
@@ -212,7 +215,10 @@ def record(account,phone_id,event):
     if known and event.correlation and known!=event.correlation:return
     name=known or event.correlation
     if not name:
-        defer_status(account,phone_id,event);return
+        if event.destination and frappe.db.exists(DOCTYPE,{"account":account,"phone_id":phone_id,
+            "destination":event.destination,"status":["in",["Dispatching","Unknown","Closing"]]}):
+            defer_status(account,phone_id,event)
+        return
     doc=lock(name)
     if not doc or doc.account!=account or doc.phone_id!=phone_id:return
     # Without provider binding, correlation plus explicit destination is required.
@@ -221,8 +227,8 @@ def record(account,phone_id,event):
     if doc.status in ("Reserved","Prepared","Queued"):return
     if not bind(doc,event.call_id):return
     if event.kind in ("ended","failed","rejected"):
-        if doc.status in TERMINAL:save(doc);return
         doc.terminate_sent=1
+        if doc.status in TERMINAL:save(doc);return
         terminal="Rejected" if event.kind=="rejected" else "Failed" if event.kind=="failed" else "Completed" if doc.connected_at else "Expired"
         finalize(doc,terminal);return
     if doc.status in ("Closing","Unknown",*TERMINAL):
@@ -233,10 +239,10 @@ def record(account,phone_id,event):
             if media(doc,"outbound_answer",event.sdp).get("ok") is not True:raise SignalError("Answer unavailable.")
         except Exception:begin_close(doc,"remote_answer");return
         doc.answer_applied=1
-        if doc.status!="Connected":doc.status="Connecting"
+        if doc.status not in ("Connected","Held"):doc.status="Connecting"
     elif event.kind=="accepted":
         doc.provider_accepted=1
-        if doc.status!="Connected":doc.status="Connecting"
+        if doc.status not in ("Connected","Held"):doc.status="Connecting"
     elif event.kind=="ringing" and doc.status in ("Dispatching","Dialing"):
         doc.status="Ringing"
     save(doc)
@@ -254,12 +260,16 @@ def status(name,token):
     if expired(doc):begin_close(doc,"lease_expired");return public(doc)
     try:check_scope(doc)
     except Exception:begin_close(doc,"access_revoked");return public(doc)
-    if doc.status not in ("Connecting","Connected"):return public(doc)
+    if doc.status not in ("Connecting","Connected","Held"):return public(doc)
     try:
         state=media(doc,"status")
         connected=state.get("caller")=="connected" and state.get("agent")=="connected" and state.get("outbound_answered") is True
         if state.get("caller") in ("failed","closed","absent") or state.get("agent") in ("failed","closed","absent"):
             begin_close(doc,"media_lost");return public(doc)
+        if doc.status=="Held":
+            if state.get("held") is not True:begin_close(doc,"hold_unconfirmed")
+            elif connected:deadline(doc,HEARTBEAT);save(doc)
+            return public(doc)
         if connected and doc.answer_applied and doc.provider_accepted:
             if doc.status!="Connected" or state.get("held") is True:
                 if media(doc,"outbound_enable").get("ok") is not True:return public(doc)
@@ -269,11 +279,43 @@ def status(name,token):
     return public(doc)
 
 @frappe.whitelist(methods=["POST"])
+def command(name,token,op):
+    """Explicit hold/resume for the device owning the outbound call.
+
+    A failed or ambiguous hold closes the local media instead of reporting
+    silence without evidence. Resume requires both real peers and provider
+    acceptance. No second call admission while held.
+    """
+    doc=owned(name,token)
+    if op not in ("hold","resume"):deny()
+    if doc.status not in ("Connected","Held"):return public(doc)
+    if expired(doc):begin_close(doc,"lease_expired");return public(doc)
+    try:check_scope(doc)
+    except Exception:begin_close(doc,"access_revoked");return public(doc)
+    try:
+        state=media(doc,"status")
+        if op=="hold":
+            if state.get("held") is not True and media(doc,"hold").get("ok") is not True:
+                raise SignalError("Hold was not confirmed.")
+            if media(doc,"status").get("held") is not True:raise SignalError("Hold was not confirmed.")
+            doc.status="Held";deadline(doc,HEARTBEAT);save(doc)
+            return public(doc)
+        if not (doc.answer_applied and doc.provider_accepted and state.get("caller")=="connected" and state.get("agent")=="connected"):
+            return public(doc)
+        if media(doc,"outbound_enable").get("ok") is not True or media(doc,"status").get("held") is not False:
+            raise SignalError("Resume was not confirmed.")
+        doc.status="Connected";deadline(doc,HEARTBEAT);save(doc)
+        return public(doc,True)
+    except Exception:
+        begin_close(doc,"hold_unconfirmed" if op=="hold" else "resume_unconfirmed")
+        return public(doc)
+
+@frappe.whitelist(methods=["POST"])
 def hangup(name,token):
     doc=owned(name,token)
     if doc.status not in TERMINAL:
         if doc.status in ("Reserved","Prepared","Queued"):
-            finalize(doc,"Completed")
+            finalize(doc,"Completed","cancelled_before_dial")
         else:begin_close(doc,"agent_ended")
     return public(doc)
 
@@ -289,14 +331,18 @@ def cleanup(name):
             if str(account.phone_id)==doc.phone_id:
                 doc.terminate_sent=int(send(account,doc.provider_id,"terminate") is True)
         except Exception:pass
-    if doc.status in ("Closing","Unknown") and doc.media_closed and (doc.terminate_sent or expired(doc)):
+    if doc.status in ("Closing","Unknown") and doc.media_closed and (doc.terminate_sent or (not doc.provider_id and expired(doc))):
         doc.status="Completed" if doc.connected_at else "Expired"
         doc.ended_at=now_datetime()
+    if doc.status in ("Closing","Unknown") and expired(doc):
+        # Rate-limit cleanup retries. Known provider calls are never silently
+        # treated as finished just because the first termination timed out.
+        deadline(doc,60)
     save(doc)
 
 def sweep():
     if not ready():return
-    rows=frappe.get_all(DOCTYPE,filters={"status":["in",LIVE],"deadline":["<=",now_datetime()]},pluck="name",limit_page_length=100)
+    rows=frappe.get_all(DOCTYPE,filters={"status":["in",LIVE],"deadline":["<=",now_datetime()]},pluck="name",order_by="deadline asc",limit_page_length=100)
     rows += frappe.get_all(DOCTYPE,filters={"status":["in",TERMINAL],"media_closed":0,"modified":[">=",add_to_date(now_datetime(),minutes=-10)]},pluck="name",limit_page_length=100)
     for name in dict.fromkeys(rows):
         doc=lock(name)

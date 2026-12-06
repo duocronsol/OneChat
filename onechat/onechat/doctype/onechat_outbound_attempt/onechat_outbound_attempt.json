@@ -98,7 +98,7 @@
    "label": "Status",
    "read_only": 1,
    "no_copy": 1,
-   "options": "Reserved\nPrepared\nQueued\nDispatching\nDialing\nRinging\nConnecting\nConnected\nClosing\nCompleted\nRejected\nFailed\nExpired\nUnknown",
+   "options": "Reserved\nPrepared\nQueued\nDispatching\nDialing\nRinging\nConnecting\nConnected\nHeld\nClosing\nCompleted\nRejected\nFailed\nExpired\nUnknown",
    "reqd": 1,
    "search_index": 1
   },

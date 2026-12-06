@@ -7,10 +7,10 @@
     <div class="flex flex-col gap-2 rounded-4 border border-outline-gray-1 p-3">
       <p v-if="!rows.length" class="text-sm text-ink-gray-5">{{ __('No calls yet') }}</p>
       <div v-for="row in rows" :key="row.name" class="flex items-center gap-2">
-        <span class="lucide-phone-incoming size-4 text-ink-gray-5" aria-hidden="true" />
+        <span  :class="row.direction==='Outbound'?'lucide-phone-outgoing size-4 text-ink-gray-5':'lucide-phone-incoming size-4 text-ink-gray-5'" aria-hidden="true" />
         <div class="min-w-0 flex-1">
-          <p class="text-sm font-medium text-ink-gray-8">{{ __(row.status) }}</p>
-          <p class="truncate text-xs text-ink-gray-5">{{ formatDateTime(row.started_at) }}</p>
+          <p class="text-sm font-medium text-ink-gray-8">{{ row.direction==='Outbound'?__('Outgoing'):__('Incoming') }} · {{ __(row.status) }}</p>
+          <p class="truncate text-xs text-ink-gray-5">{{ formatDateTime(row.creation) }}</p>
         </div>
       </div>
       <Button v-if="enabled" variant="subtle" size="sm" :label="__('Open calls')" @click="router.push({ name: 'VoiceCalls' })" />
@@ -23,6 +23,7 @@ import { useRouter } from 'vue-router'
 import { Button, call } from 'frappe-ui'
 import { formatDateTime } from '@/utils/format'
 import { translate as __ } from '@/translation'
+import { session } from '@/data/session'
 const props = defineProps({ contact: { type: String, required: true } })
 const router = useRouter()
 const rows = ref([])
@@ -34,8 +35,8 @@ async function load() {
   rows.value = []
   loading.value = true
   try {
-    const data = await call('onechat.calling.agent.calls', { contact: props.contact })
-    if (id === generation) { rows.value = (data.rows || []).slice(0, 10); enabled.value = data.enabled }
+    const data = await call('onechat.calling.inbox_activity.timeline', { contact: props.contact })
+    if (id === generation) { rows.value = (data.rows || []).slice(0, 10); enabled.value = !!session.user.voice_enabled }
   } catch { if (id === generation) { rows.value = []; enabled.value = false } }
   finally { if (id === generation) loading.value = false }
 }

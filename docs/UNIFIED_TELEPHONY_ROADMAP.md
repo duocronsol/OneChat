@@ -286,3 +286,13 @@ callback-permission setting changes. Do not claim outbound conversations appear
 in unified history until projection is implemented; outbound hold/transfer,
 permission-request sends, personal mobile endpoint ringing and multi-leg
 switching remain distinct acceptance packages.
+
+TEL-28 usability increment: outgoing call activity, directional history,
+native permission request and reply invalidation, explicit outbound hold/resume,
+and admin capacity snapshot now implemented. Sources: Meta's User Call
+Permissions and Business-Initiated Calls references. Test all in controlled
+live account UAT before turning on outbound. The next acceptance gates remain
+two simultaneous customer calls, one inbound while another agent calls out,
+hold/answer/swap without cross-talk, personal WhatsApp endpoint consent/race,
+and transfer/conference media. A held outbound call still occupies its agent;
+do not bypass that fence to advertise call waiting answer support.

@@ -19,10 +19,13 @@ class Event:
     correlation:str=field(default="",repr=False)
     sdp:str=field(default="",repr=False)
 
+def bounded_rows(value):
+    return value[:100] if isinstance(value,list) else []
+
 def parse(value):
     if not isinstance(value,dict):return []
     rows=[]
-    for row in value.get("calls") or []:
+    for row in bounded_rows(value.get("calls")):
         if not isinstance(row,dict) or row.get("direction")!="BUSINESS_INITIATED":continue
         try:
             call_id=checked_id(row.get("id"))
@@ -43,14 +46,18 @@ def parse(value):
             elif row.get("event") in ("reject","failed","missed"):
                 rows.append(Event(call_id,"rejected" if row["event"]=="reject" else "failed",number,correlation))
         except (SignalError,TypeError,ValueError,AttributeError):continue
-    for row in value.get("statuses") or []:
+    for row in bounded_rows(value.get("statuses")):
         if not isinstance(row,dict) or row.get("type")!="call":continue
-        kind={"RINGING":"ringing","ACCEPTED":"accepted","REJECTED":"rejected"}.get(row.get("status"))
+        status=row.get("status")
+        if not isinstance(status,str):continue
+        kind={"RINGING":"ringing","ACCEPTED":"accepted","REJECTED":"rejected"}.get(status)
         if not kind:continue
         number=row.get("recipient_id") or ""
         if number and (not isinstance(number,str) or not NUMBER.fullmatch(number)):continue
         scoped=row.get("recipient_user_id")
         if number and isinstance(scoped,str) and NUMBER.fullmatch(scoped) and scoped!=number:continue
-        try:rows.append(Event(checked_id(row.get("id")),kind,number))
+        correlation=row.get("biz_opaque_callback_data")
+        correlation=correlation if isinstance(correlation,str) and KEY.fullmatch(correlation) else ""
+        try:rows.append(Event(checked_id(row.get("id")),kind,number,correlation))
         except SignalError:continue
     return rows[:100]

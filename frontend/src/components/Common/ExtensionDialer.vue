@@ -95,6 +95,7 @@ import {computed,ref,watch,onMounted,onBeforeUnmount} from 'vue'
 import {useRouter} from 'vue-router'
 import {useInternalCall} from '@/composables/useInternalCall'
 import {useVoiceCall} from '@/composables/useVoiceCall'
+import {useOutboundCall} from '@/composables/useOutboundCall'
 import {useSocket} from '@/data/socket'
 import {Avatar,Badge,Button,ErrorMessage,FormControl,call} from 'frappe-ui'
 import {exactExtension,normalizeExtension} from '@/utils/extensionDialer'
@@ -104,12 +105,12 @@ import {reconcileRows,accessFailure} from '@/utils/stableRefresh'
 import {errorMessage} from '@/utils/format'
 import {translate as __} from '@/translation'
 const open=defineModel('open',{type:Boolean,default:false})
-const router=useRouter(),internal=useInternalCall(),external=useVoiceCall()
+const router=useRouter(),internal=useInternalCall(),external=useVoiceCall(),outbound=useOutboundCall()
 const digits=['1','2','3','4','5','6','7','8','9']
 const number=ref(''), rows=ref([]), loading=ref(false), error=ref(''), minimized=ref(false),book=ref(false),mode=ref('Internal'),query=ref('')
 const collaborationReady=ref(false),opening=ref(false),selectedExternal=ref(null)
 const externalRows=ref([]),externalNext=ref(null),externalBusy=ref(false),externalError=ref('')
-const inCall=computed(()=>!!(internal.active.value||internal.busy.value||external.active.value||external.busy.value))
+const inCall=computed(()=>!!(internal.active.value||internal.busy.value||external.active.value||external.busy.value||outbound.active.value||outbound.busy.value))
 const ownAgent=computed(()=>rows.value.find(r=>r.self))
 const ownExtension=computed(()=>ownAgent.value?.extension)
 const dndBusy=ref(false)

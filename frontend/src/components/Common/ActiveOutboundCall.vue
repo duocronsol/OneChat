@@ -11,6 +11,7 @@
     <audio ref="audio" autoplay playsinline/>
     <div v-if="active" class="flex flex-wrap gap-2">
       <Button size="sm" :label="muted?__('Unmute'):__('Mute')" :icon-left="muted?'lucide-mic-off':'lucide-mic'" :disabled="!active.media_ready" @click="toggleMute"/>
+      <Button v-if="['Connected','Held'].includes(active.status)" size="sm" :label="active.status==='Held'?__('Resume'):__('Hold')" :loading="commanding" @click="control(active.status==='Held'?'resume':'hold')" />
       <Button size="sm" theme="red" variant="solid" icon-left="lucide-phone-off" :label="__('End call')" @click="stop"/>
     </div>
     <Button v-else size="sm" :label="__('Dismiss')" @click="error=''"/>
@@ -21,7 +22,7 @@ import { ref,watch,nextTick,onBeforeUnmount,onMounted } from 'vue'
 import { Button,ErrorMessage } from 'frappe-ui'
 import { useOutboundCall } from '@/composables/useOutboundCall'
 import { translate as __ } from '@/translation'
-const {active,remote,muted,error,stop,toggleMute}=useOutboundCall(),audio=ref(null)
+const {active,remote,muted,error,stop,control,commanding,toggleMute}=useOutboundCall(),audio=ref(null)
 watch([remote,audio],async()=>{await nextTick();if(audio.value){audio.value.srcObject=remote.value;if(remote.value)audio.value.play().catch(()=>{})}})
 function leaving(e){if(active.value){e.preventDefault();e.returnValue=''}}
 onMounted(()=>window.addEventListener('beforeunload',leaving))

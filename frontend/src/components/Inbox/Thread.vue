@@ -848,14 +848,15 @@ function refreshCallActivity() {
 async function loadCallActivity() {
   if (callActivityPending || callActivityDisposed || embedded) return
   callActivityPending = true
+  const contact=props.contactName
   try {
-    const data = await call('onechat.calling.inbox_activity.timeline', { contact: props.contactName })
-    if (callActivityDisposed) return
+    const data = await call('onechat.calling.inbox_activity.timeline', { contact })
+    if (callActivityDisposed || contact!==props.contactName) return
     callActivity.value = data.rows || []
     callsLimited.value = Boolean(data.limited)
     callsError.value = false
   } catch {
-    if (!callActivityDisposed) {
+    if (!callActivityDisposed && contact===props.contactName) {
       // Clear on failure; previously permitted call data may no longer be visible.
       callActivity.value = []
       callsLimited.value = false
@@ -863,15 +864,17 @@ async function loadCallActivity() {
     }
   } finally {
     callActivityPending = false
+    if(!callActivityDisposed && contact!==props.contactName)refreshCallActivity()
   }
 }
+watch(()=>props.contactName,()=>{callActivity.value=[];callsLimited.value=false;callsError.value=false;refreshCallActivity()})
 
 const timeline = computed(() => {
   const events = activities.value.map((event) => ({ kind: 'activity', creation: event.creation, event }))
   const oldest = state.messages.find(row => !row.pending && row.kind !== 'note')
   const calls = callActivity.value.filter(row =>
     row.unreviewed || !state.hasMore || !oldest || row.creation >= oldest.creation ||
-    ['Ringing', 'IVR', 'Queued', 'Connected', 'Held'].includes(row.status))
+    ['Ringing','IVR','Queued','Connected','Held','Dispatching','Dialing','Connecting','Closing','Unknown'].includes(row.status))
   return [...state.messages, ...events, ...calls].sort((a, b) => dayjs(a.creation).valueOf() - dayjs(b.creation).valueOf())
 })
 

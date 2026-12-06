@@ -32,6 +32,7 @@ def run():
         if op=="status":return dict(state)
         if op=="outbound_answer":state["outbound_answered"]=True;return {"ok":True}
         if op=="outbound_enable":state["held"]=False;return {"ok":True}
+        if op=="hold":state["held"]=True;return {"ok":True}
         return {"ok":True}
     try:
         fixture_agents()
@@ -82,11 +83,33 @@ def run():
             o.record(account,phone,Event("wacid.fixture1","ringing",n1))
             assert o.status(key1,token1)["status"]=="Connected"
             assert call_presence.busy_states()[a]=="On call"
+            from onechat.calling import outbound_history as history
+            assert o.command(key1,token1,"hold")["status"]=="Held"
+            assert o.status(key1,token1)["media_ready"] is False
+            assert o.status(key1,token1)["status"]=="Held"
+            assert call_presence.busy_states()[a]=="On hold"
+            assert reservations.capacity_conflict(a,"",now_datetime())=="active"
+            assert [r["name"] for r in history.rows(contact1)]==[key1]
+            frappe.set_user(b)
+            assert history.rows(contact1)==[]
+            deny(lambda:o.command(key1,token1,"resume"))
+            frappe.set_user(a)
+            assert o.command(key1,token1,"resume")["media_ready"] is True
+            assert o.status(key1,token1)["status"]=="Connected"
+            print("Real held call state, ownership, presence and resume gate PASS")
+
             o.record(account,phone,Event("wacid.fixture1","ended",n1))
             assert o.status(key1,token1)["status"]=="Completed"
             assert reservations.capacity_conflict(a,"",now_datetime()) is None
             o.record(account,phone,Event("wacid.fixture1","answer",n1,key1,ANSWER))
             assert o.status(key1,token1)["status"]=="Completed"
+            frappe.set_user(b)
+            assert [r["name"] for r in history.rows(contact1)]==[key1]
+            assert history.rows(contact2)==[]
+            assert [r["name"] for r in history.history(contact=contact1)["rows"]]==[key1]
+            assert history.history(contact=contact2)["rows"]==[]
+            frappe.set_user(a)
+            print("Real finished-call projection and paged history, no false preflight completion PASS")
             print("Committed one-shot provider claim, callback identity, readiness gate, monotonic terminal state PASS")
             # A timeout after a provider write is ambiguous; no automatic replay.
             state.update(agent="connected",caller="new",held=True,outbound_answered=False)
