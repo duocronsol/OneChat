@@ -117,7 +117,7 @@ def list_threads(before_time=None,before_name=None,before_pin=None,query=None,vi
         params += [term,term]
     if view in ("unread","mentions"):
         condition += """ and exists(select 1 from `tabOneChat Thread Activity` a where a.thread=th.name
-            and a.activity_seq>greatest(m.joined_seq,m.read_seq) and a.actor_identity!=m.identity
+            and a.activity_seq>greatest(m.joined_seq,m.read_seq) and (a.actor_identity is null or a.actor_identity!=m.identity)
             and a.kind in ('Message','Call')"""
         if view=="mentions":
             condition += " and locate(%s,a.mentions_json)>0"
@@ -220,7 +220,7 @@ def mark_unread(thread: str):
     """Mark the latest visible incoming message/call unread for this member only."""
     doc,ident,member=t.access(thread,t.actor(),lock=True)
     rows=frappe.db.sql("""select activity_seq from `tabOneChat Thread Activity`
-        where thread=%s and activity_seq>%s and actor_identity!=%s
+        where thread=%s and activity_seq>%s and (actor_identity is null or actor_identity!=%s)
         and kind in ('Message','Call') order by activity_seq desc limit 1""",
         (doc.name,member.joined_seq or 0,ident))
     if not rows:
@@ -245,7 +245,7 @@ def inbox_counts():
       select th.kind,count(*) as open_count,
         coalesce(sum(case when exists(select 1 from `tabOneChat Thread Activity` a
           where a.thread=m.thread and a.activity_seq>greatest(m.joined_seq,m.read_seq)
-          and a.actor_identity!=m.identity and a.kind in ('Message','Call')) then 1 else 0 end),0) as unread,
+          and (a.actor_identity is null or a.actor_identity!=m.identity) and a.kind in ('Message','Call')) then 1 else 0 end),0) as unread,
         coalesce(sum(case when exists(select 1 from `tabOneChat Thread Activity` a
           where a.thread=m.thread and a.activity_seq>greatest(m.joined_seq,m.read_seq)
           and a.kind='Message' and locate(%s,a.mentions_json)>0) then 1 else 0 end),0) as mentions

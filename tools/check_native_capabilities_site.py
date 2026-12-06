@@ -36,6 +36,27 @@ def run():
         deny(lambda:api.mark_unread(dm))
         frappe.set_user(b)
         assert api.timeline(dm)["read_seq"]!=seq-1 or api.mark_unread(dm)["unread"]
+        # System-originated call activity must use the same unread predicate
+        # for row badges, filters, counts and explicit mark-unread.
+        from onechat.collaboration import keys
+        frappe.set_user(a)
+        doc,ident,_member=t.access(dm,a,lock=True)
+        api.mark_read(dm,doc.activity_seq)
+        system_call=activity.append(doc,keys.digest("test:system-call",tag),"Call",call_status="Missed")
+        frappe.db.set_value(t.ACTIVITY,system_call.name,"actor_identity",None,update_modified=False)
+        assert frappe.db.get_value(t.ACTIVITY,system_call.name,"actor_identity") is None
+        assert api.list_threads(kind="DM")["rows"][0]["unread"]==1
+        assert api.list_threads(view="unread",kind="DM")["rows"][0]["name"]==dm
+        assert api.inbox_counts()["by_kind"]["DM"]["unread"]==1
+        assert api.mark_read(dm,system_call.activity_seq)["sequence"]==system_call.activity_seq
+        assert api.inbox_counts()["by_kind"]["DM"]["unread"]==0
+        assert api.mark_unread(dm)=={"sequence":system_call.activity_seq-1,"unread":True}
+        assert api.inbox_counts()["by_kind"]["DM"]["unread"]==1
+        assert api.list_threads(view="unread",kind="DM")["rows"][0]["unread"]==1
+        frappe.set_user(c)
+        assert not api.list_threads(view="unread",kind="DM")["rows"]
+        deny(lambda:api.mark_unread(dm))
+        print("System call unread badge/filter/count/mark-unread and nonmember denial PASS")
         # Private channel never appears in directory; filter retains scope.
         frappe.set_user(a)
         public=channels.create(tag+" public",secrets.token_hex(16))["name"]
