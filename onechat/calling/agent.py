@@ -50,17 +50,22 @@ def calls(contact=None):
 	from onechat.calling.offers import may_answer
 	out = []
 	now = now_datetime()
-	capacity = None
+	capacity_checked = False
+	conflict = None
 	for row in rows:
 		if not visible(row):
 			continue
 		item = public(row)
 		item["reservation_state"] = reservations.public_state(row, frappe.session.user, now)
 		item["can_answer"] = False
+		item["waiting_for_you"] = False
 		if account_enabled(row.account) and item["reservation_state"] == "waiting":
-			if capacity is None:
-				capacity = not reservations.capacity_conflict(frappe.session.user, "", now)
-			item["can_answer"] = bool(capacity and may_answer(row, frappe.session.user, now))
+			if not capacity_checked:
+				conflict = reservations.capacity_conflict(frappe.session.user, "", now)
+				capacity_checked = True
+			if (not conflict or row.queue_user == frappe.session.user) and may_answer(row, frappe.session.user, now):
+				item["can_answer"] = not conflict
+				item["waiting_for_you"] = bool(conflict and row.queue_user == frappe.session.user)
 		item["wait_seconds"] = max(0, int((now - get_datetime(row.queue_since or row.started_at)).total_seconds())) if row.status in reservations.WAITING and (row.queue_since or row.started_at) else None
 		out.append(item)
 	return {"enabled": enabled(), "rows": out}

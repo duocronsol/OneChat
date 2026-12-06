@@ -278,6 +278,24 @@ class TestReservations(TestCase):
 			self.assertFalse(result["rows"][0]["can_answer"])
 			offered.assert_not_called()
 
+	def test_busy_direct_queue_remains_visible_without_answer_permission(self):
+		direct = row(name="direct", queue_user=USER, queue_team=None)
+		team = row(name="team")
+		expired = row(name="expired", queue_user=USER, answer_deadline=NOW)
+		other = row(name="other", queue_user="other")
+		with patch.object(agent.frappe,"get_all",return_value=[direct,team,expired,other]), patch.object(agent,"visible",side_effect=lambda doc:doc.name!="other"), patch.object(r,"capacity_conflict",return_value="active"), patch.object(offers,"may_answer",return_value=True) as offered:
+			items = {item["name"]:item for item in agent.calls()["rows"]}
+			self.assertTrue(items["direct"]["waiting_for_you"])
+			self.assertFalse(items["direct"]["can_answer"])
+			self.assertFalse(items["team"]["waiting_for_you"])
+			self.assertFalse(items["expired"]["waiting_for_you"])
+			self.assertNotIn("other",items)
+			offered.assert_called_once_with(direct, USER, NOW)
+		with patch.object(agent.frappe,"get_all",return_value=[direct]), patch.object(agent,"visible",return_value=True), patch.object(r,"capacity_conflict",return_value=None), patch.object(offers,"may_answer",return_value=True):
+			item=agent.calls()["rows"][0]
+			self.assertTrue(item["can_answer"])
+			self.assertFalse(item["waiting_for_you"])
+
 	def test_scheduler_expires_transfers_without_stealing_ivr_fallback(self):
 		transfer = leased(name="transfer",queue_source="Transfer",answer_deadline=NOW)
 		ivr_wait = leased(name="ivr",queue_source="IVR",answer_deadline=NOW)

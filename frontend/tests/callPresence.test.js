@@ -1,6 +1,6 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
-import {canCallAgent,callPresence,presenceMessage} from '../src/utils/callPresence.js'
+import {canCallAgent,callPresence,presenceMessage,participantLabel} from '../src/utils/callPresence.js'
 test('advisory presence gates dialing, not messaging',()=>{
  const row={extension:'2345',self:false,call_presence:'Available'}
  assert.equal(canCallAgent(row),true)
@@ -8,4 +8,13 @@ test('advisory presence gates dialing, not messaging',()=>{
  assert.equal(canCallAgent({...row,self:true}),false)
  assert.equal(canCallAgent({...row,extension:null}),false)
  assert.equal(callPresence({availability:'Available'}),'Unknown')
+})
+
+test('only the browser-owned call identifies its participants',()=>{
+ const active={role:'caller',caller:'a',callee:'b',peer_name:'Nupur',status:'Connected'}
+ assert.equal(participantLabel({user:'a',self:true},active),'On call with Nupur')
+ assert.equal(participantLabel({user:'b'},active),'On call with you')
+ assert.equal(participantLabel({user:'c',call_presence:'Busy'},active),'')
+ assert.equal(participantLabel({user:'b'},{...active,status:'Completed'}),'')
+ assert.equal(participantLabel({user:'b',self:true},{...active,role:'callee',peer_name:'Agent A'}),'On call with Agent A')
 })

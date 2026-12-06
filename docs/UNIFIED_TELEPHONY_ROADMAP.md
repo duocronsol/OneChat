@@ -184,3 +184,33 @@ group/conference only when the provider-approved media anchor and membership
 gates are available. No customer number disclosure or personal WhatsApp
 credentials. Pure policy/arbitration foundation implemented; live routing
 remains unchanged and off until the required gates are satisfied.
+
+
+## 2026-12-06 user acceptance feedback — core PBX priority
+
+Internal agent-to-agent calls observed working by the user; this is not a
+full media certification. A WhatsApp caller selected a specific agent in
+IVR while that agent was already in an internal call; the caller dropped
+and the agent saw no waiting offer. The queue projection previously hid
+busy offers in the notification UI. Actual provider disconnect reason
+requires call-specific acceptance evidence, not an assumption.
+
+| Priority | Roadmap | Acceptance requirement |
+|---|---|---|
+| P0 | TEL-09 / UX-05 | Persistent controls in every active session: mute, hold/resume, duration, keypad where supported, transfer, add participant, hangup. Keep active media independent of navigation/minimize. |
+| P0 | TEL-09 / TEL-12 | Explicit personal waiting queue across internal and external transports. Show directed callers while busy, waiting duration, caller identity as permitted, countdown and configured no-answer/overflow. Do not silently drop solely because agent is busy. |
+| P0 | TEL-09 | Hold-and-answer/swap: per-agent multiple bounded call legs, at most one audible microphone/remote stream, explicit hold state, transactional claim and race-safe rollback. Resume first call if second connection fails. |
+| P0 | TEL-10 / TEL-12 | Redirect a ringing/queued direct offer to an eligible named agent or permitted team without answering; preserve provider leg, deadline and audit, notify new target; reject unauthorized destinations, loops and stale claims. |
+| P1 | TEL-10 / TEL-11 | Blind and attended transfer of active internal or WhatsApp calls; consultation, cancel, complete, safe rollback, no first-call release before handoff acknowledgement. |
+| P1 | TEL-16 / TEL-17 / TEL-18 | Add agent from phonebook, invite/decline, multi-party media, remove/mute/leave and transfer; preserve membership scope and obtain appropriate external caller consent. Do not simulate a conference with disconnected peer calls. |
+| P1 | TEL-19 | Native published IVR extension-routing step: collect exact four-digit extension (2000–8999), bounded timeout/retries, resolve site-local registered enabled extension using account/contact permission and explicit externally dialable policy, no directory enumeration or raw digits in logs; invalid/busy/DND/unavailable/no-answer branches and configured queue/overflow. |
+| P0 | TEL-02 / UX-02 / UX-05 | Phonebook accessible during call, availability live, distinguish ringing/connecting/connected/held/DND; show own peer and participant relationship. Third-party peer identities remain protected by default; supervisor visibility requires explicit authorized policy. |
+
+Implementation sequence: waiting offer visibility and safe in-call browse,
+then queue lifecycle and ringing redirection, hold-and-switch, active
+transfer, extension route, conference. Test the exact two-agent plus
+WhatsApp handset scenario, including queue deadline/fallback and failed
+second call. Current single-call capacity guard remains intact until the
+multi-leg release gate. Hold/resume already exists in expanded internal
+call panel; it does not currently release capacity. No provider activation
+or new media topology is implied by this increment.

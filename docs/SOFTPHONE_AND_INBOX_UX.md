@@ -77,3 +77,16 @@ features remain capability-gated. No outbound adapter implemented.
 Prioritize UX-01–03 alongside collaboration work. UX-04/05 gate on
 TEL-04–19 and COL-06/10/11. UX-06 extends COL-07/08/12/13 and INBOX.
 Do not count the entire roadmap done just because the UI is redesigned.
+
+
+## In-call directory and waiting offers — 2026-12-06
+
+Retain global current-call controls while browsing internal/external
+directory; no second call via ordinary keypad while active. Show own
+current peer and counterpart relationship, other agents' Busy status
+without exposing their private peer identities. Directed WhatsApp offers
+must remain visible during an internal call and explicitly indicate
+waiting, not answerable; provide a route to the queue. Later same panel
+must expose redirect, hold-and-answer, swap, transfer and add-participant
+actions only when the relevant server/media capability is ready. Mobile
+and desktop interaction acceptance required.
