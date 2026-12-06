@@ -1,6 +1,8 @@
 import { ref, shallowRef } from 'vue'
 import { call } from 'frappe-ui'
 import { gatherVoiceIce } from './voiceIce.js'
+import {callMediaOwner} from '../utils/callMediaOwner.js'
+import {applyVoiceAudioGate,holdOperationConfirmed} from '../utils/voiceMediaGate.js'
 
 const API = 'onechat.calling.agent'
 const LEASE_API = 'onechat.calling.reservations'
@@ -13,6 +15,8 @@ function createVoiceCall() {
   const remote = shallowRef(null)
   const pending = ref(null)
   const pendingDeadline = ref(0)
+  const holdBlocked=ref(false),holdError=ref(''),holdIntent=ref(null)
+  let mediaClaim=null,mutation=0
   let pc, stream, controller, lease, pendingTimer
   let attempt = 0
 
@@ -22,7 +26,8 @@ function createVoiceCall() {
   }
 
   function release() {
-    ++attempt
+    ++attempt; ++mutation
+    holdBlocked.value=false;holdError.value='';holdIntent.value=null
     clearTimeout(pendingTimer)
     const oldLease = lease
     lease = null
@@ -39,6 +44,7 @@ function createVoiceCall() {
     pc = null
     stream?.getTracks().forEach(track => track.stop())
     stream = null
+    callMediaOwner.release(mediaClaim);mediaClaim=null
     remote.value = null
     active.value = null
     muted.value = false
@@ -47,8 +53,10 @@ function createVoiceCall() {
   }
 
   async function answer(row) {
-    if (busy.value || active.value) return
+    if (busy.value || active.value || row?.can_answer===false) return false
     if (!navigator.mediaDevices?.getUserMedia || !window.RTCPeerConnection) throw new Error('Microphone and WebRTC require a secure browser context.')
+    mediaClaim=callMediaOwner.claim('whatsapp')
+    if(!mediaClaim)throw new Error('Finish your current call first.')
     const id = ++attempt
     let claimed = ''
     busy.value = true
@@ -85,6 +93,7 @@ function createVoiceCall() {
       })
       if (id !== attempt) { audio.getTracks().forEach(track => track.stop()); return }
       stream = audio
+      applyGate()
       state.value = 'negotiating'
       const iceServers = await call(API + '.ice_config')
       if (id !== attempt) return
@@ -93,7 +102,7 @@ function createVoiceCall() {
       stream.getAudioTracks().forEach(track => peer.addTrack(track, stream))
       peer.ontrack = event => {
         if (id !== attempt) return
-        remote.value = event.streams[0] || new MediaStream([event.track])
+        remote.value = event.streams[0] || new MediaStream([event.track]);applyGate()
       }
       peer.onconnectionstatechange = () => {
         if (id !== attempt) return
@@ -120,6 +129,8 @@ function createVoiceCall() {
       pendingDeadline.value = 0
       active.value = result.call
       await peer.setRemoteDescription({ type: 'answer', sdp: result.sdp })
+      if(id!==attempt)return false
+      applyGate();return true
     } catch (err) {
       if (claimed && id === attempt) await call(API + '.command', { name: claimed, op: 'hangup' }).catch(() => {})
       if (id === attempt) { release(); throw err }
@@ -129,25 +140,40 @@ function createVoiceCall() {
     }
   }
 
+  function applyGate(){applyVoiceAudioGate(stream,remote.value,active.value,muted.value,holdBlocked.value)}
   function toggleMute() {
     if (!stream || !active.value) return
     muted.value = !muted.value
-    stream.getAudioTracks().forEach(track => { track.enabled = !muted.value })
+    applyGate()
   }
   async function control(op) {
     if (!active.value || busy.value) return
-    busy.value = true
+    const id=attempt,epoch=++mutation,name=active.value.name
+    const isHold=op==='hold'||op==='resume'
+    busy.value=true
+    if(isHold){holdBlocked.value=true;holdIntent.value=op;holdError.value='';applyGate()}
     try {
-      const id = attempt
-      const result = await call(API + '.command', { name: active.value.name, op })
-      if (id !== attempt) return
-      if (op === 'hangup' || ['Completed', 'Missed', 'Rejected', 'Failed'].includes(result.status)) release()
-      else active.value = result
-    } finally { busy.value = false }
+      const result=await call(API+'.command',{name,op})
+      if(id!==attempt||epoch!==mutation)return false
+      if(op==='hangup'||['Completed','Missed','Rejected','Failed'].includes(result.status)){release();return true}
+      active.value=result
+      if(isHold){
+        if(!holdOperationConfirmed(result,op)){
+          holdError.value='Hold update was not confirmed. Audio remains paused.'
+          return false
+        }
+        holdBlocked.value=false;holdIntent.value=null
+      }
+      applyGate();return true
+    }catch(err){
+      if(id===attempt&&epoch===mutation&&isHold)holdError.value='Hold update was not confirmed. Audio remains paused. Retry or explicitly resume.'
+      throw err
+    }finally{if(id===attempt&&epoch===mutation)busy.value=false}
   }
   async function transfer(team) {
     if (!active.value || busy.value || !team) return
     const id = attempt
+    ++mutation
     busy.value = true
     try {
       await call(API + '.transfer', { name: active.value.name, team })
@@ -156,13 +182,13 @@ function createVoiceCall() {
   }
   async function heartbeat() {
     if (!active.value || busy.value) return
-    const id = attempt
+    const id = attempt,epoch=mutation
     const result = await call(API + '.heartbeat', { name: active.value.name })
-    if (id !== attempt || busy.value) return
+    if (id !== attempt || epoch!==mutation || busy.value) return
     if (!['Connected', 'Held'].includes(result.status)) release()
-    else active.value = result
+    else {active.value=result;applyGate()}
   }
-  return { active, busy, state, muted, remote, pending, pendingDeadline, answer, toggleMute, control, transfer, heartbeat, release }
+  return { active, busy, state, muted, remote, pending, pendingDeadline, holdBlocked, holdError, holdIntent, answer, toggleMute, control, transfer, heartbeat, release }
 }
 
 // One media session for the lifetime of the OneChat SPA, not per route.
