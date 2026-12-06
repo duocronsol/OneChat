@@ -55,6 +55,8 @@ def leave(thread:str):
     if member.member_role=="Owner":
         frappe.throw(_("Transfer ownership before leaving this conversation."))
     values={"active":0,"removed_at":now_datetime(),"pinned":0,"muted":0}
+    if t.follow_up_ready():
+        values["follow_up"]=0
     if frappe.db.has_column(t.MEMBER,"join_blocked"):
         values["join_blocked"]=0
     frappe.db.set_value(t.MEMBER,member.name,values)

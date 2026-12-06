@@ -6,6 +6,7 @@
       <div class="flex items-baseline gap-1.5">
         <span class="min-w-0 flex-1 truncate text-base" :class="row.unread?'font-semibold':'font-medium'">{{ row.title }}</span>
         <span :class="row.kind==='DM'?'lucide-user-round':row.kind==='Channel'?'lucide-hash':'lucide-users'" class="size-3.5 shrink-0 text-ink-gray-5" :title="__('Internal conversation')" />
+        <span v-if="row.follow_up" class="lucide-flag size-3 shrink-0 text-ink-gray-6" :title="__('Personal follow-up')" />
         <span v-if="row.pinned" class="lucide-pin size-3 shrink-0 text-ink-gray-5" :title="__('Pinned')" />
         <span v-if="row.muted" class="lucide-bell-off size-3 shrink-0 text-ink-gray-5" :title="__('Muted')" />
         <span class="shrink-0 text-xs text-ink-gray-5">{{ shortTime(row.last_activity) }}</span>

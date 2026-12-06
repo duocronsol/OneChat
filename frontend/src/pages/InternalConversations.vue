@@ -339,7 +339,7 @@ function pasteAttachment(event){
 
 
 const replyTo=ref(null), mentionUsers=ref([]), reactionBusy=ref(false), preferenceBusy=ref(false)
-const prefs=ref({pinned:false,muted:false})
+const prefs=ref({pinned:false,muted:false,follow_up:false,follow_up_supported:false})
 const creating=ref(false),membersOpen=ref(false),agents=ref([]),agentQuery=ref(''),chosen=ref([]),createKind=ref('DM'),groupTitle=ref('')
 const dialogError=ref(''),dialogBusy=ref(false)
 const searchOpen=ref(false),searchQuery=ref(''),searchRows=ref([]),searchNext=ref(null),searchBusy=ref(false),searchError=ref(''),searched=ref(false)
@@ -430,13 +430,13 @@ const syncOpen=ref(false),syncState=ref(null)
 const syncEventLabels={'Sync requested':'Requested WhatsApp sync','Sync consented':'Agreed to WhatsApp sync — delivery pending','Sync disabled':'Turned off WhatsApp sync'}
 function syncChanged(value){if(value&&(!syncState.value||value.revision>=syncState.value.revision))syncState.value=value;void loadThread()}
 const actionNotice=ref(''),unreadBusy=ref(false)
-const preferenceOptions=computed(()=>[{label:__('Mark unread'),icon:'lucide-mail',onClick:markUnread},{label:__('Copy conversation link'),icon:'lucide-link',onClick:copyConversationLink},...(syncState.value?[{label:__('WhatsApp synchronization'),icon:'lucide-smartphone',onClick:()=>{syncOpen.value=!syncOpen.value}}]:[]),{label:prefs.value.pinned?__('Unpin'):__('Pin conversation'),icon:'lucide-pin',onClick:()=>setPreference('pinned')},{label:prefs.value.muted?__('Unmute'):__('Mute conversation'),icon:'lucide-bell-off',onClick:()=>setPreference('muted')}])
+const preferenceOptions=computed(()=>[{label:__('Mark unread'),icon:'lucide-mail',onClick:markUnread},{label:__('Copy conversation link'),icon:'lucide-link',onClick:copyConversationLink},...(syncState.value?[{label:__('WhatsApp synchronization'),icon:'lucide-smartphone',onClick:()=>{syncOpen.value=!syncOpen.value}}]:[]),...(prefs.value.follow_up_supported?[{label:prefs.value.follow_up?__('Clear personal follow-up'):__('Flag for personal follow-up'),icon:'lucide-flag',onClick:()=>setPreference('follow_up')}]:[]),{label:prefs.value.pinned?__('Unpin'):__('Pin conversation'),icon:'lucide-pin',onClick:()=>setPreference('pinned')},{label:prefs.value.muted?__('Unmute'):__('Mute conversation'),icon:'lucide-bell-off',onClick:()=>setPreference('muted')}])
 const reactionLabels={like:'👍',heart:'❤️',laugh:'😄',celebrate:'🎉',acknowledge:'✅'}
 function reactionLabel(key){return reactionLabels[key]||key}
 function reactionOptions(row){return Object.keys(reactionLabels).map(key=>({label:reactionLabel(key),onClick:()=>react(row,key,!row.reactions?.some(r=>r.reaction===key&&r.mine))}))}
 function toggleMention(person){if(sending.value)return;mentionUsers.value=mentionUsers.value.some(m=>m.user===person.user)?mentionUsers.value.filter(m=>m.user!==person.user):[...mentionUsers.value,person]}
 async function react(row,reaction,enabled){if(reactionBusy.value||!detail.value)return;const g=generation;reactionBusy.value=true;try{await rpc('set_reaction',{thread:selected.value,name:row.name,reaction,enabled:enabled?1:0});if(g===generation)await loadThread()}catch(e){if(g===generation)threadError.value=errorMessage(e)}finally{reactionBusy.value=false}}
-async function setPreference(field){if(preferenceBusy.value||!detail.value)return;const g=generation;preferenceBusy.value=true;try{const r=await rpc('set_preference',{thread:selected.value,field,enabled:prefs.value[field]?0:1});if(g===generation){prefs.value={...prefs.value,...r};await loadInternal(inbox)}}catch(e){if(g===generation)threadError.value=errorMessage(e)}finally{preferenceBusy.value=false}}
+async function setPreference(field){if(preferenceBusy.value||!detail.value)return;const g=generation;preferenceBusy.value=true;try{const r=await rpc('set_preference',{thread:selected.value,field,enabled:prefs.value[field]?0:1});if(g===generation){prefs.value={...prefs.value,...r};if(field==='follow_up'){actionNotice.value=r.follow_up?__('Added to your Follow-ups. Only you can see this flag.'):__('Personal follow-up cleared.');void refreshInternalCounts()}await loadInternal(inbox)}}catch(e){if(g===generation)threadError.value=errorMessage(e)}finally{preferenceBusy.value=false}}
 const availableAgents=computed(()=>agents.value.filter(a=>!a.self&&[a.name,a.extension].some(v=>String(v||'').toLowerCase().includes(agentQuery.value.trim().toLowerCase()))))
 const isOwner=computed(()=>detail.value?.kind!=='DM'&&detail.value?.members.some(m=>m.self&&m.role==='Owner'))
 const canManage=computed(()=>detail.value?.kind!=='DM'&&detail.value?.members.some(m=>m.self&&['Owner','Moderator'].includes(m.role)))
@@ -510,7 +510,7 @@ async function loadThread(more=false){
     lastThreadOk=Date.now()
     if(changed||!syncState.value||!r.sync||r.sync.revision>=syncState.value.revision){if(!sameSnapshot(syncState.value,r.sync||null))syncState.value=r.sync||null}
     if(!sameSnapshot(detail.value,r.thread))detail.value=r.thread
-    const nextPrefs={pinned:!!r.pinned,muted:!!r.muted};if(!sameSnapshot(prefs.value,nextPrefs))prefs.value=nextPrefs
+    const nextPrefs={pinned:!!r.pinned,muted:!!r.muted,follow_up:!!r.follow_up,follow_up_supported:!!r.follow_up_supported};if(!sameSnapshot(prefs.value,nextPrefs))prefs.value=nextPrefs
     if(changed){replyTo.value=null;mentionUsers.value=[];searchOpen.value=false;clearSearch();clearFile();recorder.cancel();composerError.value=''}
     const oldest=timeline.value[0]?.sequence
     timeline.value=reconcileRows(timeline.value,mergeActivity(timeline.value,r.rows,joined))
@@ -606,7 +606,7 @@ function changeMember(user,adding){
     catch(e){dialogError.value=errorMessage(e)}finally{dialogBusy.value=false}
   }})
 }
-watch(selected,()=>{++generation;actionNotice.value='';quickReplyOpen.value=false;syncOpen.value=false;syncState.value=null;expansionOpen.value=false;searchOpen.value=false;clearSearch();clearFile();recorder.cancel();replyTo.value=null;mentionUsers.value=[];prefs.value={pinned:false,muted:false};detail.value=null;timeline.value=[];threadNext.value=null;threadError.value='';composerError.value='';draft.value='';joined=null;marked=0;threadBusy.value=false;sending.value=false;sendAttempt=null;membersOpen.value=false;loadThread()})
+watch(selected,()=>{++generation;actionNotice.value='';quickReplyOpen.value=false;syncOpen.value=false;syncState.value=null;expansionOpen.value=false;searchOpen.value=false;clearSearch();clearFile();recorder.cancel();replyTo.value=null;mentionUsers.value=[];prefs.value={pinned:false,muted:false,follow_up:false,follow_up_supported:false};detail.value=null;timeline.value=[];threadNext.value=null;threadError.value='';composerError.value='';draft.value='';joined=null;marked=0;threadBusy.value=false;sending.value=false;sendAttempt=null;membersOpen.value=false;loadThread()})
 watch(()=>internalInbox.newDialog,v=>{if(v&&enabled.value)showCreate()})
 onMounted(async()=>{
   document.addEventListener('keydown',conversationSearchKey)

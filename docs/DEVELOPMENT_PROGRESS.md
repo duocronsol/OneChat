@@ -1573,3 +1573,17 @@ membership and join/read boundaries; no provider or schema changes.
 480 isolated Python tests, 64 frontend tests, and disposable database
 unread/filter/count/mark-read/mark-unread/nonmember/discovery regression
 passed. All synthetic fixture rows rolled back; no real call was placed.
+
+### UNI-05 personal native follow-ups — 2026-12-06
+DMs, groups and channels now support a private per-membership follow-up
+flag, exposed in conversation preferences, row icon, combined Follow-ups
+view and sidebar count. Flags are not shared with other participants,
+not mirrored externally, and do not create customer tasks, SLA events,
+reminder schedules or timeline activities. Clear on removal, leave,
+offboarding or rejoin; existing membership ACLs and filters remain.
+Additive member field; old-schema compatibility returns unsupported/empty
+without selecting the missing column. 480 standalone Python and 65 frontend
+checks, production PWA build, disposable schema reload, private flags and
+counts, revocation/rejoin, fallback and prior unread regression passed.
+Synthetic fixtures rolled back. Timed reminders, assignments and labels
+remain separate native productivity milestones; visual UAT pending.

@@ -138,7 +138,7 @@ def join(thread: str):
     joined = int(doc.activity_seq or 0)
     if old:
         frappe.db.set_value(t.MEMBER,key,{"active":1,"member_role":"Member","joined_seq":joined,
-            "read_seq":joined,"joined_at":now_datetime(),"removed_at":None,"pinned":0,"muted":0,"join_blocked":0})
+            "read_seq":joined,"joined_at":now_datetime(),"removed_at":None,"pinned":0,"muted":0,"join_blocked":0,**({"follow_up":0} if t.follow_up_ready() else {})})
     else:
         t.add_member_row(thread,ident,joined=joined)
     members = t.member_rows(thread,lock=True)

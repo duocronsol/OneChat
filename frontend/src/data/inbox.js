@@ -130,7 +130,7 @@ export const inboxCounts = computed(() => ({
   Open: (counts.data?.open || 0) + (!inbox.channel ? internalInbox.counts.open : 0),
   Pending: counts.data?.pending || 0,
   Overdue: counts.data?.overdue || 0,
-  'Follow-ups': counts.data?.followups || 0,
+  'Follow-ups': (counts.data?.followups || 0) + (!inbox.channel ? (internalInbox.counts.followups || 0) : 0),
   Snoozed: counts.data?.snoozed || 0,
 }))
 
