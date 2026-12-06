@@ -54,6 +54,7 @@ def run():
             name=row["name"]
             assert row["thread"] and row["role"]=="caller"
             assert directory_row(B)["call_presence"]=="Busy"
+            assert directory_row(B)["call_detail"]=="Ringing"
             deny(lambda:sig.set_hold(name,token_a,1,0))
             assert sig.start(b["extension"],nonce,token_a)["name"]==name
             deny(lambda:sig.start(b["extension"],nonce,other))
@@ -96,6 +97,7 @@ def run():
                     frappe.set_user(B)
                     assert any(r["name"]==name for r in sig.incoming()["rows"])
                     assert sig.action(name,token_b,"accept")["status"]=="Connecting"
+                    assert directory_row(A)["call_detail"]=="Connecting"
                     assert sig.action(name,token_b,"accept")["status"]=="Connecting"
                     deny(lambda:sig.action(name,other,"accept"))
                     deny(lambda:sig.poll(name,other))
@@ -106,15 +108,20 @@ def run():
                     frappe.set_user(A)
                     assert sig.poll(name,token_a)["description"]==AUDIO
                     assert sig.poll(name,token_a,media=1)["status"]=="Connected"
+                    assert directory_row(B)["call_detail"]=="On call"
                     assert not cache.rows
                     deny(lambda:sig.set_hold(name,other,1,0))
                     held=sig.set_hold(name,token_a,1,0)
                     assert held["self_held"] and not held["peer_held"] and held["hold_revision"]==1
                     assert held["status"]=="Connected"
                     assert directory_row(B)["call_presence"]=="Busy"
+                    assert directory_row(B)["call_detail"]=="On hold"
                     assert reservations.capacity_conflict(A,"",now_datetime(),locking=True) is not None
                     assert sig.set_hold(name,token_a,0,0)["self_held"]
                     frappe.set_user(C)
+                    third_party=directory_row(A)
+                    assert third_party["call_detail"]=="On hold"
+                    assert not {"caller","callee","peer_name","thread","contact"}.intersection(third_party)
                     deny(lambda:sig.set_hold(name,other,0,1))
                     frappe.set_user(B)
                     assert sig.poll(name,token_b)["peer_held"]
@@ -126,6 +133,7 @@ def run():
                     frappe.set_user(B)
                     resumed=sig.set_hold(name,token_b,0,3)
                     assert not resumed["self_held"] and not resumed["peer_held"] and resumed["hold_revision"]==4
+                    assert directory_row(A)["call_detail"]=="On call"
                     frappe.set_user(A)
                     assert sig.set_hold(name,token_a,1,4)["self_held"]
                     final=sig.action(name,token_a,"hangup")
@@ -134,6 +142,7 @@ def run():
                     assert sig.poll(name,token_a)["status"]=="Completed"
                     assert reservations.capacity_conflict(A,"",now_datetime(),locking=True) is None
                     assert directory_row(B)["call_presence"]=="Available"
+                    assert directory_row(B)["call_detail"] is None
                     print("directory_busy_includes_ringing_held_and_clears_on_hangup",True)
             print("site_gate_device_claim_role_isolation_immutable_signal_two_reports_hangup",True)
     finally:

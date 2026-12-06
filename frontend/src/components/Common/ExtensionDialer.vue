@@ -1,6 +1,6 @@
 <template>
   <Teleport to="body">
-    <div v-if="open && !minimized" class="fixed z-[61] flex max-w-[calc(100vw-2rem)] flex-col overflow-hidden rounded-xl border border-outline-gray-2 bg-surface-base shadow-xl" :class="inCall?'top-16 right-4 max-h-[min(48dvh,440px)] md:top-auto md:bottom-6 md:right-[360px] md:max-h-[calc(100dvh-2rem)]':'bottom-4 right-4 max-h-[calc(100dvh-2rem)] sm:bottom-6 sm:right-6'" role="region" :aria-label="__('Softphone')">
+    <div v-if="open && !minimized" class="fixed z-[61] flex max-w-[calc(100vw-2rem)] flex-col overflow-hidden rounded-xl border border-outline-gray-2 bg-surface-base shadow-xl" :class="inCall?'top-16 right-4 max-h-[min(48dvh,440px)] md:top-auto md:bottom-6 md:right-[390px] md:max-h-[calc(100dvh-2rem)]':'bottom-4 right-4 max-h-[calc(100dvh-2rem)] sm:bottom-6 sm:right-6'" role="region" :aria-label="__('Softphone')">
       <header class="flex h-12 shrink-0 items-center gap-1 border-b px-3">
         <span class="lucide-phone size-4 text-ink-gray-6" aria-hidden="true" />
         <p class="min-w-0 flex-1 truncate text-base font-medium">{{ inCall?__('In-call phonebook'):__('Softphone') }}</p>
@@ -37,7 +37,7 @@
             </div>
             <div v-if="target" class="mt-3 flex items-center gap-2 rounded-6 border p-2">
               <Avatar :label="target.name" size="md"/>
-              <div class="min-w-0 flex-1"><p class="truncate text-sm font-medium">{{ target.name }} <span v-if="target.self">({{ __('You') }})</span></p><p class="text-xs text-ink-gray-5">{{ __(callPresence(target)) }}</p></div>
+              <div class="min-w-0 flex-1"><p class="truncate text-sm font-medium">{{ target.name }} <span v-if="target.self">({{ __('You') }})</span></p><p class="text-xs text-ink-gray-5">{{ __(presenceDetail(target)) }}</p></div>
             </div>
             <p v-else-if="number.length===4&&!loading" class="mt-2 text-xs text-ink-gray-5">{{ __('No matching extension') }}</p>
           </div>
@@ -63,7 +63,7 @@
                 <div v-for="row in internalRows" :key="row.user" class="flex items-center gap-2 rounded-6 p-2 hover:bg-surface-gray-2">
                   <button type="button" class="flex min-w-0 flex-1 items-center gap-2 text-left" :disabled="inCall||row.self" @click="selectInternal(row)">
                     <Avatar :label="row.name" size="md"/>
-                    <div class="min-w-0 flex-1"><p class="truncate text-sm font-medium">{{ row.name }} <span v-if="row.self">({{ __('You') }})</span></p><p class="flex items-center gap-1 text-xs text-ink-gray-5"><span class="size-1.5 rounded-full" :class="callPresence(row)==='Available'?'bg-surface-green-5':callPresence(row)==='Busy'?'bg-red-500':'bg-surface-gray-5'" />{{ __(callPresence(row)) }} · {{ row.extension }}</p><p v-if="participantLabel(row,internal.active.value)" class="truncate text-xs text-ink-gray-6">{{ __(participantLabel(row,internal.active.value)) }}</p></div>
+                    <div class="min-w-0 flex-1"><p class="truncate text-sm font-medium">{{ row.name }} <span v-if="row.self">({{ __('You') }})</span></p><p class="flex items-center gap-1 text-xs text-ink-gray-5"><span class="size-1.5 rounded-full" :class="callPresence(row)==='Available'?'bg-surface-green-5':callPresence(row)==='Busy'?'bg-red-500':'bg-surface-gray-5'" />{{ __(presenceDetail(row)) }} · {{ row.extension }}</p><p v-if="participantLabel(row,internal.active.value)" class="truncate text-xs text-ink-gray-6">{{ __(participantLabel(row,internal.active.value)) }}</p></div>
                   </button>
                   <Button v-if="!inCall" variant="ghost" icon="lucide-phone" :label="internal.enabled.value?__('Call agent'):__('Select extension to dial')" :disabled="row.self||!canCallAgent(row)" :tooltip="__(presenceMessage(row)||'Call agent')" @click="dialAgent(row)" />
                 </div>
@@ -85,35 +85,38 @@
         </Transition>
       </div>
     </div>
-    <button v-if="open&&minimized&&!internal.active.value" type="button" class="fixed bottom-4 right-4 z-[55] flex items-center gap-2 rounded-full border border-outline-gray-2 bg-surface-base px-4 py-3 text-sm font-medium text-ink-gray-9 shadow-lg sm:bottom-6 sm:right-6" @click="minimized=false" :aria-label="__('Restore softphone')">
+    <button v-if="open&&minimized&&!inCall" type="button" class="fixed bottom-4 right-4 z-[55] flex items-center gap-2 rounded-full border border-outline-gray-2 bg-surface-base px-4 py-3 text-sm font-medium text-ink-gray-9 shadow-lg sm:bottom-6 sm:right-6" @click="minimized=false" :aria-label="__('Restore softphone')">
       <span class="lucide-phone size-4" aria-hidden="true"/>{{ __('Softphone') }}<span v-if="number" class="tabular-nums text-ink-gray-5">{{ number }}</span><span class="lucide-chevron-up size-4" aria-hidden="true"/>
     </button>
   </Teleport>
 </template>
 <script setup>
-import {computed,ref,watch,onBeforeUnmount} from 'vue'
+import {computed,ref,watch,onMounted,onBeforeUnmount} from 'vue'
 import {useRouter} from 'vue-router'
 import {useInternalCall} from '@/composables/useInternalCall'
+import {useVoiceCall} from '@/composables/useVoiceCall'
+import {useSocket} from '@/data/socket'
 import {Avatar,Badge,Button,ErrorMessage,FormControl,call} from 'frappe-ui'
 import {exactExtension,normalizeExtension} from '@/utils/extensionDialer'
 import {readinessLabel} from '@/utils/internalCallReadiness'
-import {callPresence,canCallAgent,presenceMessage,participantLabel} from '@/utils/callPresence'
+import {callPresence,canCallAgent,presenceMessage,participantLabel,presenceDetail} from '@/utils/callPresence'
 import {reconcileRows,accessFailure} from '@/utils/stableRefresh'
 import {errorMessage} from '@/utils/format'
 import {translate as __} from '@/translation'
 const open=defineModel('open',{type:Boolean,default:false})
-const router=useRouter(),internal=useInternalCall()
+const router=useRouter(),internal=useInternalCall(),external=useVoiceCall()
 const digits=['1','2','3','4','5','6','7','8','9']
 const number=ref(''), rows=ref([]), loading=ref(false), error=ref(''), minimized=ref(false),book=ref(false),mode=ref('Internal'),query=ref('')
 const collaborationReady=ref(false),opening=ref(false),selectedExternal=ref(null)
 const externalRows=ref([]),externalNext=ref(null),externalBusy=ref(false),externalError=ref('')
-const inCall=computed(()=>!!internal.active.value)
+const inCall=computed(()=>!!(internal.active.value||internal.busy.value||external.active.value||external.busy.value))
 const ownAgent=computed(()=>rows.value.find(r=>r.self))
 const ownExtension=computed(()=>ownAgent.value?.extension)
 const dndBusy=ref(false)
-let presenceTimer
+let presenceTimer,socket
+function refreshPresence(){if(open.value&&!minimized.value&&mode.value==='Internal'&&document.visibilityState==='visible')void load(true)}
 const target=computed(()=>exactExtension(rows.value,number.value))
-const canDial=computed(()=>internal.enabled.value&&!internal.busy.value&&!internal.active.value&&!selectedExternal.value&&canCallAgent(target.value))
+const canDial=computed(()=>internal.enabled.value&&!internal.busy.value&&!inCall.value&&!selectedExternal.value&&canCallAgent(target.value))
 async function dial(){if(!canDial.value)return;await internal.start(target.value.extension);if(internal.active.value){close();router.push({name:'InternalConversations',params:{thread:internal.active.value.thread}})}else error.value=internal.error.value}
 const internalRows=computed(()=>rows.value.filter(r=>r.extension&&[r.name,r.extension].some(v=>String(v||'').toLowerCase().includes(query.value.trim().toLowerCase()))))
 let generation=0,extGeneration=0,timer,loadingRequest=null,lastDirectoryOk=0
@@ -152,9 +155,10 @@ async function openConversation(){
 }
 function close(){open.value=false}
 watch([book,mode,query],()=>{++extGeneration;externalBusy.value=false;externalRows.value=[];externalNext.value=null;clearTimeout(timer);if(book.value&&mode.value==='External')timer=setTimeout(()=>loadExternal(),250)})
-watch(open,v=>{clearInterval(presenceTimer);if(v){minimized.value=false;if(inCall.value)book.value=true;load();void internal.status();presenceTimer=setInterval(()=>{if(!minimized.value&&mode.value==='Internal'&&document.visibilityState==='visible')void load(true)},15000)}else{++generation;++extGeneration;loadingRequest=null;lastDirectoryOk=0;clearTimeout(timer);number.value='';selectedExternal.value=null;book.value=false;query.value='';mode.value='Internal';rows.value=[];externalRows.value=[];loading.value=false;externalBusy.value=false;minimized.value=false;error.value='';collaborationReady.value=false}})
+watch(open,v=>{clearInterval(presenceTimer);if(v){minimized.value=false;if(inCall.value)book.value=true;load();void internal.status();presenceTimer=setInterval(refreshPresence,5000)}else{++generation;++extGeneration;loadingRequest=null;lastDirectoryOk=0;clearTimeout(timer);number.value='';selectedExternal.value=null;book.value=false;query.value='';mode.value='Internal';rows.value=[];externalRows.value=[];loading.value=false;externalBusy.value=false;minimized.value=false;error.value='';collaborationReady.value=false}})
 watch(inCall,v=>{if(v){if(open.value)book.value=true;minimized.value=false}else if(open.value){book.value=false}})
-onBeforeUnmount(()=>{++generation;++extGeneration;clearTimeout(timer);clearInterval(presenceTimer)})
+onMounted(()=>{socket=useSocket();socket.on('onechat_internal_call',refreshPresence);socket.on('onechat_call_activity',refreshPresence);socket.on('connect',refreshPresence)})
+onBeforeUnmount(()=>{socket?.off('onechat_internal_call',refreshPresence);socket?.off('onechat_call_activity',refreshPresence);socket?.off('connect',refreshPresence);++generation;++extGeneration;clearTimeout(timer);clearInterval(presenceTimer)})
 </script>
 <style scoped>
 .book-enter-active,.book-leave-active{transition:opacity .16s ease,transform .16s ease}

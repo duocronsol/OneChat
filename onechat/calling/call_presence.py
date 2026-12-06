@@ -11,21 +11,38 @@ def presence(availability,dnd,busy):
         return "Do not disturb"
     return "Available" if availability=="Available" else "Away"
 
-def busy_users():
+# The broad Busy category remains the dialing gate. Details never include
+# call IDs, participant names, contact, provider or conversation metadata.
+DETAIL_RANK={"Ringing":1,"Connecting":2,"On hold":3,"On call":4}
+
+def merge_detail(states,user,detail):
+    if user and DETAIL_RANK.get(detail,0)>DETAIL_RANK.get(states.get(user),0):
+        states[user]=detail
+
+def busy_states():
     import frappe
     from frappe.utils import now_datetime
-    # Four set-based indexed queries rather than probing capacity for each agent.
-    # Match reservations.capacity_conflict's active and lease conditions.
-    busy={row[0] for row in frappe.db.sql(
-        "select distinct agent from `tabOneChat Voice Call` where agent is not null and status in ('Connected','Held')") if row[0]}
+    states={}
+    for user,status in frappe.db.sql(
+        "select distinct agent,status from `tabOneChat Voice Call` where agent is not null and status in ('Connected','Held')"):
+        merge_detail(states,user,"On hold" if status=="Held" else "On call")
     now=now_datetime()
-    busy.update(row[0] for row in frappe.db.sql("""
+    for (user,) in frappe.db.sql("""
         select distinct reservation_owner from `tabOneChat Voice Call`
         where reservation_owner is not null and reservation_until>%s
         and status in ('Ringing','Queued') and (answer_deadline is null or answer_deadline>%s)
-        """,(now,now)) if row[0])
+        """,(now,now)):
+        merge_detail(states,user,"Connecting")
     if frappe.db.table_exists("OneChat Call Session"):
-        for field in ("caller","callee"):
-            busy.update(row[0] for row in frappe.db.sql(
-                f"select distinct {field} from `tabOneChat Call Session` where status in ('Ringing','Connecting','Connected')") if row[0])
-    return busy
+        held_columns=(frappe.db.has_column("OneChat Call Session","caller_held")
+            and frappe.db.has_column("OneChat Call Session","callee_held"))
+        hold_sql="caller_held,callee_held" if held_columns else "0,0"
+        for caller,callee,status,a,b in frappe.db.sql(
+            "select caller,callee,status,"+hold_sql+" from `tabOneChat Call Session` where status in ('Ringing','Connecting','Connected')"):
+            detail=("On hold" if a or b else "On call") if status=="Connected" else status
+            for user in (caller,callee):
+                merge_detail(states,user,detail)
+    return states
+
+def busy_users():
+    return set(busy_states())

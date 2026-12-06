@@ -90,3 +90,12 @@ waiting, not answerable; provide a route to the queue. Later same panel
 must expose redirect, hold-and-answer, swap, transfer and add-participant
 actions only when the relevant server/media capability is ready. Mobile
 and desktop interaction acceptance required.
+
+### Personal queue and in-call controls increment
+Directed queue fetch is independent of the general bounded list. Shared
+redirect dialog is available from notice or queue page, bound to a live
+authorized row; personal queue shortcut, countdown, visible hold/mute,
+phonebook during either transport, and sanitized busy detail added. The
+Busy gate still blocks ordinary second dialing and peer identity remains
+participant scoped. No multi-leg media capability implied. Visual UAT and
+real hold-and-answer/swap/transfer/conference remain open.

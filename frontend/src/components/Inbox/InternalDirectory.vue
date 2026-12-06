@@ -14,7 +14,7 @@
       <Avatar :label="row.name" size="md" />
       <div class="min-w-0 flex-1">
         <p class="truncate text-sm font-medium text-ink-gray-9">{{ row.name }} <span v-if="row.self" class="text-xs text-ink-gray-5">{{ __('(You)') }}</span></p>
-        <p class="text-xs text-ink-gray-5">{{ __(callPresence(row)) }}</p>
+        <p class="text-xs text-ink-gray-5">{{ __(presenceDetail(row)) }}</p>
       </div>
       <Badge :theme="callPresence(row) === 'Available' ? 'green' : 'gray'">{{ row.extension || __('Unassigned') }}</Badge>
       <template v-if="admin">
@@ -34,7 +34,7 @@ import { computed, onMounted, ref } from 'vue'
 import { Avatar, Badge, Button, ErrorMessage, FormControl, call } from 'frappe-ui'
 import { translate as __ } from '@/translation'
 import { errorMessage } from '@/utils/format'
-import {callPresence} from '@/utils/callPresence'
+import {callPresence,presenceDetail} from '@/utils/callPresence'
 const callingReady=ref(false),externalReady=ref(false)
 const rows = ref([]), admin = ref(false), loading = ref(false), saving = ref(false), error = ref('')
 const query = ref(''), editing = ref(null), number = ref('')

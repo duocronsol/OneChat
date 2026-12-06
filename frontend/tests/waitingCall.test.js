@@ -9,3 +9,9 @@ test('direct busy offers are visible but never answerable until server grants ca
  assert.equal(waitingOnly(free,true),true)
  assert.equal(waitingOnly(free,false),false)
 })
+
+test('redirect-only directed call remains visible without enabling answer',()=>{
+ const row={name:'x',status:'Queued',can_answer:false,can_redirect:true}
+ assert.deepEqual(waitingCalls([row]),[row])
+ assert.equal(waitingOnly(row,false),true)
+})

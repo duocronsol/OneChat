@@ -12,6 +12,7 @@
       <p v-if="held" class="mt-2 text-sm text-ink-gray-6" role="status">{{ selfHeld && active.peer_held ? __('Both agents have paused this call.') : selfHeld ? __('You have paused this call.') : __('The other agent has paused this call.') }}</p>
       <ErrorMessage :message="holdError ? __(holdError) : ''"/>
       <Button v-if="holdError && holdIntent!==null" class="mt-1" variant="subtle" :label="holdIntent?__('Retry hold'):__('Retry resume')" :loading="holdBusy" @click="api.retryHold()"/>
+      <div v-if="active.status==='Connected'" class="mt-2 flex flex-wrap gap-2"><Button variant="subtle" :icon-left="muted?'lucide-mic-off':'lucide-mic'" :label="muted?__('Unmute'):__('Mute')" :disabled="active.status!=='Connected'" @click="toggleMute"/><Button variant="subtle" :icon-left="selfHeld?'lucide-play':'lucide-pause'" :label="selfHeld?__('Resume'):__('Hold')" :loading="holdBusy" :disabled="active.status!=='Connected'" @click="toggleHold"/><Button variant="subtle" icon-left="lucide-book-user" :label="__('Phonebook')" @click="ui.dialerDialog=!ui.dialerDialog"/><Button variant="subtle" icon-left="lucide-list-ordered" :label="__('Call queue')" @click="router.push({name:'VoiceCalls',query:{queue:'personal'}})"/><Button variant="subtle" :label="__('Conversation')" @click="router.push({name:'InternalConversations',params:{thread:active.thread}})"/></div>
       <audio ref="audio" v-show="expanded && !held" autoplay playsinline controls class="mt-2 w-full"/>
       <Button v-if="expanded && playbackBlocked && !held" class="mt-2 w-full" variant="subtle" :label="__('Play remote audio')" @click="playAudio"/>
       <div v-if="expanded && active.status==='Connected'" class="mt-2">
@@ -36,7 +37,7 @@
         <p>{{ __('Recent packet loss') }}: {{ quality?.loss == null ? __('Not available') : quality.loss + '%' }}</p>
         <p>{{ __('Browser measurements, not an audio quality guarantee.') }}</p>
       </details>
-      <div v-if="expanded" class="mt-2 flex flex-wrap gap-2"><Button variant="subtle" :icon-left="muted?'lucide-mic-off':'lucide-mic'" :label="muted?__('Unmute'):__('Mute')" :disabled="active.status!=='Connected'" @click="toggleMute"/><Button variant="subtle" :icon-left="selfHeld?'lucide-play':'lucide-pause'" :label="selfHeld?__('Resume'):__('Hold')" :loading="holdBusy" :disabled="active.status!=='Connected'" @click="toggleHold"/><Button variant="subtle" icon-left="lucide-book-user" :label="__('Phonebook')" @click="ui.dialerDialog=!ui.dialerDialog"/><Button variant="subtle" :label="__('Conversation')" @click="router.push({name:'InternalConversations',params:{thread:active.thread}})"/></div>
+
       <Button class="mt-2 w-full" theme="red" variant="solid" icon-left="lucide-phone-off" :label="__('End call')" @click="end"/>
     </section>
   </Teleport>

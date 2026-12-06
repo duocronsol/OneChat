@@ -20,6 +20,7 @@
       <Button size="sm" theme="red" variant="solid" icon-left="lucide-phone-off" :label="__('End')" :loading="busy" @click="run('hangup')" />
     </div>
     <template v-if="active && expanded">
+      <Button variant="subtle" size="sm" icon-left="lucide-book-user" :label="__('Phonebook')" @click="ui.dialerDialog=!ui.dialerDialog" />
       <Button variant="subtle" size="sm" :label="__('Open conversation')" @click="router.push({ name: 'Inbox', params: { contact: active.contact } })" />
       <Button variant="subtle" size="sm" :label="__('Transfer')" :disabled="busy" @click="openTransfer" />
       <div v-if="transferOpen" class="flex flex-col gap-2">
@@ -33,11 +34,12 @@
 <script setup>
 import { computed, nextTick, onMounted, onBeforeUnmount, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
+import {useUI} from '@/stores/ui'
 import { Button, ErrorMessage, FormControl, call, toast } from 'frappe-ui'
 import { useVoiceCall } from '@/composables/useVoiceCall'
 import { errorMessage } from '@/utils/format'
 import { translate as __ } from '@/translation'
-const router = useRouter()
+const router = useRouter(),ui=useUI()
 const { active, busy, state, muted, remote, pending, pendingDeadline, toggleMute, control, transfer, heartbeat, release } = useVoiceCall()
 const audio = ref(null)
 const expanded = ref(true)
