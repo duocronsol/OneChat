@@ -86,6 +86,11 @@ func (s *Server) ServeHTTP(w http.ResponseWriter,r *http.Request) {
  if json.Unmarshal(body,&req)!=nil || req.Site!=s.Site || !identifier.MatchString(req.Account)||!identifier.MatchString(req.Call) {
   write(w,400,map[string]string{"error":"invalid scope"});return
  }
+ if req.Op=="capabilities" {
+  if req.SDP!=""||req.Prompt!=""||len(req.Prompts)!=0{write(w,400,map[string]string{"error":"invalid capability check"});return}
+  s.mu.Lock();used:=len(s.sessions);limit:=s.MaxSessions;s.mu.Unlock();if limit<=0{limit=16}
+  write(w,200,map[string]any{"outbound":true,"used":used,"limit":limit});return
+ }
  if req.Op=="close" {s.end(req);write(w,200,map[string]bool{"ok":true});return}
  // Authenticated, site-scoped read-only preflight, no call/session creation.
  if req.Op=="prompt_check" {
@@ -96,16 +101,25 @@ func (s *Server) ServeHTTP(w http.ResponseWriter,r *http.Request) {
   write(w,200,counts);return
  }
  switch req.Op {
- case "caller_offer","agent_offer":
+ case "caller_offer","agent_offer","outbound_answer":
   if !strings.HasPrefix(req.SDP,"v=0"){write(w,400,map[string]string{"error":"invalid offer"});return}
  case "play":
   if req.Prompt=="" || len(req.Prompt)>maxPromptBytes{write(w,400,map[string]string{"error":"invalid prompt"});return}
- case "status","hold","resume","detach_agent","digits","stop_prompt":
+ case "status","hold","resume","detach_agent","digits","stop_prompt","outbound_offer","outbound_enable":
+  if req.SDP!=""{write(w,400,map[string]string{"error":"unexpected media description"});return}
  default:write(w,400,map[string]string{"error":"unsupported operation"});return
  }
- v,err:=s.get(req,req.Op=="caller_offer")
+ v,err:=s.get(req,req.Op=="caller_offer"||req.Op=="outbound_offer")
  if err!=nil{write(w,409,map[string]string{"error":"session unavailable"});return}
  switch req.Op {
+ case "outbound_offer":
+  ctx,cancel:=context.WithTimeout(r.Context(),15*time.Second);defer cancel()
+  offer,err:=v.createOutbound(ctx,s.Config);if err!=nil{write(w,409,map[string]string{"error":"negotiation failed"});return}
+  write(w,200,map[string]string{"sdp":offer});return
+ case "outbound_answer":
+  if err:=v.applyOutboundAnswer(req.SDP);err!=nil{write(w,409,map[string]string{"error":"answer rejected"});return}
+ case "outbound_enable":
+  if err:=v.enableOutbound();err!=nil{write(w,409,map[string]string{"error":"media not connected"});return}
  case "caller_offer","agent_offer":
   role:="caller";if req.Op=="agent_offer"{role="agent"}
   ctx,cancel:=context.WithTimeout(r.Context(),15*time.Second);defer cancel()

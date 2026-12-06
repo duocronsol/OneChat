@@ -22,6 +22,9 @@ type Session struct {
  caller,agent *media.Peer
  callerOffer,agentOffer [32]byte
  callerAnswer,agentAnswer string
+ outboundOffer string
+ outboundAnswerHash [32]byte
+ outbound, outboundAnswered bool
  held,closed bool
  digits []byte
  holdCancel context.CancelFunc
@@ -93,6 +96,7 @@ func (s *Session) attach(peer *media.Peer, fromCaller bool) {
 func (s *Session) answer(ctx context.Context,cfg media.Config,role,offer string) (string,error) {
  s.mu.Lock()
  if s.closed {s.mu.Unlock();return "",errors.New("closed session")}
+ if role=="caller" && s.outbound {s.mu.Unlock();return "",errors.New("outbound session")}
  current,oldHash,answer:=s.caller,s.callerOffer,s.callerAnswer
  if role=="agent" {current,oldHash,answer=s.agent,s.agentOffer,s.agentAnswer}
  hash:=sha256.Sum256([]byte(offer))
@@ -125,12 +129,12 @@ func (s *Session) close() {
  if a!=nil {a.Close()};if b!=nil {b.Close()}
 }
 func (s *Session) detachAgent() {
- s.mu.Lock();s.stopHoldLocked();s.held=false;p:=s.agent;s.agent=nil;s.agentAnswer="";s.last=time.Now();s.callerSeq.reset=true;s.agentSeq=rewriter{};s.mu.Unlock()
+ s.mu.Lock();s.stopHoldLocked();s.held=s.outbound;p:=s.agent;s.agent=nil;s.agentAnswer="";s.last=time.Now();s.callerSeq.reset=true;s.agentSeq=rewriter{};s.mu.Unlock()
  if p!=nil {p.Close()}
 }
 func (s *Session) setHold(held bool, frames [][]byte) {
  s.mu.Lock();defer s.mu.Unlock()
- if s.closed || s.held==held {return}
+ if s.closed || s.held==held || (s.outbound && !held) {return}
  s.stopHoldLocked()
  s.callerSeq.reset=true;s.agentSeq.reset=true;s.held=held
  if held && s.caller!=nil && s.agent!=nil && len(frames)>0 {s.startHoldLocked(frames)}
@@ -142,10 +146,12 @@ type Status struct {
  Agent string `json:"agent"`
  Held bool `json:"held"`
  Playback string `json:"playback"`
+ Outbound bool `json:"outbound"`
+ OutboundAnswered bool `json:"outbound_answered"`
 }
 func (s *Session) status() Status {
  s.mu.Lock();defer s.mu.Unlock()
- r:=Status{Caller:"absent",Agent:"absent",CallerICE:"absent",AgentICE:"absent",Held:s.held,Playback:s.playState}
+ r:=Status{Caller:"absent",Agent:"absent",CallerICE:"absent",AgentICE:"absent",Held:s.held,Playback:s.playState,Outbound:s.outbound,OutboundAnswered:s.outboundAnswered}
  if s.caller!=nil {r.Caller=s.caller.Connection.ConnectionState().String();r.CallerICE=s.caller.Connection.ICEConnectionState().String()}
  if s.agent!=nil {r.Agent=s.agent.Connection.ConnectionState().String();r.AgentICE=s.agent.Connection.ICEConnectionState().String()}
  return r
@@ -153,4 +159,45 @@ func (s *Session) status() Status {
 func (s *Session) drainDigits() string {
  s.mu.Lock();defer s.mu.Unlock()
  d:=string(s.digits);s.digits=nil;return d
+}
+
+// Generate the external leg offer, idempotently, under a distinct outbound
+// session key. No provider call is made by the media service.
+func (s *Session) createOutbound(ctx context.Context,cfg media.Config) (string,error) {
+ s.mu.Lock()
+ if s.closed {s.mu.Unlock();return "",errors.New("closed session")}
+ if s.outbound && s.caller!=nil && s.outboundOffer!="" {offer:=s.outboundOffer;s.mu.Unlock();return offer,nil}
+ if s.caller!=nil || s.agent!=nil || s.outbound {s.mu.Unlock();return "",errors.New("session already allocated")}
+ peer,err:=media.NewPeer(cfg,"caller")
+ if err!=nil{s.mu.Unlock();return "",err}
+ s.outbound=true;s.held=true;s.caller=peer;s.attach(peer,true)
+ s.mu.Unlock()
+ offer,err:=peer.Offer(ctx)
+ s.mu.Lock()
+ if err!=nil || s.closed || s.caller!=peer {
+  if s.caller==peer{s.caller=nil}
+  s.mu.Unlock();peer.Close();return "",errors.New("outbound offer unavailable")
+ }
+ s.outboundOffer=offer;s.last=time.Now();s.mu.Unlock()
+ return offer,nil
+}
+
+func (s *Session) applyOutboundAnswer(answer string) error {
+ s.mu.Lock();defer s.mu.Unlock()
+ if s.closed || !s.outbound || s.caller==nil || s.outboundOffer=="" {return errors.New("outbound offer unavailable")}
+ hash:=sha256.Sum256([]byte(answer))
+ if s.outboundAnswered {
+  if hash==s.outboundAnswerHash{return nil}
+  return errors.New("conflicting answer")
+ }
+ if err:=s.caller.SetAnswer(answer);err!=nil{return err}
+ s.outboundAnswered=true;s.outboundAnswerHash=hash;s.last=time.Now()
+ return nil
+}
+func (s *Session) enableOutbound() error {
+ s.mu.Lock();defer s.mu.Unlock()
+ if s.closed || !s.outbound || !s.outboundAnswered || s.caller==nil || s.agent==nil {return errors.New("outbound media unavailable")}
+ if s.caller.Connection.ConnectionState()!=webrtc.PeerConnectionStateConnected || s.agent.Connection.ConnectionState()!=webrtc.PeerConnectionStateConnected {return errors.New("outbound media not connected")}
+ s.stopHoldLocked();s.held=false;s.callerSeq.reset=true;s.agentSeq.reset=true;s.last=time.Now()
+ return nil
 }

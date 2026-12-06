@@ -112,6 +112,7 @@ const featureOptions=[
   {key:'voice_rotation',label:'Rotate team offers',hint:'Ring available team members in timed order.'},
   {key:'voice_reservation',label:'Exclusive answer reservation',hint:'Prevent two tabs from answering the same call.'},
   {key:'voice_cta',label:'Call invitation buttons',hint:'Allow customer-initiated WhatsApp call buttons.'},
+  {key:'voice_outbound',label:'Native outbound calling (pilot)',hint:'Enable only after direct Meta and separate-device media qualification. Requires customer permission and outbound-capable media service.'},
   {key:'voice_correlation',label:'Track invitation journeys',hint:'Match provider-echoed invitation identifiers.'},
   {key:'voice_invitation_route',label:'Invitation-specific IVR',hint:'Requires invitations and journey tracking.'},
   {key:'voice_chat_handoff',label:'Continue in chat',hint:'Consent-based follow-up within an open message window.'},

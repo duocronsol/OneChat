@@ -55,7 +55,13 @@ def accept_change(value, waba_id, raw, header):
 	account = frappe.get_doc(ACCOUNT, accounts[0])
 	if not verify_account_signature(account.get_password("app_secret", raise_exception=False), raw, header):
 		return
-	for event in normalize({"field": "calls", "value": value}, phone):
+	# Same verified Meta account/signature, separate business-initiated
+	# attempts. Never route outbound callbacks into inbound IVR or offers.
+	if value.get("statuses") or any(isinstance(row,dict) and row.get("direction")=="BUSINESS_INITIATED" for row in value.get("calls") or []):
+		from onechat.calling.outbound_attempts import record_change
+		record_change(account.name,phone,value)
+	inbound={**value,"calls":[row for row in value.get("calls") or [] if isinstance(row,dict) and row.get("direction")!="BUSINESS_INITIATED"]}
+	for event in normalize({"field": "calls", "value": inbound}, phone):
 		if event.direction != "USER_INITIATED":
 			continue
 		if account_enabled(account.name) or (event.event in ("terminate","reject","failed","missed") and frappe.db.exists(CALL,call_key(account.name,event.call_id))):

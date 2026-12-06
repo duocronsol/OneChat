@@ -1,0 +1,196 @@
+{
+ "doctype": "DocType",
+ "name": "OneChat Outbound Attempt",
+ "module": "OneChat",
+ "engine": "InnoDB",
+ "autoname": "field:attempt_key",
+ "naming_rule": "By fieldname",
+ "field_order": [
+  "attempt_key",
+  "agent",
+  "account",
+  "contact",
+  "phone_id",
+  "destination",
+  "device_digest",
+  "status",
+  "deadline",
+  "provider_id",
+  "provider_key",
+  "provider_accepted",
+  "answer_applied",
+  "media_closed",
+  "terminate_sent",
+  "connected_at",
+  "ended_at",
+  "failure_stage"
+ ],
+ "fields": [
+  {
+   "fieldname": "attempt_key",
+   "fieldtype": "Data",
+   "label": "Attempt key",
+   "read_only": 1,
+   "no_copy": 1,
+   "unique": 1,
+   "reqd": 1
+  },
+  {
+   "fieldname": "agent",
+   "fieldtype": "Link",
+   "label": "Agent",
+   "read_only": 1,
+   "no_copy": 1,
+   "options": "User",
+   "reqd": 1,
+   "search_index": 1
+  },
+  {
+   "fieldname": "account",
+   "fieldtype": "Link",
+   "label": "Business account",
+   "read_only": 1,
+   "no_copy": 1,
+   "options": "OneChat Account",
+   "reqd": 1,
+   "search_index": 1
+  },
+  {
+   "fieldname": "contact",
+   "fieldtype": "Link",
+   "label": "Contact",
+   "read_only": 1,
+   "no_copy": 1,
+   "options": "OneChat Contact",
+   "reqd": 1,
+   "search_index": 1
+  },
+  {
+   "fieldname": "phone_id",
+   "fieldtype": "Data",
+   "label": "Business phone ID",
+   "read_only": 1,
+   "no_copy": 1,
+   "reqd": 1,
+   "hidden": 1
+  },
+  {
+   "fieldname": "destination",
+   "fieldtype": "Data",
+   "label": "Exact destination",
+   "read_only": 1,
+   "no_copy": 1,
+   "reqd": 1,
+   "hidden": 1
+  },
+  {
+   "fieldname": "device_digest",
+   "fieldtype": "Data",
+   "label": "Device digest",
+   "read_only": 1,
+   "no_copy": 1,
+   "reqd": 1,
+   "hidden": 1
+  },
+  {
+   "fieldname": "status",
+   "fieldtype": "Select",
+   "label": "Status",
+   "read_only": 1,
+   "no_copy": 1,
+   "options": "Reserved\nPrepared\nQueued\nDispatching\nDialing\nRinging\nConnecting\nConnected\nClosing\nCompleted\nRejected\nFailed\nExpired\nUnknown",
+   "reqd": 1,
+   "search_index": 1
+  },
+  {
+   "fieldname": "deadline",
+   "fieldtype": "Datetime",
+   "label": "Phase deadline",
+   "read_only": 1,
+   "no_copy": 1,
+   "reqd": 1,
+   "search_index": 1
+  },
+  {
+   "fieldname": "provider_id",
+   "fieldtype": "Data",
+   "label": "Provider call ID",
+   "read_only": 1,
+   "no_copy": 1,
+   "hidden": 1,
+   "length": 256
+  },
+  {
+   "fieldname": "provider_key",
+   "fieldtype": "Data",
+   "label": "Provider key",
+   "read_only": 1,
+   "no_copy": 1,
+   "unique": 1,
+   "hidden": 1
+  },
+  {
+   "fieldname": "provider_accepted",
+   "fieldtype": "Check",
+   "label": "Provider accepted",
+   "read_only": 1,
+   "no_copy": 1,
+   "default": "0"
+  },
+  {
+   "fieldname": "answer_applied",
+   "fieldtype": "Check",
+   "label": "Remote answer applied",
+   "read_only": 1,
+   "no_copy": 1,
+   "default": "0"
+  },
+  {
+   "fieldname": "media_closed",
+   "fieldtype": "Check",
+   "label": "Local media closed",
+   "read_only": 1,
+   "no_copy": 1,
+   "default": "0"
+  },
+  {
+   "fieldname": "terminate_sent",
+   "fieldtype": "Check",
+   "label": "Termination confirmed",
+   "read_only": 1,
+   "no_copy": 1,
+   "default": "0"
+  },
+  {
+   "fieldname": "connected_at",
+   "fieldtype": "Datetime",
+   "label": "Connected at",
+   "read_only": 1,
+   "no_copy": 1
+  },
+  {
+   "fieldname": "ended_at",
+   "fieldtype": "Datetime",
+   "label": "Ended at",
+   "read_only": 1,
+   "no_copy": 1
+  },
+  {
+   "fieldname": "failure_stage",
+   "fieldtype": "Data",
+   "label": "Diagnostic stage",
+   "read_only": 1,
+   "no_copy": 1
+  }
+ ],
+ "permissions": [],
+ "track_changes": 0,
+ "allow_rename": 0,
+ "creation": "2026-12-06 12:00:00.000000",
+ "modified": "2026-12-06 12:00:00.000000",
+ "modified_by": "Administrator",
+ "owner": "Administrator",
+ "sort_field": "modified",
+ "sort_order": "DESC",
+ "index_web_pages_for_search": 0
+}
