@@ -23,7 +23,8 @@
   "terminate_sent",
   "connected_at",
   "ended_at",
-  "failure_stage"
+  "failure_stage",
+  "held_inbound"
  ],
  "fields": [
   {
@@ -180,6 +181,14 @@
    "fieldtype": "Data",
    "label": "Diagnostic stage",
    "read_only": 1,
+   "no_copy": 1
+  },
+  {
+   "fieldname": "held_inbound",
+   "label": "Original held incoming call",
+   "fieldtype": "Data",
+   "read_only": 1,
+   "hidden": 1,
    "no_copy": 1
   }
  ],

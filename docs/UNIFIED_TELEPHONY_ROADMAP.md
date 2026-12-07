@@ -312,3 +312,10 @@ unhold. Controlled live Meta/handset acceptance remains outstanding.
 Reverse admission (dial outbound while inbound is held), internal/external
 switching, consultation, conference and agent personal WhatsApp endpoint
 orchestration are still pending.
+
+TEL-31: hold incoming and dial outgoing on the same workline, with the
+existing mixed-call opt-in and exact browser ownership. Durable source
+association and pre-dispatch/activation revalidation are implemented;
+isolated database and local media qualification passed. No live Meta
+handset or concurrent production load claim. Internal/external switching,
+personal mobile endpoints, attended transfer and conference remain pending.

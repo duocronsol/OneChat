@@ -1859,3 +1859,33 @@ offer on the same workline/browser. It is not an inbound-to-outbound
 admission feature, a conference mixer, internal-to-external switch, attended
 transfer or personal WhatsApp ring. Local WebRTC qualification is not
 live Meta or browser handset UAT.
+
+### TEL-31 — reverse mixed-direction workline calling (25 scoped development and verification increments)
+
+1. Reverse mixed-direction admission.
+2. Private additive source association.
+3. Existing mixed account opt-in and schema readiness.
+4. Exact browser claim digest.
+5. Fresh agent, provider and held-peer verification.
+6. Same workline and different customer.
+7. Third-call, internal-call and lease exclusion.
+8. Serialized agent admission.
+9. Exact-source idempotent reservation retry.
+10. Revalidation after contact locking.
+11. Held-source check before media preparation.
+12. Held-source check before queueing.
+13. Serialized outbound worker claim.
+14. Source check before provider permission GET.
+15. Source check after permission GET, before provider POST.
+16. Source check before initial audio activation.
+17. Independent continuation after original caller ends after dispatch.
+18. Bounded failure-stage projection.
+19. Reverse capability in contact permission preflight.
+20. Shared browser media claim for a held inbound call.
+21. Third local leg prevention.
+22. Hold and call customer in permission dialog.
+23. Explicit recovery and conflicting control prevention.
+24. Ten new Python and five new JavaScript boundary tests plus isolated reverse call lifecycle.
+25. Existing outbound, inbound and mixed call regression qualification and local WebRTC media suite.
+
+561 Python tests, 92 frontend tests, full Go suite, four isolated Frappe database scenarios and production build passed. Provider calls and media transports in the DB tests were simulated. No live customer calls or permission messages. Existing mixed pilot controls both directions and remains opt-in. Same browser, same workline and two distinct customers only. Pending or ambiguous outbound dispatch still occupies capacity until cleanup. Actual Meta handset and production-load qualification, internal/external switching, mobile endpoint orchestration, attended transfer and conference remain outstanding.

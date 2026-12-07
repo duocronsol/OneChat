@@ -8,7 +8,11 @@
         <Badge :theme="result.can_call?'green':'gray'" :label="label" />
         <template v-if="result.can_call">
           <p>{{ result.outbound_ready ? __('Meta currently permits a call to this contact.') : __('Meta currently permits a call, but outbound calling is not enabled for this account or media service.') }}</p>
-          <Button v-if="result.outbound_ready" variant="solid" icon-left="lucide-phone-outgoing" :label="__('Call customer')" :loading="dialing" :disabled="sending" @click="dial" />
+          <Button v-if="result.outbound_ready" variant="solid" icon-left="lucide-phone-outgoing"
+            :label="holdDialReady?__('Hold and call customer'):__('Call customer')" :loading="dialing"
+            :disabled="sending || inviting || (localCallBusy && !holdDialReady)" @click="dial" />
+          <p v-if="holdDialReady" class="text-xs text-ink-gray-5">{{ __('Your incoming call will stay on hold. You can switch between calls after the customer answers.') }}</p>
+          <p v-else-if="result.outbound_ready && localCallBusy" class="text-xs text-ink-gray-5">{{ __('Finish your current call first, or enable mixed calling for the same workline and select a different customer.') }}</p>
         </template>
         <template v-else-if="result.can_request">
           <p>{{ result.request_ready ? __('You can ask this customer for permission to call.') : __('A request is not available locally. The account may be disabled, the message window closed, or the cooldown active.') }}</p>
@@ -58,11 +62,17 @@ import { Badge, Button, ErrorMessage, FormControl, call } from 'frappe-ui'
 import ResponsiveDialog from '@/components/Common/ResponsiveDialog.vue'
 import { translate as __ } from '@/translation'
 import { useOutboundCall } from '@/composables/useOutboundCall'
+import { useVoiceCall } from '@/composables/useVoiceCall'
+import { useMixedCall } from '@/composables/useMixedCall'
+import { useInternalCall } from '@/composables/useInternalCall'
 import { useSocket } from '@/data/socket'
 const props=defineProps({ contact:{type:String,required:true},title:{type:String,default:''},compact:Boolean })
 const open=ref(false),loading=ref(false),result=ref(null),error=ref('')
 let generation=0
 const dialing=ref(false),outbound=useOutboundCall(),sending=ref(false),notice=ref('')
+const inbound=useVoiceCall(),mixed=useMixedCall(),internal=useInternalCall()
+const localCallBusy=computed(()=>!!(inbound.active.value||inbound.background.value||inbound.busy.value||outbound.active.value||outbound.busy.value||internal.active.value||internal.busy.value||mixed.switching.value))
+const holdDialReady=computed(()=>mixed.canHoldDial(props.contact,result.value))
 const fallbackTeam=ref(''),selectedTemplate=ref(''),invitation=ref(null),recipient=ref(''),ttl=ref('30'),inviteMode=ref('native'),inviting=ref(false)
 const inviteBody=ref(__('Please tap the button below to speak with our team.'))
 const ttlOptions=[5,15,30,60,120,240,1440].map(n=>({label:n===1440?__('24 hours'):n+' '+__('minutes'),value:String(n)}))
@@ -103,7 +113,14 @@ async function requestPermission(){
  }catch{if(current===generation)error.value=__('Unable to send the permission request. Check the contact and account settings.')}
  finally{sending.value=false}
 }
-async function dial(){if(dialing.value||!result.value?.outbound_ready)return;dialing.value=true;const current=generation,contact=props.contact;try{if(await outbound.start(contact)&&current===generation)open.value=false}catch(e){if(current===generation)error.value=__('Unable to start the call. Check your availability and microphone.')}finally{dialing.value=false}}
+async function dial(){
+ if(dialing.value||!result.value?.outbound_ready||sending.value||inviting.value||(localCallBusy.value&&!holdDialReady.value))return
+ const current=generation,contact=props.contact,permission=result.value,held=holdDialReady.value
+ dialing.value=true;error.value=''
+ try{if(await (held?mixed.holdAndDial(contact,permission):outbound.start(contact))&&current===generation)open.value=false}
+ catch(e){if(current===generation)error.value=held?__('Unable to start the second call. Resume your held call explicitly.'):__('Unable to start the call. Check your availability and microphone.')}
+ finally{dialing.value=false}
+}
 const label=computed(()=>result.value?.status==='throttled'?__('Please retry in a few seconds'):result.value?.can_call?__('Calling permitted'):result.value?.status==='no_permission'?__('Permission not granted'):result.value?.status==='temporary'||result.value?.status==='permanent'?__('Permission exists — calling restricted'):__('Unavailable'))
 function reset(){fallbackTeam.value='';selectedTemplate.value='';invitation.value=null;recipient.value='';ttl.value='30';inviteMode.value='native';inviteBody.value=__('Please tap the button below to speak with our team.');generation++;loading.value=false;result.value=null;error.value='';notice.value='';body.value=__('May we call you on WhatsApp to help with your request?')}
 watch(()=>props.contact,()=>{open.value=false;reset()})

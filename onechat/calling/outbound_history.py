@@ -13,7 +13,7 @@ FIELDS=["name","agent","contact","account","status","creation","connected_at",
         "ended_at","provider_accepted","provider_id","failure_stage"]
 PUBLIC_ACTIVE=("Dispatching","Dialing","Ringing","Connecting","Connected","Held","Closing","Unknown")
 STAGES={"permission","dispatch_preflight","provider_unknown","provider_identity_conflict",
-        "remote_answer","expired_or_disabled","lease_expired","access_revoked","media_lost","agent_ended","hold_unconfirmed","resume_unconfirmed"}
+        "remote_answer","expired_or_disabled","lease_expired","access_revoked","media_lost","agent_ended","hold_unconfirmed","resume_unconfirmed","held_source_unavailable"}
 
 def visible(row,user=None):
     user=user or frappe.session.user

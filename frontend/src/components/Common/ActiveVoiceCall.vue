@@ -10,8 +10,8 @@
     </div>
     <ErrorMessage :message="error || (holdError ? __(holdError) : '')" />
     <div v-if="holdIntent && active && holdBlocked" class="flex gap-2">
-      <Button size="sm" variant="subtle" :label="holdIntent==='hold'?__('Retry hold'):__('Retry resume')" :disabled="busy" @click="run(holdIntent)" />
-      <Button v-if="holdIntent==='hold'" size="sm" variant="subtle" :label="__('Resume explicitly')" :disabled="busy" @click="run('resume')" />
+      <Button size="sm" variant="subtle" :label="holdIntent==='hold'?__('Retry hold'):__('Retry resume')" :disabled="busy || mixed.switching.value" @click="run(holdIntent)" />
+      <Button v-if="holdIntent==='hold'" size="sm" variant="subtle" :label="__('Resume explicitly')" :disabled="busy || mixed.switching.value" @click="run('resume')" />
     </div>
     <div v-if="pending && !active" class="flex flex-wrap items-center gap-2">
       <p class="flex-1 text-xs text-ink-gray-5">{{ state === 'connecting' ? __('Finishing connection') : pendingDeadline ? __('Connection window: {0}s').format(remaining) : __('Reserving call') }}</p>
@@ -34,7 +34,7 @@
     </div>
     <template v-if="active && expanded">
       <Button variant="subtle" size="sm" :label="__('Open conversation')" @click="router.push({ name: 'Inbox', params: { contact: active.contact } })" />
-      <Button variant="subtle" size="sm" :label="__('Transfer')" :disabled="busy" @click="openTransfer" />
+      <Button variant="subtle" size="sm" :label="__('Transfer')" :disabled="busy || mixed.switching.value || !!outbound.active.value" @click="openTransfer" />
       <div v-if="transferOpen" class="flex flex-col gap-2">
         <FormControl v-model="target" type="select" :options="options" :label="__('Transfer to agent or team')" />
         <p class="text-xs text-ink-gray-5">{{ __('This hands the caller over without consultation. The destination must answer before the queue expires.') }}</p>
