@@ -1821,3 +1821,41 @@ switching and personal WhatsApp endpoint orchestration remain pending.
 - Accept only a signed, exact-account/contact, unexpired, single-use invitation. Ring the authorized target via the existing agent queue and use the selected fallback team or normal published IVR on unavailability/no answer. No provider outbound permission override.
 - Reuse the Flow Builder invitation action with optional direct agent. Closed windows require a provider-approved static utility template containing one voice-call button. No automatic template creation or customer sends.
 - Live provider acceptance, receipt and direct-agent two-device audio remain manual UAT; the account already had CTA and correlation enabled. Do not claim these checks from unit tests.
+
+### TEL-30 — mixed-direction workline calling: 25 scoped implementation and qualification increments
+
+1. Add independent account opt-in for outbound-to-inbound switching.
+2. Check outbound and device-schema readiness before enabling.
+3. Extend inbound admission with explicit held transport.
+4. Lock the agent before second-call reservation across directions.
+5. Require exactly one live outbound attempt and no existing inbound call.
+6. Require exact authenticated outbound device claim.
+7. Verify provider acceptance, applied answer, fresh lease and media not closed.
+8. Confirm both real outbound media peers are connected and held.
+9. Require same account/phone, distinct customer and direct personal offer.
+10. Reject unrelated active internal calls, other outbound attempts and other answer leases.
+11. Force the existing bounded inbound reservation for mixed admission.
+12. Recheck held outbound media after candidate negotiation.
+13. Serialize outbound hold/resume against incoming admission.
+14. Prevent outbound resume over a pending incoming lease or unheld incoming leg.
+15. Prevent inbound resume over unheld outbound media.
+16. Keep an established pair recoverable after mixed admission is disabled.
+17. Remove silent outbound unhold from the connected status poll.
+18. Add exact-parent sibling media claim, at most two WhatsApp owners.
+19. Share the existing in-memory device claim with the joined inbound leg.
+20. Add mixed hold-and-answer on queue and incoming notification.
+21. Add confirmed hold-before-resume switching both ways and independent cleanup.
+22. Keep the panels separate, show blocked audio accurately, and retain explicit recovery.
+23. Add outbound minimize, phonebook and conversation navigation.
+24. Add seven server boundary regressions, seven frontend tests and real isolated DB mixed admission/swap/cleanup checks.
+25. Requalify existing outbound and inbound DB suites and actual local four-peer media tests.
+
+551 standalone Python tests, 87 frontend tests and full Go suite passed.
+Three disposable DB integration checks (mixed direction, outbound lifecycle,
+two inbound) passed with simulated provider/media transports. No real Meta
+calls or permission requests were sent. The mixed pilot is independently
+off by default; it starts with an outgoing call and accepts a direct incoming
+offer on the same workline/browser. It is not an inbound-to-outbound
+admission feature, a conference mixer, internal-to-external switch, attended
+transfer or personal WhatsApp ring. Local WebRTC qualification is not
+live Meta or browser handset UAT.

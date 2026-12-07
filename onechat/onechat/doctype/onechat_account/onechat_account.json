@@ -93,7 +93,8 @@
   "voice_correlation",
   "voice_invitation_route",
   "voice_chat_handoff",
-  "voice_multi_call"
+  "voice_multi_call",
+  "voice_mixed_call"
  ],
  "fields": [
   {
@@ -633,6 +634,13 @@
   {
    "fieldname": "voice_multi_call",
    "label": "Two inbound calls (pilot)",
+   "fieldtype": "Check",
+   "no_copy": 1,
+   "default": "0"
+  },
+  {
+   "fieldname": "voice_mixed_call",
+   "label": "Hold outgoing and answer incoming (pilot)",
    "fieldtype": "Check",
    "no_copy": 1,
    "default": "0"

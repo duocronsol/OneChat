@@ -59,6 +59,7 @@ import { embedded } from '@/data/embed'
 import AppHeader from '@/components/Layouts/AppHeader.vue'
 import { useVoiceCall } from '@/composables/useVoiceCall'
 import { useOutboundCall } from '@/composables/useOutboundCall'
+import { useMixedCall } from '@/composables/useMixedCall'
 import {useInternalCall} from '@/composables/useInternalCall'
 import { errorMessage, formatDateTime } from '@/utils/format'
 import {reconcileRows,accessFailure} from '@/utils/stableRefresh'
@@ -103,7 +104,10 @@ watch(()=>route.query.queue,value=>{if(value==='personal'){teamFilter.value='';s
 const loading = ref(false)
 const error = ref('')
 const loadError = ref('')
-const { active, busy, answer,canHoldAnswer,holdAndAnswer } = useVoiceCall()
+const { active, busy, answer,canHoldAnswer:canHoldInbound,holdAndAnswer:holdInbound } = useVoiceCall()
+const mixed=useMixedCall()
+function canHoldAnswer(row){return !mixed.switching.value&&(canHoldInbound(row)||mixed.canHoldAnswer(row))}
+function holdAndAnswer(row){return mixed.canHoldAnswer(row)?mixed.holdAndAnswer(row):holdInbound(row)}
 const internal=useInternalCall(),outbound=useOutboundCall()
 const localBusy=computed(()=>!!(active.value||busy.value||internal.active.value||internal.busy.value||outbound.active.value||outbound.busy.value))
 let timer

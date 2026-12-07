@@ -59,6 +59,7 @@ function createVoiceCall(shared,slot) {
     mediaClaim=shared.claim(slot,heldName)
     if(!mediaClaim)throw new Error('Finish your current call first.')
     const id = ++attempt,deviceToken=mediaClaim.token
+    const heldArgs=heldName?{held_name:typeof heldName==='object'?heldName.name:heldName,held_transport:typeof heldName==='object'?'outbound':'inbound'}:{}
     let claimed = ''
     busy.value = true
     state.value = 'reserving'
@@ -66,7 +67,7 @@ function createVoiceCall(shared,slot) {
     controller = new AbortController()
     const signal = controller.signal
     try {
-      const reserved = await call(LEASE_API + '.reserve', { name: row.name, ...(heldName?{held_name:heldName,device_token:deviceToken}:{}) })
+      const reserved = await call(LEASE_API + '.reserve', { name: row.name, ...heldArgs,...(heldName?{device_token:deviceToken}:{}) })
       if (id !== attempt) {
         await cancelLease({ name: row.name, token: reserved.token })
         return
@@ -118,7 +119,7 @@ function createVoiceCall(shared,slot) {
       // lease timer during the final RPC and accidentally abandon a live claim.
       clearTimeout(pendingTimer)
       state.value = 'connecting'
-      const result = await call(API + '.answer', { name: row.name, sdp: peer.localDescription.sdp, reservation_token: lease?.token,device_token:deviceToken,...(heldName?{held_name:heldName}:{}) })
+      const result = await call(API + '.answer', { name: row.name, sdp: peer.localDescription.sdp, reservation_token: lease?.token,device_token:deviceToken,...heldArgs })
       if (result.error) throw new Error(result.error)
       if(result.call?.status!=='Connected')throw new Error('Call connection not confirmed.')
       claimed=row.name
@@ -204,7 +205,7 @@ let instance
 export function useVoiceCall(){
   return instance||(instance=createInboundWorkspace({
     ref,computed,createLeg:createVoiceCall,
-    claimMedia:kind=>callMediaOwner.claim(kind),releaseMedia:claim=>callMediaOwner.release(claim),
+    claimMedia:kind=>callMediaOwner.claim(kind),joinMedia:parent=>callMediaOwner.join(parent),releaseMedia:claim=>callMediaOwner.release(claim),
     makeToken:()=>globalThis.crypto?.getRandomValues?Array.from(crypto.getRandomValues(new Uint8Array(32)),b=>b.toString(16).padStart(2,'0')).join(''):null
   }))
 }
