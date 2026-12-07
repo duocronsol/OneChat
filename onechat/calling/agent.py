@@ -62,6 +62,9 @@ def calls(contact=None):
 	conflict = None
 	switch_source = None
 	switch_checked = False
+	mixed_source=None
+	mixed_checked=False
+	from onechat.calling import mixed_switch
 	from onechat.calling.inbound_switch import enabled as switch_enabled
 	for row in rows:
 		if not visible(row):
@@ -86,6 +89,14 @@ def calls(contact=None):
 				active_rows=frappe.get_all(CALL,filters={"agent":frappe.session.user,"status":["in",["Connected","Held"]]},fields=["account","contact","agent_device_digest"],limit_page_length=2)
 				if len(active_rows)==1 and active_rows[0].agent_device_digest:switch_source=active_rows[0]
 			item["can_hold_answer"] = bool(switch_source and switch_source.account==row.account and switch_source.contact!=row.contact)
+		item["can_hold_outbound_answer"] = False
+		if item["waiting_for_you"] and mixed_switch.enabled(row.account):
+			if not mixed_checked:
+				mixed_checked=True
+				from onechat.calling.outbound_attempts import DOCTYPE,LIVE
+				active_out=frappe.get_all(DOCTYPE,filters={"agent":frappe.session.user,"status":["in",list(LIVE)]},fields=["account","contact","status"],limit_page_length=2)
+				if len(active_out)==1 and active_out[0].status in ("Connected","Held"):mixed_source=active_out[0]
+			item["can_hold_outbound_answer"]=bool(mixed_source and mixed_source.account==row.account and mixed_source.contact!=row.contact)
 		item["can_redirect"] = bool(redirect_ready and queue_redirect.can_redirect(row, frappe.session.user, now, schema_ready=True))
 		item["remaining_seconds"] = max(0, int((get_datetime(row.answer_deadline)-now).total_seconds())) if row.status in reservations.WAITING and row.answer_deadline else None
 		item["wait_seconds"] = max(0, int((now - get_datetime(row.queue_since or row.started_at)).total_seconds())) if row.status in reservations.WAITING and (row.queue_since or row.started_at) else None
@@ -101,19 +112,21 @@ def account_for(doc):
 
 
 @frappe.whitelist(methods=["POST"])
-def answer(name: str, sdp: str, reservation_token: str | None = None, device_token: str | None = None, held_name: str | None = None):
+def answer(name: str, sdp: str, reservation_token: str | None = None, device_token: str | None = None, held_name: str | None = None, held_transport: str = "inbound"):
 	guard()
 	if not enabled() or not isinstance(sdp, str) or len(sdp.encode()) > MAX_BODY or not sdp.startswith("v=0"):
 		frappe.throw(_("Calling is unavailable."))
 	# User lock before call lock; a live lease remains exclusive across tabs
 	# and even if an administrator disables the reservation feature mid-attempt.
 	user = frappe.session.user
-	from onechat.calling import inbound_switch
-	original = inbound_switch.second(user,name,held_name,device_token) if held_name else None
+	from onechat.calling import inbound_switch,mixed_switch
+	if held_transport not in ("inbound","outbound") or (held_transport=="outbound" and not held_name):inbound_switch.deny()
+	switch=mixed_switch if held_transport=="outbound" else inbound_switch
+	original = switch.second(user,name,held_name,device_token) if held_name else None
 	if not original:reservations.ensure_capacity(user, name)
 	doc = lock(name)
 	require_visible(doc)
-	if original:inbound_switch.candidate(original,doc,user)
+	if original:switch.candidate(original,doc,user)
 	now = now_datetime()
 	if not account_enabled(doc.account):
 		frappe.throw(_("Calling is not enabled for this account."))
@@ -149,7 +162,8 @@ def answer(name: str, sdp: str, reservation_token: str | None = None, device_tok
 			return {"error": _("Call answer deadline expired."), "call": public(doc)}
 		if original:
 			try:
-				inbound_switch.verify_held(original,user,device_token,now_datetime())
+				if held_transport=="outbound":mixed_switch.verify_outbound(original,user,device_token,admitting=True)
+				else:inbound_switch.verify_held(original,user,device_token,now_datetime())
 			except Exception:
 				control(doc,"detach_agent")
 				reservations.clear(doc)

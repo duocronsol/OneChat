@@ -89,7 +89,7 @@ function create(){
  async function control(op){
   if(commanding.value||!name||!token||!['Connected','Held'].includes(active.value?.status)||!['hold','resume'].includes(op))return
   const id=generation,epoch=++mutation,key=name,claim=token
-  commanding.value=true;holdBlocked.value=true;gate()
+  commanding.value=true;error.value='';holdBlocked.value=true;gate()
   try{
    const row=await call(API+'.command',{name:key,token:claim,op})
    if(id!==generation||epoch!==mutation)return
@@ -97,12 +97,24 @@ function create(){
    if(terminal.has(row.status)){error.value='Call control could not be confirmed.';reset();return}
    const confirmed=op==='hold'?row.status==='Held':row.status==='Connected'&&row.media_ready===true
    if(!confirmed){error.value='Call control could not be confirmed. Audio paused.';await stop();return}
-   holdBlocked.value=false;gate()
-  }catch{if(id===generation){error.value='Call control could not be confirmed. Audio stopped.';await stop()}}
+   holdBlocked.value=false;gate();return true
+  }catch{
+   if(id===generation){
+    // Do not end a held customer merely because a second leg prevents
+    // resume. Keep audio blocked until an explicit successful retry.
+    error.value='Call control could not be confirmed. Audio paused.'
+    holdBlocked.value=true;gate()
+   }
+   return false
+  }
   finally{if(id===generation)commanding.value=false}
  }
+ function heldSource(){
+  if(holdBlocked.value||active.value?.status!=='Held'||connection.value!=='connected'||!owner||!token||!name||!callMediaOwner.owns(owner))return null
+  return {name,token,owner}
+ }
  function toggleMute(){muted.value=!muted.value;gate()}
- return {active,busy,remote,muted,error,connection,commanding,start,stop,control,toggleMute}
+ return {active,busy,remote,muted,error,connection,commanding,holdBlocked,start,stop,control,heldSource,toggleMute}
 }
 let instance
 export function useOutboundCall(){return instance||(instance=create())}

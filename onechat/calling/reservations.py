@@ -140,19 +140,21 @@ def public_state(doc, user, now):
 
 
 @frappe.whitelist(methods=["POST"])
-def reserve(name: str, held_name: str = None, device_token: str = None):
+def reserve(name: str, held_name: str = None, device_token: str = None, held_transport: str = "inbound"):
 	from onechat.calling.agent import guard, require_visible
 	from onechat.calling.ledger import account_enabled, lock
 	from onechat.calling.offers import may_answer
 	guard()
 	user = frappe.session.user
-	from onechat.calling import inbound_switch
-	original = inbound_switch.second(user,name,held_name,device_token) if held_name else None
+	from onechat.calling import inbound_switch, mixed_switch
+	if held_transport not in ("inbound","outbound") or (held_transport=="outbound" and not held_name):inbound_switch.deny()
+	switch=mixed_switch if held_transport=="outbound" else inbound_switch
+	original = switch.second(user,name,held_name,device_token) if held_name else None
 	if not original:
 		ensure_capacity(user, name)
 	doc = lock(name)
 	require_visible(doc)
-	if original:inbound_switch.candidate(original,doc,user)
+	if original:switch.candidate(original,doc,user)
 	now = now_datetime()
 	if not account_enabled(doc.account) or not is_waiting(doc, now):
 		frappe.throw(_("Call is no longer available."))

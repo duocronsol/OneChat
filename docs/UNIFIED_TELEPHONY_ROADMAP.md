@@ -303,3 +303,12 @@ local WebRTC media isolation and disposable database integration passed.
 Controlled live handset acceptance remains required. Cross-transport
 switching, attended transfer, personal WhatsApp ringing and conference
 remain distinct pending development packages.
+
+TEL-30: mixed-direction hold and answer for an existing outgoing call and a
+direct incoming offer on the same business workline, same browser and
+authenticated device. Separate opt-in, bounded two-leg admission, confirmed
+media hold and resume, independent hangup, explicit swap and no implicit
+unhold. Controlled live Meta/handset acceptance remains outstanding.
+Reverse admission (dial outbound while inbound is held), internal/external
+switching, consultation, conference and agent personal WhatsApp endpoint
+orchestration are still pending.

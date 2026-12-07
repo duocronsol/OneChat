@@ -33,7 +33,7 @@ function fixture(){
    }
    legs.push(leg);return leg
  }
- const workspace=createInboundWorkspace({ref,computed,createLeg:makeLeg,claimMedia:kind=>owner.claim(kind),releaseMedia:claim=>owner.release(claim),makeToken:()=> 'a'.repeat(64)})
+ const workspace=createInboundWorkspace({ref,computed,createLeg:makeLeg,claimMedia:kind=>owner.claim(kind),joinMedia:parent=>owner.join(parent),releaseMedia:claim=>owner.release(claim),makeToken:()=> 'a'.repeat(64)})
  return {workspace,owner,legs,effects}
 }
 const a={name:'a',account:'account',can_answer:true},b={name:'b',account:'account',can_answer:false,can_hold_answer:true},c={...b,name:'c'}
@@ -117,4 +117,20 @@ test('release during asynchronous hold never starts new candidate',async()=>{
  assert.equal(await work,false)
  assert.equal(effects.filter(e=>e[0]==='answer').length,1)
  assert.equal(w.active.value,null)
+})
+
+test('mixed inbound joins only a live outbound owner and retains its independent claim',async()=>{
+ const {workspace:w,owner,effects}=fixture()
+ const outgoing=owner.claim('whatsapp')
+ const source={name:'outgoing',token:'b'.repeat(64),owner:outgoing}
+ const offered={...b,can_hold_outbound_answer:true}
+ assert.equal(await w.answerAfterOutbound(offered,{...source,owner:{...outgoing}}),false)
+ assert.equal(await w.answerAfterOutbound(offered,source),true)
+ assert.equal(effects.find(e=>e[0]==='answer')[4],source.token)
+ assert.equal(owner.count(),2)
+ assert.equal(w.canHoldAnswer(c),false)
+ assert.equal(owner.release(outgoing),true)
+ assert.equal(owner.current(),'whatsapp')
+ await w.control('hangup')
+ assert.equal(owner.current(),null)
 })

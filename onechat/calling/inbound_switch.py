@@ -36,14 +36,17 @@ def check_token(doc,token):
 def active(user):
     return frappe.db.sql("select name from `tabOneChat Voice Call` where agent=%s and status in ('Connected','Held') order by name for update",(user,))
 
-def other_conflict(user,exclude,now):
+def other_conflict(user,exclude,now,exclude_outbound=None):
     if frappe.db.sql("""select name from `tabOneChat Voice Call`
         where reservation_owner=%s and reservation_until>%s and status in ('Ringing','Queued')
         and (answer_deadline is null or answer_deadline>%s) and name!=%s for update""",(user,now,now,exclude)):
         return True
     if frappe.db.table_exists("OneChat Outbound Attempt"):
         from onechat.calling.outbound_attempts import LIVE_SQL
-        if frappe.db.sql("select name from `tabOneChat Outbound Attempt` where agent=%s and status in "+LIVE_SQL+" for update",(user,)):return True
+        query="select name from `tabOneChat Outbound Attempt` where agent=%s and status in "+LIVE_SQL
+        args=(user,)
+        if exclude_outbound is not None:query+=" and name!=%s";args+=(exclude_outbound,)
+        if frappe.db.sql(query+" for update",args):return True
     if frappe.db.table_exists("OneChat Call Session"):
         for field in ("caller","callee"):
             if frappe.db.sql(f"select name from `tabOneChat Call Session` where {field}=%s and status in ('Ringing','Connecting','Connected') for update",(user,)):return True
@@ -56,10 +59,10 @@ def media_held(doc):
         return state.get("held") is True and state.get("caller")=="connected" and state.get("agent")=="connected" and state.get("outbound") is not True
     except Exception:return False
 
-def verify_held(doc,user,token,now):
+def verify_held(doc,user,token,now,*,admitting=True):
     from onechat.calling.agent import visible
     if not (doc and doc.agent==user and doc.status=="Held" and doc.provider_accepted
-        and enabled(doc.account) and visible(doc,user)
+        and (not admitting or enabled(doc.account)) and visible(doc,user)
         and device.matches(doc.get("agent_device_digest"),token)
         and doc.agent_seen_at and get_datetime(doc.agent_seen_at)>add_to_date(now,seconds=-45)
         and media_held(doc)):deny()
@@ -88,10 +91,15 @@ def resume(doc,user,token):
     another active conversation or outstanding answer reservation."""
     from onechat.calling.ledger import lock
     names=[row[0] for row in active(user) if row[0]!=doc.name]
-    if other_conflict(user,doc.name,now_datetime()) or len(names)>1:deny()
+    if len(names)>1:deny()
+    if other_conflict(user,doc.name,now_datetime()):
+        if names:deny()
+        from onechat.calling.mixed_switch import resume_inbound
+        resume_inbound(doc,user,token)
+        return
     if names:
         other=lock(names[0])
-        verify_held(other,user,token,now_datetime())
+        verify_held(other,user,token,now_datetime(),admitting=False)
         if other.account!=doc.account or other.phone_id!=doc.phone_id:deny()
 
 def confirmed_hold(doc,op):

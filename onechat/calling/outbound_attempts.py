@@ -47,7 +47,7 @@ def owned(name,token):
     if not doc or doc.agent!=frappe.session.user or not device.matches(doc.device_digest,token):deny()
     return doc
 def public(doc,media_ready=False):
-    return {"name":doc.name,"contact":doc.contact,"status":doc.status,"deadline":doc.deadline,
+    return {"name":doc.name,"contact":doc.contact,"account":doc.account,"status":doc.status,"deadline":doc.deadline,
         "connected_at":doc.connected_at,"failure_stage":doc.failure_stage,"media_ready":bool(media_ready)}
 def save(doc):
     doc.save(ignore_permissions=True)
@@ -271,7 +271,11 @@ def status(name,token):
             elif connected:deadline(doc,HEARTBEAT);save(doc)
             return public(doc)
         if connected and doc.answer_applied and doc.provider_accepted:
-            if doc.status!="Connected" or state.get("held") is True:
+            if doc.status=="Connected" and state.get("held") is True:
+                # An uncertain resume/hold may have changed media without a
+                # committed row update. Never silently unhold on heartbeat.
+                doc.status="Held";deadline(doc,HEARTBEAT);save(doc);return public(doc)
+            if doc.status!="Connected":
                 if media(doc,"outbound_enable").get("ok") is not True:return public(doc)
                 doc.status="Connected";doc.connected_at=doc.connected_at or now_datetime()
             deadline(doc,HEARTBEAT);save(doc);return public(doc,True)
@@ -284,14 +288,20 @@ def command(name,token,op):
 
     A failed or ambiguous hold closes the local media instead of reporting
     silence without evidence. Resume requires both real peers and provider
-    acceptance. No second call admission while held.
+    acceptance. Mixed admission and resume use the shared agent lock.
     """
-    doc=owned(name,token)
     if op not in ("hold","resume"):deny()
+    from onechat.workspace.session import require_app_user
+    require_app_user()
+    reservations.lock_user(frappe.session.user)
+    doc=owned(name,token)
     if doc.status not in ("Connected","Held"):return public(doc)
     if expired(doc):begin_close(doc,"lease_expired");return public(doc)
     try:check_scope(doc)
     except Exception:begin_close(doc,"access_revoked");return public(doc)
+    if op=="resume":
+        from onechat.calling.mixed_switch import resume_outbound
+        resume_outbound(doc,frappe.session.user,token)
     try:
         state=media(doc,"status")
         if op=="hold":

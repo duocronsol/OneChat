@@ -23,6 +23,7 @@ import { Button, ErrorMessage, call } from 'frappe-ui'
 import QueueRedirectDialog from '@/components/Common/QueueRedirectDialog.vue'
 import { useVoiceCall } from '@/composables/useVoiceCall'
 import { useOutboundCall } from '@/composables/useOutboundCall'
+import { useMixedCall } from '@/composables/useMixedCall'
 import { useInternalCall } from '@/composables/useInternalCall'
 import { waitingCalls, waitingOnly } from '@/utils/waitingCall'
 import { useSocket } from '@/data/socket'
@@ -35,7 +36,10 @@ const router = useRouter()
 const count = ref(0), incoming = ref(null), error = ref(''), queueRows=ref([])
 const redirectOpen=ref(false),redirectName=ref('')
 const redirectRow=computed(()=>queueRows.value.find(r=>r.name===redirectName.value))
-const { active, busy, answer,canHoldAnswer,holdAndAnswer } = useVoiceCall()
+const { active, busy, answer,canHoldAnswer:canHoldInbound,holdAndAnswer:holdInbound } = useVoiceCall()
+const mixed=useMixedCall()
+function canHoldAnswer(row){return !mixed.switching.value&&(canHoldInbound(row)||mixed.canHoldAnswer(row))}
+function holdAndAnswer(row){return mixed.canHoldAnswer(row)?mixed.holdAndAnswer(row):holdInbound(row)}
 const internal=useInternalCall(),outbound=useOutboundCall()
 const localBusy=computed(()=>!!(active.value||busy.value||internal.active.value||internal.busy.value||outbound.active.value||outbound.busy.value))
 const waiting=computed(()=>waitingOnly(incoming.value,localBusy.value))

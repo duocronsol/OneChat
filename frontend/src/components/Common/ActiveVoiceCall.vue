@@ -27,7 +27,8 @@
     <audio ref="audio" v-show="expanded && active" autoplay playsinline controls class="w-full" />
     <div v-if="active" class="flex flex-wrap gap-1.5">
       <Button size="sm" :icon-left="muted ? 'lucide-mic-off' : 'lucide-mic'" :label="muted ? __('Unmute') : __('Mute')" @click="toggleMute" />
-      <Button size="sm" :label="active.status === 'Held' ? __('Resume') : __('Hold')" :disabled="busy || holdBlocked" @click="run(active.status === 'Held' ? 'resume' : 'hold')" />
+      <Button size="sm" :label="active.status === 'Held' ? __('Resume') : __('Hold')" :disabled="busy || holdBlocked || mixed.switching.value || (active.status==='Held' && outbound.active.value && outbound.active.value.status!=='Held')" @click="run(active.status === 'Held' ? 'resume' : 'hold')" />
+      <Button v-if="mixed.canSwap()" size="sm" icon-left="lucide-arrow-right-left" :label="__('Switch calls')" @click="mixed.swap()"/>
       <Button size="sm" icon-left="lucide-book-user" :label="__('Phonebook')" @click="ui.dialerDialog=!ui.dialerDialog" />
       <Button size="sm" theme="red" variant="solid" icon-left="lucide-phone-off" :label="__('End')" :loading="busy" @click="run('hangup')" />
     </div>
@@ -49,10 +50,13 @@ import { useRouter } from 'vue-router'
 import {useUI} from '@/stores/ui'
 import { Button, ErrorMessage, FormControl, call, toast } from 'frappe-ui'
 import { useVoiceCall } from '@/composables/useVoiceCall'
+import { useOutboundCall } from '@/composables/useOutboundCall'
+import { useMixedCall } from '@/composables/useMixedCall'
 import { errorMessage } from '@/utils/format'
 import { translate as __ } from '@/translation'
 const router = useRouter(),ui=useUI()
 const { active, busy, state, muted, remote, pending, pendingDeadline, holdBlocked, holdError, holdIntent, background,swap,endHeld,cancelPending,toggleMute, control, transfer, heartbeat, release } = useVoiceCall()
+const outbound=useOutboundCall(),mixed=useMixedCall()
 const audio = ref(null)
 const expanded = ref(true)
 const error = ref('')

@@ -10,6 +10,7 @@ FEATURES = {
     "voice_cta": "onechat_voice_cta_accounts",
     "voice_outbound": "onechat_voice_outbound_accounts",
     "voice_multi_call": "onechat_voice_multi_call_accounts",
+    "voice_mixed_call": "onechat_voice_mixed_call_accounts",
     "voice_correlation": "onechat_voice_correlated_invitation_accounts",
     "voice_invitation_route": "onechat_voice_invitation_route_accounts",
     "voice_chat_handoff": "onechat_voice_chat_handoff_accounts",
@@ -346,6 +347,13 @@ def save(account: str, flow: str | None=None, enabled: int=0, features=None):
     elif values.get("voice_multi_call") and active:
         from onechat.calling.inbound_switch import ready
         if not ready():frappe.throw("Call switching schema is not ready.")
+    if not frappe.db.has_column(ACCOUNT,"voice_mixed_call"):
+        if values.get("voice_mixed_call"):frappe.throw("Update the OneChat mixed calling schema first.")
+        values.pop("voice_mixed_call",None)
+    elif values.get("voice_mixed_call") and active:
+        from onechat.calling import inbound_switch,outbound_attempts
+        if not values.get("voice_outbound") or not inbound_switch.ready() or not outbound_attempts.ready() or not outbound_attempts.capabilities():
+            frappe.throw("Mixed calling requires enabled outbound calling and ready media and device schemas.")
     # Lock and recheck after network probes; only approved calling fields change.
     locked = frappe.get_doc(ACCOUNT,account,for_update=True)
     from onechat.workspace.session import require
