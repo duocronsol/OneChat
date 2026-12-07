@@ -6,10 +6,11 @@
       <p class="truncate text-sm text-ink-gray-7">{{ incoming.contact }}</p>
       <p class="text-xs text-ink-gray-5">{{ incoming.account }}<span v-if="count > 1"> · {{ count }} {{ __('waiting') }}</span></p>
       <p v-if="incoming.remaining_seconds!=null" class="text-xs text-ink-gray-5">{{ __('Offer expires in {0}s').format(incoming.remaining_seconds) }}</p>
-      <p v-if="waiting" class="text-xs text-ink-gray-6">{{ __('Your current call is protected. Answer becomes available when it ends, if the caller is still waiting.') }}</p>
+      <p v-if="waiting" class="text-xs text-ink-gray-6">{{ canHoldAnswer(incoming) ? __('Hold the current customer before answering this caller.') : __('Your current call is protected. Answer becomes available when it ends, if the caller is still waiting.') }}</p>
       <ErrorMessage :message="error" />
     </div>
     <Button v-if="!waiting" theme="green" variant="solid" size="sm" icon-left="lucide-phone" :label="__('Answer')" @click="accept" />
+    <Button v-if="waiting && canHoldAnswer(incoming)" theme="green" variant="solid" size="sm" :label="__('Hold and answer')" @click="acceptSecond" />
     <Button v-if="incoming.can_redirect" variant="subtle" size="sm" :label="__('Redirect')" @click="redirectName=incoming.name;redirectOpen=true" />
     <Button variant="subtle" size="sm" :label="__('Open calls')" @click="router.push({ name: 'VoiceCalls',query:incoming.directed_to_me?{queue:'personal'}:{} })" />
   </div>
@@ -34,7 +35,7 @@ const router = useRouter()
 const count = ref(0), incoming = ref(null), error = ref(''), queueRows=ref([])
 const redirectOpen=ref(false),redirectName=ref('')
 const redirectRow=computed(()=>queueRows.value.find(r=>r.name===redirectName.value))
-const { active, busy, answer } = useVoiceCall()
+const { active, busy, answer,canHoldAnswer,holdAndAnswer } = useVoiceCall()
 const internal=useInternalCall(),outbound=useOutboundCall()
 const localBusy=computed(()=>!!(active.value||busy.value||internal.active.value||internal.busy.value||outbound.active.value||outbound.busy.value))
 const waiting=computed(()=>waitingOnly(incoming.value,localBusy.value))
@@ -85,6 +86,7 @@ async function accept() {
   error.value = ''
   try { await answer(incoming.value) } catch (err) { error.value = errorMessage(err) } finally { await refresh() }
 }
+async function acceptSecond(){if(!canHoldAnswer(incoming.value))return;error.value='';try{await holdAndAnswer(incoming.value)}catch(e){error.value=errorMessage(e)}finally{await refresh()}}
 onMounted(() => {
   socket = useSocket()
   socket.on('onechat_voice_incoming', refresh)

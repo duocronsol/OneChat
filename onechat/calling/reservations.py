@@ -140,15 +140,19 @@ def public_state(doc, user, now):
 
 
 @frappe.whitelist(methods=["POST"])
-def reserve(name: str):
+def reserve(name: str, held_name: str = None, device_token: str = None):
 	from onechat.calling.agent import guard, require_visible
 	from onechat.calling.ledger import account_enabled, lock
 	from onechat.calling.offers import may_answer
 	guard()
 	user = frappe.session.user
-	ensure_capacity(user, name)
+	from onechat.calling import inbound_switch
+	original = inbound_switch.second(user,name,held_name,device_token) if held_name else None
+	if not original:
+		ensure_capacity(user, name)
 	doc = lock(name)
 	require_visible(doc)
+	if original:inbound_switch.candidate(original,doc,user)
 	now = now_datetime()
 	if not account_enabled(doc.account) or not is_waiting(doc, now):
 		frappe.throw(_("Call is no longer available."))
@@ -159,7 +163,7 @@ def reserve(name: str):
 		frappe.throw(_("This call is already being connected."))
 	if not may_answer(doc, user, now):
 		frappe.throw(_("This call is currently offered to another agent."))
-	if not required(doc.account):
+	if not original and not required(doc.account):
 		return {"required": False}
 	if not available_agent(user):
 		frappe.throw(_("Set your availability to Available before answering."))

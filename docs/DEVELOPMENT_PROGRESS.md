@@ -1790,3 +1790,28 @@ falsely freeing capacity; operational intervention may be needed if provider
 termination stays unavailable. Hold does not grant permission to answer a
 second call. Outbound transfer, attended transfer, conference, multi-leg
 switching and personal WhatsApp endpoint orchestration remain pending.
+
+### TEL-29 — same-workline two-inbound-call pilot: 20 scoped implementation and qualification increments
+
+1. Add hidden per-call device claim digest; legacy single-call clients remain supported.
+2. Add per-account two-inbound-call pilot setting, disabled on new installs.
+3. Preserve existing account feature and activation checks.
+4. Bind a fresh authenticated browser claim at inbound answer.
+5. Require the exact device claim for subsequent controls and heartbeat.
+6. Clear the device claim on agent transfer.
+7. Verify held state from the authenticated media service, not a client boolean.
+8. Require both original peers connected and a fresh agent heartbeat.
+9. Serialize second-call admission under the existing User row lock.
+10. Enforce exactly one held original, same workline, distinct contact and direct personal offer.
+11. Block conflicting internal/outbound sessions and other answer leases.
+12. Force a bounded reservation for the second call, even when normal reservations are off.
+13. Revalidate original held media after candidate negotiation and before provider acceptance.
+14. Confirm hold/resume and prevent resume over an active or reserved second leg.
+15. Keep separate WebRTC peers and one shared browser media-owner fence.
+16. Add hold-and-answer on the incoming notice and queue page.
+17. Add foreground/background call controls, swap and independent hangup.
+18. Preserve the original held leg on candidate failure; require explicit resume.
+19. Fence late async replies, heartbeat failures and abandoned local peer media.
+20. Qualify same-workline media isolation with four real local WebRTC peers (inbound/inbound and inbound/outbound) and actual disposable Frappe database ownership/reservation/swap tests.
+
+544 Python standalone tests, 80 frontend tests, full Go tests and disposable Frappe integration passed. The local RTP test uses separate peers and distinct packets; no actual Meta customer call was placed. The same-device pilot supports two incoming calls only, with a direct offer to the busy agent. Ordinary team rotation, internal/outbound cross-transport swapping, conference and personal WhatsApp parallel ringing are not activated. The existing outbound pilot is independently controlled.

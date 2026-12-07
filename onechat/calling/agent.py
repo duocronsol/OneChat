@@ -60,6 +60,9 @@ def calls(contact=None):
 	now = now_datetime()
 	capacity_checked = False
 	conflict = None
+	switch_source = None
+	switch_checked = False
+	from onechat.calling.inbound_switch import enabled as switch_enabled
 	for row in rows:
 		if not visible(row):
 			continue
@@ -75,6 +78,14 @@ def calls(contact=None):
 			if (not conflict or row.queue_user == frappe.session.user) and may_answer(row, frappe.session.user, now):
 				item["can_answer"] = not conflict
 				item["waiting_for_you"] = bool(conflict and row.queue_user == frappe.session.user)
+		# Advisory only; exact device and held media are checked on reserve.
+		item["can_hold_answer"] = False
+		if item["waiting_for_you"] and switch_enabled(row.account):
+			if not switch_checked:
+				switch_checked = True
+				active_rows=frappe.get_all(CALL,filters={"agent":frappe.session.user,"status":["in",["Connected","Held"]]},fields=["account","contact","agent_device_digest"],limit_page_length=2)
+				if len(active_rows)==1 and active_rows[0].agent_device_digest:switch_source=active_rows[0]
+			item["can_hold_answer"] = bool(switch_source and switch_source.account==row.account and switch_source.contact!=row.contact)
 		item["can_redirect"] = bool(redirect_ready and queue_redirect.can_redirect(row, frappe.session.user, now, schema_ready=True))
 		item["remaining_seconds"] = max(0, int((get_datetime(row.answer_deadline)-now).total_seconds())) if row.status in reservations.WAITING and row.answer_deadline else None
 		item["wait_seconds"] = max(0, int((now - get_datetime(row.queue_since or row.started_at)).total_seconds())) if row.status in reservations.WAITING and (row.queue_since or row.started_at) else None
@@ -90,16 +101,19 @@ def account_for(doc):
 
 
 @frappe.whitelist(methods=["POST"])
-def answer(name: str, sdp: str, reservation_token: str | None = None):
+def answer(name: str, sdp: str, reservation_token: str | None = None, device_token: str | None = None, held_name: str | None = None):
 	guard()
 	if not enabled() or not isinstance(sdp, str) or len(sdp.encode()) > MAX_BODY or not sdp.startswith("v=0"):
 		frappe.throw(_("Calling is unavailable."))
 	# User lock before call lock; a live lease remains exclusive across tabs
 	# and even if an administrator disables the reservation feature mid-attempt.
 	user = frappe.session.user
-	reservations.ensure_capacity(user, name)
+	from onechat.calling import inbound_switch
+	original = inbound_switch.second(user,name,held_name,device_token) if held_name else None
+	if not original:reservations.ensure_capacity(user, name)
 	doc = lock(name)
 	require_visible(doc)
+	if original:inbound_switch.candidate(original,doc,user)
 	now = now_datetime()
 	if not account_enabled(doc.account):
 		frappe.throw(_("Calling is not enabled for this account."))
@@ -109,13 +123,16 @@ def answer(name: str, sdp: str, reservation_token: str | None = None):
 	if target(doc) and not eligible(doc, user):
 		frappe.throw(_("The direct agent is not available."), frappe.PermissionError)
 	owner = reservations.active_owner(doc, now)
-	if owner or reservations.required(doc.account):
+	if original or owner or reservations.required(doc.account):
 		if not reservations.matches(doc, user, reservation_token, now) or not reservations.available_agent(user):
 			frappe.throw(_("Your call reservation expired or is not available."))
 	else:
 		from onechat.calling.offers import may_answer
 		if not may_answer(doc, user, now):
 			frappe.throw(_("This call is currently offered to another agent."))
+	# Validate the claim before media/provider side effects. Legacy clients may
+	# answer a single call without a token but cannot admit a second.
+	inbound_switch.bind(doc,device_token)
 	meta_answer = frappe.cache().get_value("onechat:voice:answer:" + name)
 	if not doc.provider_accepted and not meta_answer:
 		frappe.throw(_("Call offer expired."))
@@ -130,10 +147,21 @@ def answer(name: str, sdp: str, reservation_token: str | None = None):
 			reservations.clear(doc)
 			doc.save(ignore_permissions=True)
 			return {"error": _("Call answer deadline expired."), "call": public(doc)}
+		if original:
+			try:
+				inbound_switch.verify_held(original,user,device_token,now_datetime())
+			except Exception:
+				control(doc,"detach_agent")
+				reservations.clear(doc)
+				doc.agent_device_digest=None
+				doc.save(ignore_permissions=True)
+				return {"error": _("Original call hold could not be confirmed."), "call": public(doc)}
 		if not doc.provider_accepted:
 			send(account_for(doc), doc.call_id, "accept", meta_answer)
 			doc.provider_accepted = 1
-		control(doc, "resume")
+		resumed=control(doc, "resume")
+		if original and (resumed.get("ok") is not True or control(doc,"status").get("held") is not False):
+			raise SignalError("Second call media not confirmed.")
 	except Exception:
 		# Cleanup peer on a failed accept; never leak upstream request/response bodies.
 		from onechat.calling.ledger import terminate_media
@@ -163,16 +191,20 @@ def answer(name: str, sdp: str, reservation_token: str | None = None):
 
 
 @frappe.whitelist(methods=["POST"])
-def command(name: str, op: str):
+def command(name: str, op: str, device_token: str | None = None):
 	guard()
+	from onechat.calling import inbound_switch
 	if op not in ("hold", "resume", "hangup"):
 		frappe.throw(_("Unsupported call action."))
+	reservations.lock_user(frappe.session.user)
 	doc = lock(name)
 	require_visible(doc)
 	if doc.agent != frappe.session.user:
 		frappe.throw(_("Only the connected agent can control this call."), frappe.PermissionError)
+	inbound_switch.check_token(doc,device_token)
 	if doc.status in FINAL:
 		return public(doc)
+	if doc.status not in ("Connected","Held"):return public(doc)
 	if op == "hangup":
 		try:
 			send(account_for(doc), doc.call_id, "terminate")
@@ -183,10 +215,10 @@ def command(name: str, op: str):
 		doc.ended_at = now_datetime()
 		reservations.clear_waiting(doc)
 	elif account_enabled(doc.account):
-		expected = "Connected" if op == "hold" else "Held"
-		if doc.status == expected:
-			control(doc, op)
-			doc.status = "Held" if op == "hold" else "Connected"
+		if op=="resume" and getattr(doc,"agent_device_digest",None):
+			inbound_switch.resume(doc,frappe.session.user,device_token)
+		inbound_switch.confirmed_hold(doc,op)
+		doc.status = "Held" if op == "hold" else "Connected"
 	doc.save(ignore_permissions=True)
 	return public(doc)
 
@@ -204,12 +236,14 @@ def ice_config():
 
 
 @frappe.whitelist(methods=["POST"])
-def heartbeat(name: str):
+def heartbeat(name: str, device_token: str | None = None):
 	guard()
 	doc = lock(name)
 	require_visible(doc)
 	if doc.agent != frappe.session.user:
 		frappe.throw(_("Only the connected agent can refresh this call."), frappe.PermissionError)
+	from onechat.calling.inbound_switch import check_token
+	check_token(doc,device_token)
 	if doc.status in ("Connected", "Held"):
 		doc.agent_seen_at = now_datetime()
 		doc.save(ignore_permissions=True)
@@ -243,7 +277,7 @@ def teams(name: str):
 
 
 @frappe.whitelist(methods=["POST"])
-def transfer(name: str, team: str = None, target_user: str = None):
+def transfer(name: str, team: str = None, target_user: str = None, device_token: str | None = None):
 	from onechat.calling.ivr import team_allowed
 	from onechat.calling.notify import incoming
 
@@ -252,6 +286,8 @@ def transfer(name: str, team: str = None, target_user: str = None):
 	require_visible(doc)
 	if doc.agent != frappe.session.user or doc.status not in ("Connected", "Held") or not account_enabled(doc.account):
 		frappe.throw(_("You do not own this active call."), frappe.PermissionError)
+	from onechat.calling.inbound_switch import check_token
+	check_token(doc,device_token)
 	if bool(team)==bool(target_user):
 		frappe.throw(_("Select exactly one transfer destination."))
 	if target_user:
@@ -266,6 +302,7 @@ def transfer(name: str, team: str = None, target_user: str = None):
 	doc.last_transfer_agent = doc.agent
 	doc.assign_on_connect = 0
 	doc.agent = None
+	if getattr(doc,"agent_device_digest",None):doc.agent_device_digest=None
 	doc.agent_seen_at = None
 	doc.queue_team = team
 	doc.queue_user = target_user or None

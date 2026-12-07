@@ -69,7 +69,7 @@ class TestRedirect(TestCase):
     def test_personal_queue_survives_general_limit_and_is_deduplicated(self):
         direct=self.fixture(name="personal")
         other=row(name="other")
-        with patch.object(agent.frappe,"get_all",side_effect=[[other],[direct]]),patch.object(agent,"visible",return_value=True),patch.object(r,"capacity_conflict",return_value="active"),patch("onechat.calling.offers.may_answer",return_value=True):
+        with patch.object(agent.frappe,"get_all",side_effect=[[other],[direct]]),patch.object(agent,"visible",return_value=True),patch.object(r,"capacity_conflict",return_value="active"),patch("onechat.calling.inbound_switch.enabled",return_value=False),patch("onechat.calling.offers.may_answer",return_value=True):
             result=agent.calls()["rows"]
             self.assertEqual([item["name"] for item in result],["personal","other"])
             self.assertTrue(result[0]["directed_to_me"])

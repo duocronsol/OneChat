@@ -92,7 +92,8 @@
   "voice_outbound",
   "voice_correlation",
   "voice_invitation_route",
-  "voice_chat_handoff"
+  "voice_chat_handoff",
+  "voice_multi_call"
  ],
  "fields": [
   {
@@ -627,6 +628,13 @@
    "label": "Voice to chat follow-up",
    "fieldtype": "Check",
    "read_only": 1,
+   "default": "0"
+  },
+  {
+   "fieldname": "voice_multi_call",
+   "label": "Two inbound calls (pilot)",
+   "fieldtype": "Check",
+   "no_copy": 1,
    "default": "0"
   }
  ],

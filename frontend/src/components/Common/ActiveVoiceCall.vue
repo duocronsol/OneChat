@@ -1,5 +1,5 @@
 <template>
-  <section v-if="active || busy" class="fixed bottom-[calc(5rem+env(safe-area-inset-bottom))] left-3 right-3 z-40 flex flex-col gap-2 rounded-6 border border-outline-gray-2 bg-surface-base p-3 shadow-lg sm:bottom-6 sm:left-auto sm:right-6 sm:w-[360px]" aria-label="WhatsApp call">
+  <section v-if="active || busy || background" class="fixed bottom-[calc(5rem+env(safe-area-inset-bottom))] left-3 right-3 z-40 flex flex-col gap-2 rounded-6 border border-outline-gray-2 bg-surface-base p-3 shadow-lg sm:bottom-6 sm:left-auto sm:right-6 sm:w-[360px]" aria-label="WhatsApp call">
     <div class="flex items-center gap-2">
       <span class="lucide-phone-call size-5 text-ink-green-3" aria-hidden="true" />
       <div class="min-w-0 flex-1">
@@ -15,7 +15,14 @@
     </div>
     <div v-if="pending && !active" class="flex flex-wrap items-center gap-2">
       <p class="flex-1 text-xs text-ink-gray-5">{{ state === 'connecting' ? __('Finishing connection') : pendingDeadline ? __('Connection window: {0}s').format(remaining) : __('Reserving call') }}</p>
-      <Button v-if="state !== 'connecting'" size="sm" variant="subtle" :label="__('Cancel connection')" @click="release" />
+      <Button v-if="state !== 'connecting'" size="sm" variant="subtle" :label="__('Cancel connection')" @click="cancelPending" />
+    </div>
+    <div v-if="background" class="rounded-4 border border-outline-gray-2 bg-surface-gray-1 p-2">
+      <div class="flex items-center gap-2"><span class="lucide-pause size-4 text-ink-gray-6"/><div class="min-w-0 flex-1"><p class="truncate text-sm font-medium">{{ background.contact }}</p><p class="text-xs text-ink-gray-5">{{ __(background.status) }} · {{ __('Second call') }}</p></div></div>
+      <div class="mt-2 flex gap-2">
+        <Button size="sm" :label="__('Switch calls')" :disabled="busy || !active || background.status!=='Held'" @click="runSwap"/>
+        <Button size="sm" theme="red" variant="subtle" :label="__('End held call')" :disabled="busy" @click="runEndHeld"/>
+      </div>
     </div>
     <audio ref="audio" v-show="expanded && active" autoplay playsinline controls class="w-full" />
     <div v-if="active" class="flex flex-wrap gap-1.5">
@@ -45,7 +52,7 @@ import { useVoiceCall } from '@/composables/useVoiceCall'
 import { errorMessage } from '@/utils/format'
 import { translate as __ } from '@/translation'
 const router = useRouter(),ui=useUI()
-const { active, busy, state, muted, remote, pending, pendingDeadline, holdBlocked, holdError, holdIntent, toggleMute, control, transfer, heartbeat, release } = useVoiceCall()
+const { active, busy, state, muted, remote, pending, pendingDeadline, holdBlocked, holdError, holdIntent, background,swap,endHeld,cancelPending,toggleMute, control, transfer, heartbeat, release } = useVoiceCall()
 const audio = ref(null)
 const expanded = ref(true)
 const error = ref('')
@@ -70,17 +77,14 @@ watch([remote, audio], async () => {
 })
 async function tick() {
   remaining.value = Math.max(0, Math.ceil((pendingDeadline.value - Date.now()) / 1000))
-  if (!active.value) return
+  if (!active.value&&!background.value) return
   seconds.value = Math.max(0, Math.floor((Date.now() - began) / 1000))
-  if (busy.value || polling || Date.now() - lastBeat < 4000) return
+  if (polling || Date.now() - lastBeat < 4000) return
   polling = true
   lastBeat = Date.now()
   try { await heartbeat(); failures = 0 } catch (err) {
     error.value = errorMessage(err)
-    if (++failures >= 3) {
-      release()
-      toast.error(__('Call session lost. Microphone released.'))
-    }
+    if (++failures === 3) toast.error(__('Unconfirmed call audio paused. A lost leg is released automatically.'))
   }
   finally { polling = false }
 }
@@ -88,6 +92,8 @@ async function run(op) {
   error.value = ''
   try { await control(op) } catch (err) { error.value = errorMessage(err) }
 }
+async function runSwap(){error.value='';try{if(!await swap())error.value=__('Switch could not be confirmed. Resume a held call explicitly.')}catch(e){error.value=errorMessage(e)}}
+async function runEndHeld(){error.value='';try{await endHeld()}catch(e){error.value=errorMessage(e)}}
 async function openTransfer() {
   const name = active.value?.name
   if (!name || busy.value) return
@@ -104,7 +110,7 @@ async function sendTransfer() {
   try { if(await transfer(target.value.slice(i+1),target.value.slice(0,i))) transferOpen.value = false } catch (err) { error.value = errorMessage(err) }
 }
 function leaving(event) {
-  if (!active.value && !busy.value) return
+  if (!active.value && !busy.value&&!background.value) return
   event.preventDefault(); event.returnValue = ''
 }
 onMounted(() => { timer = setInterval(tick, 1000); window.addEventListener('beforeunload', leaving) })

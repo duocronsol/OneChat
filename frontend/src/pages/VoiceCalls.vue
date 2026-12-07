@@ -36,6 +36,7 @@
         <Badge>{{ __(row.status) }}</Badge>
         <Badge v-if="row.reservation_state === 'reserved' || row.reservation_state === 'yours'" theme="orange">{{ row.reservation_state === 'yours' ? __('Your connection') : __('Agent connecting') }}</Badge>
         <Button v-if="['Ringing', 'Queued'].includes(row.status)" theme="green" variant="solid" icon-left="lucide-phone" :label="answerLabel(row)" :disabled="!row.can_answer || localBusy" @click="accept(row)" />
+        <Button v-if="canHoldAnswer(row)" theme="green" variant="solid" size="sm" :label="__('Hold and answer')" @click="acceptSecond(row)" />
         <Button v-if="row.can_redirect" variant="subtle" icon-left="lucide-arrow-right-left" :label="__('Redirect')" @click="openRedirect(row)" />
         <Button variant="ghost" :label="__('Conversation')" :disabled="busy" @click="router.push({ name: 'Inbox', params: { contact: row.contact } })" />
       </div>
@@ -102,7 +103,7 @@ watch(()=>route.query.queue,value=>{if(value==='personal'){teamFilter.value='';s
 const loading = ref(false)
 const error = ref('')
 const loadError = ref('')
-const { active, busy, answer } = useVoiceCall()
+const { active, busy, answer,canHoldAnswer,holdAndAnswer } = useVoiceCall()
 const internal=useInternalCall(),outbound=useOutboundCall()
 const localBusy=computed(()=>!!(active.value||busy.value||internal.active.value||internal.busy.value||outbound.active.value||outbound.busy.value))
 let timer
@@ -127,6 +128,7 @@ async function accept(row) {
   error.value = ''
   try { await answer(row) } catch (err) { error.value = errorMessage(err) } finally { await load() }
 }
+async function acceptSecond(row){if(!canHoldAnswer(row))return;error.value='';try{await holdAndAnswer(row)}catch(e){error.value=errorMessage(e)}finally{await load()}}
 const refresh=()=>{if(document.visibilityState==='visible')void load(true)}
 onMounted(() => {
   load()
