@@ -9,6 +9,7 @@ FEATURES = {
     "voice_reservation": "onechat_voice_reservation_accounts",
     "voice_cta": "onechat_voice_cta_accounts",
     "voice_outbound": "onechat_voice_outbound_accounts",
+    "voice_multi_call": "onechat_voice_multi_call_accounts",
     "voice_correlation": "onechat_voice_correlated_invitation_accounts",
     "voice_invitation_route": "onechat_voice_invitation_route_accounts",
     "voice_chat_handoff": "onechat_voice_chat_handoff_accounts",
@@ -339,6 +340,12 @@ def save(account: str, flow: str | None=None, enabled: int=0, features=None):
     elif values.get("voice_outbound") and active:
         from onechat.calling.outbound_attempts import ready,capabilities
         if not ready() or not capabilities():frappe.throw("Outbound media service is not ready.")
+    if not frappe.db.has_column(ACCOUNT,"voice_multi_call"):
+        if values.get("voice_multi_call"):frappe.throw("Update the OneChat call switching schema first.")
+        values.pop("voice_multi_call",None)
+    elif values.get("voice_multi_call") and active:
+        from onechat.calling.inbound_switch import ready
+        if not ready():frappe.throw("Call switching schema is not ready.")
     # Lock and recheck after network probes; only approved calling fields change.
     locked = frappe.get_doc(ACCOUNT,account,for_update=True)
     from onechat.workspace.session import require

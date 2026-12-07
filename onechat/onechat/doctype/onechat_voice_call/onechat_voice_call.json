@@ -53,7 +53,8 @@
   "caller_peer_state",
   "assign_on_connect",
   "assignment_outcome",
-  "queue_redirect_log"
+  "queue_redirect_log",
+  "agent_device_digest"
  ],
  "fields": [
   {
@@ -436,6 +437,14 @@
    "fieldtype": "Long Text",
    "read_only": 1,
    "no_copy": 1,
+   "hidden": 1
+  },
+  {
+   "fieldname": "agent_device_digest",
+   "label": "Agent device claim digest",
+   "fieldtype": "Data",
+   "no_copy": 1,
+   "read_only": 1,
    "hidden": 1
   }
  ],

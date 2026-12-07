@@ -296,3 +296,10 @@ two simultaneous customer calls, one inbound while another agent calls out,
 hold/answer/swap without cross-talk, personal WhatsApp endpoint consent/race,
 and transfer/conference media. A held outbound call still occupies its agent;
 do not bypass that fence to advertise call waiting answer support.
+
+TEL-29: bounded same-device hold-and-answer and swap of two incoming calls
+on the same workline is implemented as an explicit per-account pilot. Real
+local WebRTC media isolation and disposable database integration passed.
+Controlled live handset acceptance remains required. Cross-transport
+switching, attended transfer, personal WhatsApp ringing and conference
+remain distinct pending development packages.

@@ -1,13 +1,14 @@
-import { ref, shallowRef } from 'vue'
+import { ref, shallowRef, computed } from 'vue'
 import { call } from 'frappe-ui'
 import { gatherVoiceIce } from './voiceIce.js'
 import {callMediaOwner} from '../utils/callMediaOwner.js'
 import {applyVoiceAudioGate,holdOperationConfirmed} from '../utils/voiceMediaGate.js'
+import {createInboundWorkspace} from '../utils/inboundWorkspace.js'
 
 const API = 'onechat.calling.agent'
 const LEASE_API = 'onechat.calling.reservations'
 
-function createVoiceCall() {
+function createVoiceCall(shared,slot) {
   const active = ref(null)
   const busy = ref(false)
   const state = ref('idle')
@@ -44,7 +45,7 @@ function createVoiceCall() {
     pc = null
     stream?.getTracks().forEach(track => track.stop())
     stream = null
-    callMediaOwner.release(mediaClaim);mediaClaim=null
+    shared.release(slot,mediaClaim);mediaClaim=null
     remote.value = null
     active.value = null
     muted.value = false
@@ -52,12 +53,12 @@ function createVoiceCall() {
     state.value = 'idle'
   }
 
-  async function answer(row) {
-    if (busy.value || active.value || row?.can_answer===false) return false
+  async function answer(row,heldName=null) {
+    if (busy.value || active.value || (!heldName && row?.can_answer===false)) return false
     if (!navigator.mediaDevices?.getUserMedia || !window.RTCPeerConnection) throw new Error('Microphone and WebRTC require a secure browser context.')
-    mediaClaim=callMediaOwner.claim('whatsapp')
+    mediaClaim=shared.claim(slot,heldName)
     if(!mediaClaim)throw new Error('Finish your current call first.')
-    const id = ++attempt
+    const id = ++attempt,deviceToken=mediaClaim.token
     let claimed = ''
     busy.value = true
     state.value = 'reserving'
@@ -65,7 +66,7 @@ function createVoiceCall() {
     controller = new AbortController()
     const signal = controller.signal
     try {
-      const reserved = await call(LEASE_API + '.reserve', { name: row.name })
+      const reserved = await call(LEASE_API + '.reserve', { name: row.name, ...(heldName?{held_name:heldName,device_token:deviceToken}:{}) })
       if (id !== attempt) {
         await cancelLease({ name: row.name, token: reserved.token })
         return
@@ -106,7 +107,8 @@ function createVoiceCall() {
       }
       peer.onconnectionstatechange = () => {
         if (id !== attempt) return
-        state.value = peer.connectionState
+        state.value = peer.connectionState;applyGate()
+        if(['failed','closed'].includes(peer.connectionState)&&active.value){const name=active.value.name;release();void call(API+'.command',{name,op:'hangup',device_token:deviceToken}).catch(()=>{})}
       }
       await peer.setLocalDescription(await peer.createOffer())
       const relayConfigured = iceServers.some(server => [server.urls].flat().some(url => typeof url === 'string' && /^turns?:/.test(url)))
@@ -116,14 +118,15 @@ function createVoiceCall() {
       // lease timer during the final RPC and accidentally abandon a live claim.
       clearTimeout(pendingTimer)
       state.value = 'connecting'
-      const result = await call(API + '.answer', { name: row.name, sdp: peer.localDescription.sdp, reservation_token: lease?.token })
+      const result = await call(API + '.answer', { name: row.name, sdp: peer.localDescription.sdp, reservation_token: lease?.token,device_token:deviceToken,...(heldName?{held_name:heldName}:{}) })
       if (result.error) throw new Error(result.error)
+      if(result.call?.status!=='Connected')throw new Error('Call connection not confirmed.')
+      claimed=row.name
       if (!result.sdp) throw new Error('No remote media answer')
       if (id !== attempt) {
-        await call(API + '.command', { name: row.name, op: 'hangup' }).catch(() => {})
+        await call(API + '.command', { name: row.name, op: 'hangup',device_token:deviceToken }).catch(() => {})
         return
       }
-      claimed = row.name
       lease = null
       pending.value = null
       pendingDeadline.value = 0
@@ -132,7 +135,7 @@ function createVoiceCall() {
       if(id!==attempt)return false
       applyGate();return true
     } catch (err) {
-      if (claimed && id === attempt) await call(API + '.command', { name: claimed, op: 'hangup' }).catch(() => {})
+      if (claimed && id === attempt) await call(API + '.command', { name: claimed, op: 'hangup',device_token:deviceToken }).catch(() => {})
       if (id === attempt) { release(); throw err }
       // An explicitly cancelled or expired attempt cannot update a new call.
     } finally {
@@ -140,7 +143,7 @@ function createVoiceCall() {
     }
   }
 
-  function applyGate(){applyVoiceAudioGate(stream,remote.value,active.value,muted.value,holdBlocked.value)}
+  function applyGate(){applyVoiceAudioGate(stream,remote.value,active.value,muted.value,holdBlocked.value||!shared.foreground(slot)||pc?.connectionState!=='connected')}
   function toggleMute() {
     if (!stream || !active.value) return
     muted.value = !muted.value
@@ -151,9 +154,10 @@ function createVoiceCall() {
     const id=attempt,epoch=++mutation,name=active.value.name
     const isHold=op==='hold'||op==='resume'
     busy.value=true
+    if(op==='hangup'){holdBlocked.value=true;applyGate()}
     if(isHold){holdBlocked.value=true;holdIntent.value=op;holdError.value='';applyGate()}
     try {
-      const result=await call(API+'.command',{name,op})
+      const result=await call(API+'.command',{name,op,device_token:mediaClaim?.token})
       if(id!==attempt||epoch!==mutation)return false
       if(op==='hangup'||['Completed','Missed','Rejected','Failed'].includes(result.status)){release();return true}
       active.value=result
@@ -175,25 +179,32 @@ function createVoiceCall() {
     const id = attempt
     ++mutation
     busy.value = true
+    holdBlocked.value=true;applyGate()
     try {
-      await call(API + '.transfer', { name: active.value.name, ...(kind === 'agent' ? {target_user:destination} : {team:destination}) })
+      await call(API + '.transfer', { name: active.value.name,device_token:mediaClaim?.token, ...(kind === 'agent' ? {target_user:destination} : {team:destination}) })
       if (id === attempt) {release();return true}
       return false
-    } finally { if (id === attempt) busy.value = false }
+    } catch(e){if(id===attempt){holdIntent.value='resume';holdError.value='Transfer not confirmed. Audio paused.'}throw e}
+    finally { if (id === attempt) busy.value = false }
   }
   async function heartbeat() {
     if (!active.value || busy.value) return
     const id = attempt,epoch=mutation
-    const result = await call(API + '.heartbeat', { name: active.value.name })
+    let result
+    try {result=await call(API + '.heartbeat', { name: active.value.name,device_token:mediaClaim?.token })}
+    catch(e){if(id===attempt&&epoch===mutation){holdBlocked.value=true;holdError.value='Call state unavailable. Audio paused.';holdIntent.value='resume';applyGate()}throw e}
     if (id !== attempt || epoch!==mutation || busy.value) return
     if (!['Connected', 'Held'].includes(result.status)) release()
     else {active.value=result;applyGate()}
   }
-  return { active, busy, state, muted, remote, pending, pendingDeadline, holdBlocked, holdError, holdIntent, answer, toggleMute, control, transfer, heartbeat, release }
+  return { active, busy, state, muted, remote, pending, pendingDeadline, holdBlocked, holdError, holdIntent, answer, toggleMute, control, transfer, heartbeat, release,applyGate }
 }
 
-// One media session for the lifetime of the OneChat SPA, not per route.
 let instance
-export function useVoiceCall() {
-  return instance || (instance = createVoiceCall())
+export function useVoiceCall(){
+  return instance||(instance=createInboundWorkspace({
+    ref,computed,createLeg:createVoiceCall,
+    claimMedia:kind=>callMediaOwner.claim(kind),releaseMedia:claim=>callMediaOwner.release(claim),
+    makeToken:()=>globalThis.crypto?.getRandomValues?Array.from(crypto.getRandomValues(new Uint8Array(32)),b=>b.toString(16).padStart(2,'0')).join(''):null
+  }))
 }
