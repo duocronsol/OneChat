@@ -134,7 +134,7 @@ def guard():
 
 def preview(message):
 	if message.get("message_type") == "Template":
-		return _("Template: {0}").format(message.get("template") or "")
+		return _("Template: {0}").format(message.get("template") or (strip_html(message.get("message") or "")[:100]))
 
 	text = strip_html(message.get("message") or "").strip()
 	if message.get("content_type") in PREVIEW and not text:

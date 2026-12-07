@@ -1815,3 +1815,9 @@ switching and personal WhatsApp endpoint orchestration remain pending.
 20. Qualify same-workline media isolation with four real local WebRTC peers (inbound/inbound and inbound/outbound) and actual disposable Frappe database ownership/reservation/swap tests.
 
 544 Python standalone tests, 80 frontend tests, full Go tests and disposable Frappe integration passed. The local RTP test uses separate peers and distinct packets; no actual Meta customer call was placed. The same-device pilot supports two incoming calls only, with a direct offer to the busy agent. Ordinary team rotation, internal/outbound cross-transport swapping, conference and personal WhatsApp parallel ringing are not activated. The existing outbound pilot is independently controlled.
+
+### 2026-12-07 — direct customer call invitations
+- Extend the existing invitation coordinator and WhatsApp permission dialog: explicit provider restriction reason, native inbound call button, mobile deep link, manual agent/team selection, optional fallback team, 5-minute to 24-hour expiry, cancellation, recent delivery/connection stats and conversation linkage.
+- Accept only a signed, exact-account/contact, unexpired, single-use invitation. Ring the authorized target via the existing agent queue and use the selected fallback team or normal published IVR on unavailability/no answer. No provider outbound permission override.
+- Reuse the Flow Builder invitation action with optional direct agent. Closed windows require a provider-approved static utility template containing one voice-call button. No automatic template creation or customer sends.
+- Live provider acceptance, receipt and direct-agent two-device audio remain manual UAT; the account already had CTA and correlation enabled. Do not claim these checks from unit tests.

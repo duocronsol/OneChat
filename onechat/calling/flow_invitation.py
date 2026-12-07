@@ -14,9 +14,11 @@ TRIGGERS = {"message_received", "whatsapp_trigger", "whatsapp_incoming_trigger",
 
 
 def validate_config(config):
-	if not isinstance(config, dict) or set(config) - {"text", "button", "ttl_minutes", "voice_flow"}:
+	if not isinstance(config, dict) or set(config) - {"text", "button", "ttl_minutes", "voice_flow", "agent"}:
 		raise GraphError("Invalid call invitation settings.")
 	from onechat.calling.graph import identifier
+	if config.get("agent") and (not identifier(config["agent"]) or config.get("voice_flow")):
+		raise GraphError("Choose either a direct agent or a voice flow.")
 	if config.get("voice_flow") and not identifier(config["voice_flow"]):
 		raise GraphError("Invalid destination voice flow.")
 	text = config.get("text")
@@ -75,11 +77,12 @@ def create_invitation(contact, account, config, automation_user, tracked_run=Non
 	from onechat.calling import invitation_tracking as tracking
 	record, correlation = None, None
 	target = config.get("voice_flow")
-	if target and (not tracked_run or not tracking.enabled_for(account)):
+	agent = config.get("agent")
+	if (target or agent) and (not tracked_run or not tracking.enabled_for(account)):
 		raise GraphError("Enable invitation routing for this account.")
 	if tracked_run and tracking.enabled_for(account):
 		run, node = tracked_run
-		record, correlation = tracking.begin(run, node, spec["ttl_minutes"], target=target)
+		record, correlation = tracking.begin(run, node, spec["ttl_minutes"], target=target, agent=agent) if agent else tracking.begin(run, node, spec["ttl_minutes"], target=target)
 		if correlation:
 			spec["payload"] = correlation
 	try:

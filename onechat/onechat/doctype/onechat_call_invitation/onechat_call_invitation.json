@@ -22,7 +22,11 @@
     "target_flow",
     "target_version",
     "target_digest",
-    "target_user"
+    "target_user",
+    "requested_by",
+    "target_agent",
+    "target_team",
+    "fallback_team"
   ],
   "fields": [
     {
@@ -68,8 +72,7 @@
       "fieldtype": "Link",
       "read_only": 1,
       "no_copy": 1,
-      "options": "OneChat Flow",
-      "reqd": 1
+      "options": "OneChat Flow"
     },
     {
       "fieldname": "origin_session",
@@ -77,16 +80,14 @@
       "fieldtype": "Link",
       "read_only": 1,
       "no_copy": 1,
-      "options": "OneChat Flow Session",
-      "reqd": 1
+      "options": "OneChat Flow Session"
     },
     {
       "fieldname": "origin_node",
       "label": "Origin node",
       "fieldtype": "Data",
       "read_only": 1,
-      "no_copy": 1,
-      "reqd": 1
+      "no_copy": 1
     },
     {
       "fieldname": "origin_version",
@@ -110,7 +111,7 @@
       "fieldtype": "Select",
       "read_only": 1,
       "no_copy": 1,
-      "options": "Preparing\nInvited\nClaimed\nExpired\nFailed",
+      "options": "Preparing\nInvited\nClaimed\nExpired\nFailed\nCancelled",
       "reqd": 1,
       "search_index": 1
     },
@@ -169,6 +170,38 @@
       "read_only": 1,
       "no_copy": 1,
       "hidden": 1
+    },
+    {
+      "fieldname": "requested_by",
+      "label": "Requested by",
+      "fieldtype": "Link",
+      "options": "User",
+      "read_only": 1,
+      "no_copy": 1
+    },
+    {
+      "fieldname": "target_agent",
+      "label": "Direct agent",
+      "fieldtype": "Link",
+      "options": "User",
+      "read_only": 1,
+      "no_copy": 1
+    },
+    {
+      "fieldname": "target_team",
+      "label": "Direct team",
+      "fieldtype": "Link",
+      "options": "OneChat Team",
+      "read_only": 1,
+      "no_copy": 1
+    },
+    {
+      "fieldname": "fallback_team",
+      "label": "Fallback team",
+      "fieldtype": "Link",
+      "options": "OneChat Team",
+      "read_only": 1,
+      "no_copy": 1
     }
   ],
   "permissions": [

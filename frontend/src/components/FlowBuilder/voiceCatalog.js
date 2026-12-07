@@ -47,6 +47,7 @@ export const VOICE_CATALOG = [
     fields: [{ key: 'text', label: 'Message', type: 'textarea', required: true, default: '' },
       { key: 'button', label: 'Button label', type: 'text', default: 'Call now', required: true },
       { key: 'ttl_minutes', label: 'Invitation duration (minutes)', type: 'number', default: 15, required: true },
+      { key: 'agent', label: 'Optional direct agent (bypass IVR)', type: 'agent', description: 'Choose instead of a voice destination.' },
       { key: 'voice_flow', label: 'Optional published voice destination', type: 'voice_flow', description: 'Requires account opt-in. A changed or unavailable destination uses normal inbound routing.' }],
     outputs: [out('sent', 'Sent'), out('error', 'On error', true)],
     hint: 'Requires an enabled calling account, open WhatsApp message window and an authorized automation user. An optional voice destination uses verified invitation correlation. This does not suspend or resume the chat graph.' },

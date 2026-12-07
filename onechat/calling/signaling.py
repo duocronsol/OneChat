@@ -80,7 +80,7 @@ def normalize(change, expected_phone_id):
 		# Attribution is optional; malformed/foreign payloads must not break
 		# ordinary calls. Only the coordinator's opaque token format is kept.
 		from onechat.calling.invitation_tracking import valid_payload
-		cta = call.get("cta_payload")
+		cta = call.get("cta_payload") or call.get("deeplink_payload")
 		cta = cta if valid_payload(cta) else ""
 		out.append(CallEvent(checked_id(str(expected_phone_id)), checked_id(call.get("id")), event, direction, checked_id(peer), timestamp, sdp, kind, cta, number,
 			call.get("status") if event == "terminate" and call.get("status") in ("FAILED", "COMPLETED") else ""))

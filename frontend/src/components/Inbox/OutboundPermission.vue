@@ -18,13 +18,38 @@
             <Button variant="solid" :label="__('Send permission request')" :loading="sending" :disabled="!body.trim() || body.length>1024 || dialing" @click="requestPermission" />
           </template>
         </template>
-        <p v-else>{{ __('Calling is not currently available. Permission, account eligibility or provider limits may apply.') }}</p>
+        <p v-else>{{ reasonText }}</p>
         <p class="text-xs text-ink-gray-5">{{ __('Permission is checked live and may change. No call or message is sent by this check.') }}</p>
       </template>
+      <div v-if="invitation" class="border-t border-outline-gray-2 pt-3 flex flex-col gap-3">
+        <div class="font-medium text-ink-gray-9">{{ __('Invite customer to call') }}</div>
+        <p class="text-ink-gray-6">{{ __('Send a WhatsApp button to connect the customer directly to an agent or team, without IVR when available.') }}</p>
+        <p v-if="!invitation.enabled" class="text-ink-gray-5">{{ __(invitation.reason || 'Call invitations unavailable') }}</p>
+        <p v-else-if="invitation.opted_out" class="text-ink-gray-5">{{ __('This contact has opted out.') }}</p>
+        <p v-else-if="!invitation.open_window && !invitation.templates?.length" class="text-ink-gray-5">{{ __('The 24-hour message window is closed. An approved call template is required.') }}</p>
+        <template v-else>
+          <FormControl type="select" v-model="recipient" :label="__('Connect customer to')" :options="targetOptions" />
+          <FormControl v-if="recipient.startsWith('agent:') && invitation.teams?.length" type="select" v-model="fallbackTeam" :label="__('If agent is unavailable')" :options="fallbackOptions" />
+          <FormControl v-if="invitation.open_window" type="textarea" v-model="inviteBody" :label="__('Invitation message')" />
+          <FormControl type="select" v-model="ttl" :label="__('Invitation validity')" :options="ttlOptions" />
+          <FormControl v-if="!invitation.open_window" type="select" v-model="selectedTemplate" :label="__('Approved call template')" :options="invitation.templates" />
+          <p v-if="!invitation.open_window && selectedTemplate" class="text-ink-gray-6">{{ invitation.templates.find(t=>t.value===selectedTemplate)?.body }}</p>
+          <FormControl v-if="invitation.open_window" type="select" v-model="inviteMode" :label="__('Call button type')" :options="modeOptions" />
+          <Button variant="solid" icon-left="lucide-phone-incoming" :label="__('Send call invitation')" :loading="inviting" :disabled="sending || dialing || !recipient || (invitation.open_window ? !inviteBody.trim() || inviteBody.length>1024 : !selectedTemplate)" @click="sendInvite" />
+        </template>
+        <div v-if="invitation.invitations?.length" class="flex flex-col gap-2 border-t border-outline-gray-2 pt-2">
+          <div class="text-xs font-medium text-ink-gray-6">{{ __('Recent invitations') }}</div>
+          <p class="text-xs text-ink-gray-5">{{ invitation.invitations.filter(r=>r.connected).length }} / {{ invitation.invitations.filter(r=>r.message).length }} {{ __('connected (recent invitations)') }}<span v-if="responseAverage!==null"> · {{ __('Average response') }} {{ responseAverage }}s</span></p>
+          <div v-for="row in invitation.invitations" :key="row.name" class="flex items-center justify-between gap-2">
+            <div class="min-w-0 text-xs"><span class="font-medium">{{ __(row.connected ? 'Connected' : row.status === 'Invited' ? ({read:'Read',delivered:'Delivered',failed:'Failed'}[row.message_status] || 'Sent') : row.status) }}</span><span class="block truncate text-ink-gray-5">{{ row.target_agent || row.target_team || __('Voice flow') }} · {{ row.expires_at }}</span></div>
+            <Button v-if="row.can_cancel" size="sm" :label="__('Cancel')" :disabled="inviting" @click="cancelInvite(row.name)" />
+          </div>
+        </div>
+      </div>
       <p v-if="notice" class="text-sm text-ink-gray-6" role="status">{{ notice }}</p>
       <ErrorMessage :message="error" />
     </div>
-    <template #actions><Button :label="__('Check again')" :loading="loading" :disabled="sending || dialing" @click="check" /><Button :label="__('Close')" variant="ghost" @click="open=false" /></template>
+    <template #actions><Button :label="__('Check again')" :loading="loading" :disabled="sending || dialing || inviting" @click="check" /><Button :label="__('Close')" variant="ghost" @click="open=false" /></template>
   </ResponsiveDialog>
 </template>
 <script setup>
@@ -38,6 +63,33 @@ const props=defineProps({ contact:{type:String,required:true},title:{type:String
 const open=ref(false),loading=ref(false),result=ref(null),error=ref('')
 let generation=0
 const dialing=ref(false),outbound=useOutboundCall(),sending=ref(false),notice=ref('')
+const fallbackTeam=ref(''),selectedTemplate=ref(''),invitation=ref(null),recipient=ref(''),ttl=ref('30'),inviteMode=ref('native'),inviting=ref(false)
+const inviteBody=ref(__('Please tap the button below to speak with our team.'))
+const ttlOptions=[5,15,30,60,120,240,1440].map(n=>({label:n===1440?__('24 hours'):n+' '+__('minutes'),value:String(n)}))
+const modeOptions=[{label:__('Native WhatsApp call button'),value:'native'},{label:__('WhatsApp call link (mobile)'),value:'link'}]
+const responseAverage=computed(()=>{const rows=(invitation.value?.invitations||[]).filter(r=>r.connected&&Number.isFinite(r.response_seconds));return rows.length?Math.round(rows.reduce((sum,r)=>sum+r.response_seconds,0)/rows.length):null})
+const fallbackOptions=computed(()=>[{label:__('Normal IVR'),value:''},...(invitation.value?.teams||[])])
+const targetOptions=computed(()=>[...(invitation.value?.agents||[]).map(x=>({label:x.label,value:'agent:'+x.value})),...(invitation.value?.teams||[]).map(x=>({label:x.label+' ('+__('Team')+')',value:'team:'+x.value}))])
+const reasonText=computed(()=>({provider_restricted:__('Meta restricts business-initiated calls for this account. Send a call invitation instead.'),calling_disabled:__('Calling is disabled on this WhatsApp number.'),quality_restricted:__('Meta temporarily restricted calling for account quality.'),account_ineligible:__('This account does not meet Meta calling requirements.'),provider_throttled:__('Meta is rate limiting permission checks. Try again later.'),agent_or_account_unavailable:__('Your calling account or agent access is unavailable.'),provider_error:__('Meta could not verify calling permission. You can check again.')})[result.value?.reason]||__('Calling is not currently available. Permission, account eligibility or provider limits may apply.'))
+async function loadInvite(current=generation){
+ try{const data=await call('onechat.calling.direct_invitation.options',{contact:props.contact});if(open.value&&current===generation){invitation.value=data;if(!recipient.value&&data.user)recipient.value='agent:'+data.user}}
+ catch{if(open.value&&current===generation)invitation.value=null}
+}
+async function sendInvite(){
+ if(inviting.value||!recipient.value)return
+ const current=generation, contact=props.contact, isTeam=recipient.value.startsWith('team:')
+ inviting.value=true;error.value='';notice.value=''
+ try{
+  const row=await call('onechat.calling.direct_invitation.send',{contact,body:inviteBody.value,ttl_minutes:Number(ttl.value),agent:isTeam?null:recipient.value.slice(6),team:isTeam?recipient.value.slice(5):null,fallback_team:isTeam?null:fallbackTeam.value||null,mode:invitation.value.open_window?inviteMode.value:'template',template:selectedTemplate.value||null,confirm:'SEND'})
+  if(current!==generation||contact!==props.contact)return
+  notice.value=row.status==='sent'?__('Call invitation sent. The customer can call directly.'):row.status==='native_unsupported'?__('Meta rejected the native button. Choose WhatsApp call link and send again after a short wait.'):__('Delivery could not be confirmed. Check the conversation before sending again.')
+  await loadInvite(current)
+ }catch{if(current===generation)error.value=__('Unable to send invitation. Check account settings and the message window.')}
+ finally{inviting.value=false}
+}
+async function cancelInvite(reference){
+ try{await call('onechat.calling.direct_invitation.cancel',{contact:props.contact,reference});await loadInvite()}catch{error.value=__('Unable to cancel this invitation.')}
+}
 const body=ref(__('May we call you on WhatsApp to help with your request?'))
 async function requestPermission(){
  if(sending.value||!result.value?.request_ready)return
@@ -53,7 +105,7 @@ async function requestPermission(){
 }
 async function dial(){if(dialing.value||!result.value?.outbound_ready)return;dialing.value=true;const current=generation,contact=props.contact;try{if(await outbound.start(contact)&&current===generation)open.value=false}catch(e){if(current===generation)error.value=__('Unable to start the call. Check your availability and microphone.')}finally{dialing.value=false}}
 const label=computed(()=>result.value?.status==='throttled'?__('Please retry in a few seconds'):result.value?.can_call?__('Calling permitted'):result.value?.status==='no_permission'?__('Permission not granted'):result.value?.status==='temporary'||result.value?.status==='permanent'?__('Permission exists — calling restricted'):__('Unavailable'))
-function reset(){generation++;loading.value=false;result.value=null;error.value='';notice.value='';body.value=__('May we call you on WhatsApp to help with your request?')}
+function reset(){fallbackTeam.value='';selectedTemplate.value='';invitation.value=null;recipient.value='';ttl.value='30';inviteMode.value='native';inviteBody.value=__('Please tap the button below to speak with our team.');generation++;loading.value=false;result.value=null;error.value='';notice.value='';body.value=__('May we call you on WhatsApp to help with your request?')}
 watch(()=>props.contact,()=>{open.value=false;reset()})
 watch(open,value=>{if(!value)reset()})
 let socket
@@ -62,13 +114,15 @@ function permissionChanged(){
  generation++;loading.value=false;result.value=null;error.value=''
  notice.value=__('Call permission may have changed. Check again before placing a call.')
 }
-onMounted(()=>{socket=useSocket();socket.on('onechat_call_permission_changed',permissionChanged)})
-onBeforeUnmount(()=>{socket?.off('onechat_call_permission_changed',permissionChanged);reset()})
+let refreshTimer
+function invitationChanged(event){if(event?.contact?.name&&event.contact.name!==props.contact)return;if(open.value&&!inviting.value){clearTimeout(refreshTimer);refreshTimer=setTimeout(()=>{if(open.value&&!inviting.value)loadInvite()},350)}}
+onMounted(()=>{socket=useSocket();socket.on('onechat_call_permission_changed',permissionChanged);socket.on('onechat_call_activity',invitationChanged);socket.on('onechat_inbox',invitationChanged)})
+onBeforeUnmount(()=>{clearTimeout(refreshTimer);socket?.off('onechat_call_permission_changed',permissionChanged);socket?.off('onechat_call_activity',invitationChanged);socket?.off('onechat_inbox',invitationChanged);reset()})
 function show(){open.value=true;check()}
 async function check(){
   if(loading.value||sending.value||dialing.value||!open.value)return
   const current=++generation,contact=props.contact
-  loading.value=true;result.value=null;error.value='';notice.value=''
+  loading.value=true;result.value=null;error.value='';notice.value='';loadInvite(current)
   try{const row=await call('onechat.calling.outbound_preflight.contact_permission',{contact_name:contact});if(current===generation&&contact===props.contact&&open.value)result.value=row}
   catch{if(current===generation)error.value=__('Unable to check calling permission.')}
   finally{if(current===generation)loading.value=false}

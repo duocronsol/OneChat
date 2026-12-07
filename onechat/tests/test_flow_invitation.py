@@ -15,7 +15,7 @@ class TestFlowInvitation(TestCase):
 		text, spec=f.validate_config(CFG)
 		self.assertEqual(text,CFG["text"])
 		self.assertEqual(spec["type"],"voice_call")
-		for config in ({"text":"{{contact.name}}"},{"text":"Hi","to":"123"},{"text":"Hi","ttl_minutes":99}):
+		for config in ({"text":"{{contact.name}}"},{"text":"Hi","to":"123"},{"text":"Hi","ttl_minutes":1441}):
 			with self.assertRaises(GraphError): f.validate_config(config)
 
 	def test_graph_rejects_non_whatsapp_triggers(self):

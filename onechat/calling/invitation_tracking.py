@@ -32,7 +32,7 @@ def valid_payload(value):
     return isinstance(value, str) and bool(PAYLOAD_RE.fullmatch(value))
 
 
-def begin(run, node, ttl, target=None):
+def begin(run, node, ttl, target=None, agent=None):
     """Create one invitation record per originating session/node, not per retry."""
     import frappe
     from frappe.utils import add_to_date, now_datetime
@@ -50,6 +50,11 @@ def begin(run, node, ttl, target=None):
     if target:
         from onechat.calling.invitation_route import freeze
         route = freeze(account, target, run.contact)
+    if agent:
+        from onechat.calling.direct_invitation import agent_allowed
+        if target or not agent_allowed(account, run.contact, agent):
+            raise GraphError("Direct agent is not permitted.")
+        route = {"target_agent":agent,"requested_by":frappe.session.user}
     token = "ocj_" + secrets.token_hex(24)
     doc = frappe.get_doc({"doctype": DOCTYPE, "invitation_key":name,
         "payload_digest":digest(token), "account":account, "contact":run.contact,
@@ -86,7 +91,7 @@ def claim(call, event):
         or event.sdp_type != "offer" or event.peer != call.peer):
         return None
     from onechat.calling.ledger import exact_contact
-    if exact_contact(call.account, call.peer) != call.contact:
+    if exact_contact(call.account, getattr(event,"caller_number","") or call.peer) != call.contact:
         return None
     found = frappe.db.sql("select name from `tabOneChat Call Invitation` where payload_digest=%s for update", (digest(value),))
     if not found:
@@ -128,8 +133,10 @@ def history_context(call):
     name = getattr(call, "call_invitation", None)
     if not name:
         return None
-    row = frappe.db.get_value(DOCTYPE,name,["account","contact","voice_call","origin_flow","origin_version","status"],as_dict=True)
+    row = frappe.db.get_value(DOCTYPE,name,["account","contact","voice_call","origin_flow","origin_version","status","target_agent","target_team"],as_dict=True)
     if not row or row.account != call.account or row.contact != call.contact or row.voice_call != call.name or row.status != "Claimed":
         return None
     # Never return session ID, payload digest, message body or raw customer input.
-    return {"flow":row.origin_flow,"revision":row.origin_version or None}
+    result={"flow":row.origin_flow,"revision":row.origin_version or None}
+    if getattr(row,"target_agent",None) or getattr(row,"target_team",None):result["direct"]=True
+    return result

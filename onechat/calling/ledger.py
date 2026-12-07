@@ -97,9 +97,12 @@ def record(account, event):
 			if not doc.failure_stage:
 				doc.failure_stage = "provider_terminated_failed"
 		elif event.event == "terminate" and doc.accepted_at and not doc.first_agent_at and not doc.ivr_first_prompt_at:
-			doc.status = "Failed"
-			if not doc.failure_stage:
-				doc.failure_stage = "ended_before_ivr_audio"
+			if getattr(doc,"queue_source",None)=="Invitation":
+				doc.status="Missed"
+			else:
+				doc.status = "Failed"
+				if not doc.failure_stage:
+					doc.failure_stage = "ended_before_ivr_audio"
 		frozen.clear(doc)
 		if doc.offer_received and not doc.prepared and not doc.failure_stage:
 			doc.failure_stage = "ended_before_preparation"
@@ -196,32 +199,48 @@ def prepare(name):
 
 		from onechat.calling.invitation_route import resolve
 		routed = resolve(doc)
+		from onechat.calling.direct_invitation import resolve as direct_route
+		direct = direct_route(doc)
 		if routed:
 			root, flows = routed
 		else:
-			root = configured_flow(doc.account)
-			flows = snapshot(doc.account, root) if root else None
+			try:
+				root = configured_flow(doc.account)
+				flows = snapshot(doc.account, root) if root else None
+			except (ValueError, frappe.PermissionError):
+				if not direct:raise
+				root,flows=None,None
 		from onechat.calling.unified import PREFIX
-		if not root or not root.startswith(PREFIX):
+		if not direct and (not root or not root.startswith(PREFIX)):
 			raise SignalError("Select an active native calling flow.")
-		doc.ivr_frozen_graph = frozen.pack(root, flows)
+		doc.ivr_frozen_graph = frozen.pack(root, flows) if root else None
 		stage = "media_negotiation"
 		answer = control(doc, "caller_offer", offer).get("sdp")
 		if not isinstance(answer, str) or not answer.startswith("v=0"):
 			raise SignalError("No valid media answer.")
 		stage = "provider_pre_accept"
 		send(account, doc.call_id, "pre_accept", answer)
-		if root:
+		if root or direct:
 			stage = "provider_accept"
 			send(account, doc.call_id, "accept", answer)
 			doc.provider_accepted = 1
-			doc.invitation_routed = int(bool(routed))
+			doc.invitation_routed = int(bool(routed or direct))
 			doc.accepted_at = now_datetime()
-			doc.unified_flow = root[len(PREFIX):]
-			doc.ivr_revision = flows[root].get("published_version")
-			doc.status = "IVR"
-			stage = "ivr_enqueue"
-			queues.enqueue_ivr(name)
+			if root:
+				doc.unified_flow = root[len(PREFIX):]
+				doc.ivr_revision = flows[root].get("published_version")
+			if direct:
+				from onechat.calling import reservations
+				doc.status = "Queued"
+				doc.queue_user = direct.get("agent")
+				doc.queue_team = direct.get("team")
+				doc.queue_since = now_datetime()
+				reservations.set_deadline(doc,30,now=doc.queue_since,source="Invitation")
+				frappe.enqueue("onechat.calling.direct_invitation.wait_then_fallback",name=name,queue=queues.ivr_queue(),timeout=90,enqueue_after_commit=True)
+			else:
+				doc.status = "IVR"
+				stage = "ivr_enqueue"
+				queues.enqueue_ivr(name)
 		doc.prepared = 1
 		doc.failure_stage = None
 	except Exception:
@@ -236,7 +255,7 @@ def prepare(name):
 	doc.save(ignore_permissions=True)
 	from onechat.calling.conversation_episode import schedule
 	schedule(doc, name)
-	if doc.status == "Ringing" and doc.prepared:
+	if (doc.status == "Ringing" or (doc.status == "Queued" and getattr(doc,"queue_source",None)=="Invitation")) and doc.prepared:
 		from onechat.calling.notify import incoming
 		incoming(doc)
 
