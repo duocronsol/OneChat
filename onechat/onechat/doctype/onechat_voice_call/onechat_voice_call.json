@@ -272,7 +272,7 @@
    "fieldtype": "Select",
    "read_only": 1,
    "no_copy": 1,
-   "options": "\nIVR\nTransfer"
+   "options": "\nIVR\nTransfer\nInvitation"
   },
   {
    "fieldname": "handoff_count",

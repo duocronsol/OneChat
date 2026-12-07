@@ -90,7 +90,7 @@ class TestVoiceWorkspace(TestCase):
 	def test_call_invitation_payload_has_native_voice_button(self):
 		payload = invite.payload("Call our support team", {"button":"Call now","ttl_minutes":15})
 		self.assertEqual(payload, {"type":"voice_call","body":{"text":"Call our support team"},"action":{"name":"voice_call","parameters":{"display_text":"Call now","ttl_minutes":15}}})
-		for spec in ({"ttl_minutes":0},{"ttl_minutes":61},{"ttl_minutes":True},{"button":"x"*21}):
+		for spec in ({"ttl_minutes":0},{"ttl_minutes":1441},{"ttl_minutes":True},{"button":"x"*21}):
 			with self.assertRaises(ValueError):
 				invite.payload("Hi", spec)
 

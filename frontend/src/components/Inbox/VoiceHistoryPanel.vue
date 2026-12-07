@@ -38,7 +38,7 @@
       </div>
       <p v-if="journey.invited_from" class="mt-2 flex flex-wrap items-center gap-1.5 text-xs text-ink-gray-6">
         <Badge theme="blue">{{ __('Chat invitation') }}</Badge>
-        <Badge v-if="journey.invitation_routed" theme="green">{{ __('Routed to selected IVR') }}</Badge>
+        <Badge v-if="journey.invitation_routed" theme="green">{{ __('Routed from call invitation') }}</Badge>
         {{ journey.invited_from.flow }} <span v-if="journey.invited_from.revision">{{ __('Version {0}').format(journey.invited_from.revision) }}</span>
       </p>
       <p v-if="journey.chat_handoff" class="mt-2 text-xs text-ink-gray-6">{{ __('Chat follow-up') }}: {{ __(journey.chat_handoff) }}</p>

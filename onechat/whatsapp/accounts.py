@@ -55,6 +55,12 @@ def token(account):
 	return account.get_password("token", raise_exception=False) or ""
 
 
+class GraphAPIError(ValueError):
+	def __init__(self, message, code=None):
+		super().__init__(message)
+		self.code = code
+
+
 def graph(account, path, params=None, method="GET", payload=None):
 	response = requests.request(
 		method,
@@ -67,10 +73,10 @@ def graph(account, path, params=None, method="GET", payload=None):
 	data = response.json() if response.content else {}
 	if response.status_code != 200:
 		error = data.get("error") or {}
-		raise ValueError(
+		raise GraphAPIError(
 			error.get("error_user_msg")
 			or error.get("message")
-			or _("Meta returned HTTP {0}").format(response.status_code)
+			or _("Meta returned HTTP {0}").format(response.status_code), error.get("code")
 		)
 
 	return data

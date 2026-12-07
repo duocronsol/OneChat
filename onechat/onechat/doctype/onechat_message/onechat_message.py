@@ -51,6 +51,10 @@ class OneChatMessage(Document):
 			return
 		check_outgoing(self)
 		self.set_whatsapp_account()
+		if self.flags.onechat_direct_template:
+			from onechat.calling.direct_invitation import send_template
+			send_template(self)
+			return
 		if (
 			self.type == "Outgoing"
 			and frappe.db.get_value("OneChat Account", self.whatsapp_account, "channel") == "Instagram"
@@ -399,7 +403,22 @@ class OneChatMessage(Document):
 		self.notify(data)
 
 	def notify(self, data):
-		frappe.log_error(title="WhatsApp data", message=data)
+		if self.flags.onechat_direct_invitation:
+			from onechat.calling.direct_invitation import send_scope
+			if not send_scope(self):frappe.throw(_("Call invitation is unavailable."),frappe.PermissionError)
+			from onechat.whatsapp.accounts import graph
+			account=frappe.get_doc("OneChat Account",self.whatsapp_account)
+			try:
+				response=graph(account,str(account.phone_id)+"/messages",method="POST",payload=data)
+				self.message_id=response["messages"][0]["id"]
+				return
+			except Exception as exc:
+				self.flags.onechat_invitation_provider_code=getattr(exc,"code",None)
+				frappe.throw(_("WhatsApp could not confirm the call invitation."))
+		# Voice CTA and tracked callback URLs contain opaque invitation tokens.
+		interactive = data.get("interactive") or {}
+		if interactive.get("type") not in ("voice_call", "cta_url"):
+			frappe.log_error(title="WhatsApp data", message=data)
 		whatsapp_account = frappe.get_doc(
 			"OneChat Account",
 			self.whatsapp_account,

@@ -31,8 +31,9 @@ def check(account_name,contact_name):
     from onechat.whatsapp.accounts import graph
     try:
         response=graph(account,phone+"/call_permissions",params={"user_wa_id":number},method="GET")
-    except Exception:
-        return {"status":"unavailable","can_call":False,"can_request":False}
+    except Exception as exc:
+        reason = {138013:"provider_restricted",138000:"calling_disabled",138014:"quality_restricted",138015:"account_ineligible",613:"provider_throttled"}.get(getattr(exc,"code",None),"provider_error")
+        return {"status":"unavailable","can_call":False,"can_request":False,"reason":reason}
     return contract.permission(response,int(time.time()))
 
 @frappe.whitelist(methods=["POST"])
@@ -47,7 +48,7 @@ def contact_permission(contact_name):
     account=frappe.db.get_value("OneChat Contact",contact_name,"whatsapp_account")
     # Shared Redis throttle per agent/contact; never use a caller-supplied account.
     if not account or not account_enabled(account) or not registered(user,account):
-        return {"status":"unavailable","can_call":False,"can_request":False}
+        return {"status":"unavailable","can_call":False,"can_request":False,"reason":"agent_or_account_unavailable"}
     from hashlib import sha256
     key="onechat:outbound-check:"+sha256((user+"\n"+contact_name).encode()).hexdigest()
     if not frappe.cache().set(frappe.cache().make_key(key),"1",ex=5,nx=True):

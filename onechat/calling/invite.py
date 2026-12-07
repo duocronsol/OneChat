@@ -23,7 +23,7 @@ def payload(body, spec):
 		raise ValueError("Invalid call invitation text.")
 	button = spec.get("button") or "Call now"
 	ttl = spec.get("ttl_minutes", 15)
-	if not isinstance(button, str) or not button.strip() or len(button) > 20 or type(ttl) is not int or not 1 <= ttl <= 60:
+	if not isinstance(button, str) or not button.strip() or len(button) > 20 or type(ttl) is not int or not 1 <= ttl <= 1440:
 		raise ValueError("Invalid call invitation button.")
 	params = {"display_text": button, "ttl_minutes": ttl}
 	if "payload" in spec:
@@ -50,7 +50,11 @@ def validate_message(doc):
 	accounts.pick(contact, doc.whatsapp_account)
 	if doc.whatsapp_account in numbers.hidden():
 		frappe.throw(_("This account is hidden."), frappe.PermissionError)
-	contact_accounts.require_window(contact, doc.whatsapp_account)
+	window = next((r for r in contact_accounts.rows_of(contact) if r.account == doc.whatsapp_account), None)
+	if not window or not contact_accounts.window_open(window):
+		frappe.throw(_("The WhatsApp reply window is closed. Use an approved template."))
+	if row.get("opted_out"):
+		frappe.throw(_("This contact has opted out."))
 
 
 def send(contact, data):
