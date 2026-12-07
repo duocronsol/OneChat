@@ -1,6 +1,6 @@
 // One device claim for at most two inbound legs. Other transports still
 // share the original global microphone fence. Server admission is authoritative.
-export function createInboundWorkspace({ref,computed,createLeg,claimMedia,joinMedia,releaseMedia,makeToken}){
+export function createInboundWorkspace({ref,computed,createLeg,claimMedia,joinMedia,releaseMedia,makeToken,soleOwner=()=>true}){
   const foreground=ref(0),switching=ref(false)
   let globalClaim=null,token=null,operation=0,joinedOutbound=false
   const claims=[null,null],failures=[0,0]
@@ -20,7 +20,7 @@ export function createInboundWorkspace({ref,computed,createLeg,claimMedia,joinMe
           globalClaim=claimMedia('whatsapp')
         }
         if(!globalClaim){token=null;return null}
-      }else if(!heldName || typeof heldName==='object' || !claims[1-slot])return null
+      }else if(!heldName || typeof heldName==='object' || !claims[1-slot] || !soleOwner(globalClaim))return null
       return claims[slot]=Object.freeze({token})
     },
     release(slot,claim){
@@ -48,8 +48,14 @@ export function createInboundWorkspace({ref,computed,createLeg,claimMedia,joinMe
     if(active.value||background.value||busy.value||!row?.can_hold_outbound_answer||!source?.name||!source?.token)return false
     return current().answer(row,source)
   }
+  function heldSource(){
+    const leg=current(),row=leg.active.value
+    if(!globalClaim||!token||!row||row.status!=='Held'||leg.state.value!=='connected'||leg.holdBlocked.value
+       ||busy.value||background.value||!soleOwner(globalClaim))return null
+    return {name:row.name,account:row.account,contact:row.contact,token,owner:globalClaim}
+  }
   function canHoldAnswer(row){
-    return !!(row?.can_hold_answer===true && !joinedOutbound && active.value && !background.value&&!busy.value
+    return !!(row?.can_hold_answer===true && !joinedOutbound && soleOwner(globalClaim) && active.value && !background.value&&!busy.value
       && row.account===active.value.account&&row.name!==active.value.name
       && ['Connected','Held'].includes(active.value.status)&&current().state.value==='connected')
   }
@@ -102,6 +108,6 @@ export function createInboundWorkspace({ref,computed,createLeg,claimMedia,joinMe
   }
   function cancelPending(){if(!current().active.value){current().release();promote()}}
   function release(){++operation;switching.value=false;for(const leg of legs)leg.release();select(0)}
-  return {active,background,busy,switching,...projected,answer,answerAfterOutbound,canHoldAnswer,holdAndAnswer,swap,endHeld,
+  return {active,background,busy,switching,...projected,answer,answerAfterOutbound,heldSource,canHoldAnswer,holdAndAnswer,swap,endHeld,
     control,transfer,heartbeat,cancelPending,release,toggleMute:()=>current().toggleMute()}
 }

@@ -5,6 +5,7 @@ A second admission requires one exactly owned, freshly verified held leg.
 All admission/resume mutations take the same User row lock, then call locks.
 No client assertion of held/media readiness is authoritative.
 """
+import hmac
 import frappe
 from frappe import _
 from frappe.utils import now_datetime, get_datetime, add_to_date
@@ -59,13 +60,21 @@ def media_held(doc):
         return state.get("held") is True and state.get("caller")=="connected" and state.get("agent")=="connected" and state.get("outbound") is not True
     except Exception:return False
 
-def verify_held(doc,user,token,now,*,admitting=True):
+def verify_held_digest(doc,user,digest,now,*,admitting=True):
     from onechat.calling.agent import visible
+    from onechat.calling.ledger import account_enabled
+    stored=doc.get("agent_device_digest") if doc else None
     if not (doc and doc.agent==user and doc.status=="Held" and doc.provider_accepted
-        and (not admitting or enabled(doc.account)) and visible(doc,user)
-        and device.matches(doc.get("agent_device_digest"),token)
+        and (not admitting or enabled(doc.account)) and account_enabled(doc.account) and visible(doc,user)
+        and isinstance(stored,str) and isinstance(digest,str) and len(stored)==len(digest)==64
+        and hmac.compare_digest(stored,digest)
         and doc.agent_seen_at and get_datetime(doc.agent_seen_at)>add_to_date(now,seconds=-45)
         and media_held(doc)):deny()
+
+def verify_held(doc,user,token,now,*,admitting=True):
+    try:digest=device.claim_digest(token)
+    except ValueError:deny()
+    verify_held_digest(doc,user,digest,now,admitting=admitting)
 
 def second(user,name,held_name,token):
     """Called on reserve AND answer, under the shared agent lock."""

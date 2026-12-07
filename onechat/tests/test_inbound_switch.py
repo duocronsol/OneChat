@@ -14,7 +14,7 @@ def first(**kw):
 
 class TestInboundSwitch(TestCase):
     def setUp(self):
-        self.patches=[patch.object(s.frappe,"throw",side_effect=PermissionError),patch.object(s,"enabled",return_value=True),
+        self.patches=[patch.object(s.frappe,"throw",side_effect=PermissionError),patch.object(s,"enabled",return_value=True),patch.object(ledger,"account_enabled",return_value=True),
             patch.object(s,"now_datetime",return_value=NOW),patch.object(s,"get_datetime",side_effect=lambda x:x),
             patch.object(s,"add_to_date",side_effect=lambda x,**kw:x+timedelta(**kw)),patch.object(agent,"visible",return_value=True)]
         for p in self.patches:p.start();self.addCleanup(p.stop)

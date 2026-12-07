@@ -143,7 +143,7 @@ const featureOptions=[
   {key:'voice_cta',label:'Call invitation buttons',hint:'Allow customer-initiated WhatsApp call buttons.'},
   {key:'voice_outbound',label:'Native outbound calling (pilot)',hint:'Enable only after direct Meta and separate-device media qualification. Requires customer permission and outbound-capable media service.'},
   {key:'voice_multi_call',label:'Hold and answer a second incoming call (pilot)',hint:'Two incoming calls to the same workline in the same browser. Requires a new device-bound call and a direct personal offer. Internal and outbound switching are not included.'},
-  {key:'voice_mixed_call',label:'Hold outgoing and answer incoming (pilot)',hint:'One outgoing call and one direct incoming call on the same workline, in the same browser. Requires native outbound calling. Internal calls remain separate.'},
+  {key:'voice_mixed_call',label:'Mixed incoming and outgoing calls (pilot)',hint:'Hold either direction and start or answer the other call on the same workline and browser. Requires native outbound calling and a different customer. Incoming waiting offers must target you directly.'},
   {key:'voice_correlation',label:'Track invitation journeys',hint:'Match provider-echoed invitation identifiers.'},
   {key:'voice_invitation_route',label:'Invitation-specific IVR',hint:'Requires invitations and journey tracking.'},
   {key:'voice_chat_handoff',label:'Continue in chat',hint:'Consent-based follow-up within an open message window.'},

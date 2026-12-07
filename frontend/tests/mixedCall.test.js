@@ -71,3 +71,50 @@ test('sibling media claim is exact, two only, and survives independent release',
  assert.equal(m.release(b),true);assert.equal(m.current(),null)
  const i=m.claim('internal');assert.equal(m.join(i),null)
 })
+
+const permitted={can_call:true,outbound_ready:true,mixed_ready:true,account:'workline'}
+function reverseFixture(){
+ const f=fixture()
+ f.outbound.active.value=null
+ f.inbound.active.value={...row,status:'Connected'}
+ f.inbound.state=ref('connected');f.inbound.holdBlocked=ref(false)
+ f.inbound.heldSource=()=>f.inbound.active.value?.status==='Held'?{name:row.name,account:row.account,contact:row.contact,token:'exact',owner:{}}:null
+ f.outbound.start=async(contact,source)=>{f.effects.push(['dial',contact,source.name,source.token]);f.outbound.active.value={name:'outgoing',contact,account:'workline',status:'Connected'};return true}
+ return f
+}
+test('reverse dialing requires fresh eligible permission, matching workline and different customer',()=>{
+ const {w,inbound}=reverseFixture()
+ assert.equal(w.canHoldDial('A',permitted),true)
+ for(const p of [{...permitted,mixed_ready:false},{...permitted,outbound_ready:false},{...permitted,can_call:false},{...permitted,account:'other'},null])assert.equal(w.canHoldDial('A',p),false)
+ assert.equal(w.canHoldDial('B',permitted),false)
+ inbound.background.value={name:'third'};assert.equal(w.canHoldDial('A',permitted),false)
+ inbound.background.value=null;inbound.holdBlocked.value=true;assert.equal(w.canHoldDial('A',permitted),false)
+})
+test('reverse dialing holds incoming then joins exact claim and swaps both directions',async()=>{
+ const {w,inbound,outbound,effects}=reverseFixture()
+ assert.equal(await w.holdAndDial('A',permitted),true)
+ assert.deepEqual(effects,[['incoming','hold'],['dial','A','incoming','exact']])
+ assert.equal(inbound.active.value.status,'Held')
+ assert.equal(w.canHoldDial('C',permitted),false)
+ assert.equal(await w.swap(),true)
+ assert.equal(inbound.active.value.status,'Connected');assert.equal(outbound.active.value.status,'Held')
+ assert.equal(await w.swap(),true)
+ assert.equal(inbound.active.value.status,'Held');assert.equal(outbound.active.value.status,'Connected')
+})
+test('reverse failure holds original, never automatically resumes or dials',async()=>{
+ const {w,inbound,outbound,effects}=reverseFixture()
+ const hold=inbound.control
+ inbound.control=async()=>false
+ await assert.rejects(w.holdAndDial('A',permitted));assert.equal(effects.length,0)
+ inbound.control=hold;outbound.start=async()=>false
+ await assert.rejects(w.holdAndDial('A',permitted));assert.equal(inbound.active.value.status,'Held')
+ assert.deepEqual(effects,[['incoming','hold']]);assert.equal(w.switching.value,false)
+})
+test('reverse late hold cannot dial after original is replaced',async()=>{
+ const {w,inbound,effects}=reverseFixture()
+ let finish
+ inbound.control=()=>new Promise(resolve=>{finish=resolve})
+ const pending=w.holdAndDial('A',permitted)
+ inbound.active.value={name:'replacement',status:'Held'};finish(true)
+ await assert.rejects(pending);assert.equal(effects.length,0)
+})

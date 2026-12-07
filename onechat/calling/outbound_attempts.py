@@ -83,10 +83,11 @@ def begin_close(doc,stage=None):
     enqueue_cleanup(doc)
 
 @frappe.whitelist(methods=["POST"])
-def reserve(contact_name,attempt_key,token):
+def reserve(contact_name,attempt_key,token,held_inbound=None):
     from onechat.workspace.session import require_app_user
     require_app_user()
     if not ready() or not isinstance(attempt_key,str) or not KEY.fullmatch(attempt_key) or not isinstance(contact_name,str) or not 0<len(contact_name)<=140:deny()
+    if held_inbound is not None and (not isinstance(held_inbound,str) or not 0<len(held_inbound)<=140):deny()
     try:digest=device.claim_digest(token)
     except ValueError:deny()
     user=frappe.session.user
@@ -96,29 +97,50 @@ def reserve(contact_name,attempt_key,token):
     reservations.lock_user(user)
     old=lock(attempt_key)
     if old:
-        if old.agent!=user or old.contact!=contact_name or not device.matches(old.device_digest,token):deny()
+        if old.agent!=user or old.contact!=contact_name or not device.matches(old.device_digest,token) or (getattr(old,"held_inbound",None) or None)!=held_inbound:deny()
         return public(old)
     if not reservations.available_agent(user):deny()
-    if reservations.capacity_conflict(user,"",now_datetime(),locking=True):frappe.throw(_("Finish your current call first."))
+    from onechat.calling import mixed_switch
+    if held_inbound:
+        mixed_switch.verify_reverse(user,held_inbound,account.name,str(account.phone_id),contact_name,digest)
+    elif reservations.capacity_conflict(user,"",now_datetime(),locking=True):frappe.throw(_("Finish your current call first."))
     # One attempt to a contact at a time, even across agents. Serialize
     # duplicate destinations via contact row; different contacts remain parallel.
     frappe.db.sql("select name from `tabOneChat Contact` where name=%s for update",(contact_name,))
     account,number=preflight.scope(account_name,contact_name)
+    if held_inbound:
+        mixed_switch.verify_reverse(user,held_inbound,account.name,str(account.phone_id),contact_name,digest)
     if frappe.db.sql("select name from `tabOneChat Outbound Attempt` where contact=%s and account=%s and status in "+LIVE_SQL+" for update",(contact_name,account_name)):
         frappe.throw(_("This contact already has an outbound call in progress."))
     doc=frappe.get_doc({"doctype":DOCTYPE,"attempt_key":attempt_key,"agent":user,"account":account_name,
         "contact":contact_name,"phone_id":str(account.phone_id),"destination":number,"device_digest":digest,"status":"Reserved","deadline":add_to_date(now_datetime(),seconds=45)})
+    if held_inbound:doc.held_inbound=held_inbound
     doc.insert(ignore_permissions=True)
     return public(doc)
 
 LIVE_SQL="("+",".join("'"+s+"'" for s in LIVE)+")"
 
+def owned_serialized(name,token):
+    from onechat.workspace.session import require_app_user
+    require_app_user()
+    reservations.lock_user(frappe.session.user)
+    return owned(name,token)
+
+def reverse_valid(doc,*,admitting=True,allow_ended=False):
+    from onechat.calling.mixed_switch import recheck_reverse
+    try:
+        recheck_reverse(doc,admitting=admitting,allow_ended=allow_ended)
+        return True
+    except Exception:return False
+
 @frappe.whitelist(methods=["POST"])
 def prepare(name,token,sdp):
-    doc=owned(name,token)
+    doc=owned_serialized(name,token)
     if doc.status not in ("Reserved","Prepared") or expired(doc):deny()
     check_scope(doc)
     device.validate_sdp(sdp)
+    if not reverse_valid(doc):
+        finalize(doc,"Failed","held_source_unavailable");return {"call":public(doc)}
     try:
         offer=media(doc,"outbound_offer").get("sdp")
         if not isinstance(offer,str) or not offer.startswith("v=0"):raise SignalError("Missing media offer.")
@@ -132,10 +154,12 @@ def prepare(name,token,sdp):
 
 @frappe.whitelist(methods=["POST"])
 def dial(name,token):
-    doc=owned(name,token)
+    doc=owned_serialized(name,token)
     if doc.status!="Prepared":return public(doc)
     if expired(doc):finalize(doc,"Expired");return public(doc)
     check_scope(doc)
+    if not reverse_valid(doc):
+        finalize(doc,"Failed","held_source_unavailable");return public(doc)
     try:state=media(doc,"status")
     except Exception:return public(doc)
     if state.get("agent")!="connected" or state.get("held") is not True or state.get("outbound") is not True:return public(doc)
@@ -155,19 +179,26 @@ def bind(doc,provider_id):
 
 def dispatch(name):
     """Trusted worker; once Dispatching is durable, never repeat connect."""
-    if not ready():return
+    if not ready() or not isinstance(name,str) or not KEY.fullmatch(name):return
+    user=frappe.db.get_value(DOCTYPE,name,"agent")
+    if not user:return
+    reservations.lock_user(user)
     doc=lock(name)
-    if not doc or doc.status!="Queued":return
+    if not doc or doc.agent!=user or doc.status!="Queued":return
     if expired(doc):finalize(doc,"Expired");return
     previous=frappe.session.user
     try:
         frappe.set_user(doc.agent)
         account=check_scope(doc)
+        if not reverse_valid(doc):
+            finalize(doc,"Failed","held_source_unavailable");return
         if not preflight.check(doc.account,doc.contact).get("can_call"):
             finalize(doc,"Failed","permission");return
         status=media(doc,"status")
         if status.get("agent")!="connected" or status.get("held") is not True:raise SignalError("Agent media unavailable.")
         payload=contract.connect_payload(doc.destination,media(doc,"outbound_offer").get("sdp"),doc.name)
+        if not reverse_valid(doc):
+            finalize(doc,"Failed","held_source_unavailable");return
     except Exception:
         finalize(doc,"Failed","dispatch_preflight");return
     finally:frappe.set_user(previous)
@@ -253,7 +284,7 @@ def record_change(account,phone_id,value):
 
 @frappe.whitelist(methods=["POST"])
 def status(name,token):
-    doc=owned(name,token)
+    doc=owned_serialized(name,token)
     reconcile_pending(doc)
     doc=owned(name,token)
     if doc.status in TERMINAL or doc.status in ("Closing","Unknown"):return public(doc)
@@ -276,6 +307,8 @@ def status(name,token):
                 # committed row update. Never silently unhold on heartbeat.
                 doc.status="Held";deadline(doc,HEARTBEAT);save(doc);return public(doc)
             if doc.status!="Connected":
+                if not reverse_valid(doc,admitting=False,allow_ended=True):
+                    begin_close(doc,"held_source_unavailable");return public(doc)
                 if media(doc,"outbound_enable").get("ok") is not True:return public(doc)
                 doc.status="Connected";doc.connected_at=doc.connected_at or now_datetime()
             deadline(doc,HEARTBEAT);save(doc);return public(doc,True)

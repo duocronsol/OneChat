@@ -1,9 +1,10 @@
-"""Same-workline mixed-direction pilot: an outbound leg, then a direct inbound offer.
+"""Same-workline mixed-direction pilot: one incoming and one outgoing leg, same browser.
 
 All cross-leg decisions hold the same agent User lock. No provider writes are
 performed here. An outbound answer, database flag or browser assertion alone
 is never enough to admit or resume a second leg.
 """
+import hmac
 import frappe
 from frappe.utils import now_datetime
 from onechat.calling import inbound_switch as inbound, reservations as r
@@ -70,3 +71,38 @@ def resume_outbound(doc,user,token):
     other=lock(incoming[0])
     inbound.verify_held(other,user,token,now_datetime(),admitting=False)
     if other.account!=doc.account or other.phone_id!=doc.phone_id or other.contact==doc.contact:inbound.deny()
+
+def reverse_ready():
+    from onechat.calling import outbound_attempts as out
+    return out.ready() and frappe.db.has_column(out.DOCTYPE,"held_inbound")
+
+def verify_reverse(user,source,account,phone,contact,digest,attempt=None,*,admitting=True,allow_ended=False):
+    """Caller owns User row lock; all phases revalidate the immutable source.
+
+    Before a provider send, the source must be live and held. After a send,
+    an ended source is safe only if no replacement incoming leg exists.
+    Never store or reconstruct the browser's raw token for a worker.
+    """
+    from onechat.calling.ledger import lock
+    if not reverse_ready() or not isinstance(source,str) or not 0<len(source)<=140:inbound.deny()
+    if admitting and not enabled(account):inbound.deny()
+    incoming=[row[0] for row in inbound.active(user)]
+    if incoming!=[source] and not (allow_ended and not incoming):inbound.deny()
+    if outbound_names(user)!=([attempt] if attempt else []):inbound.deny()
+    if inbound.other_conflict(user,"",now_datetime(),exclude_outbound=attempt):inbound.deny()
+    original=lock(source)
+    if not original or original.account!=account or original.phone_id!=phone or original.contact==contact:inbound.deny()
+    if not incoming:
+        if (allow_ended and original.status in ("Completed","Failed","Missed","Rejected") and original.agent==user
+            and isinstance(original.get("agent_device_digest"),str) and isinstance(digest,str)
+            and len(digest)==64 and hmac.compare_digest(original.agent_device_digest,digest)):
+            return original
+        inbound.deny()
+    inbound.verify_held_digest(original,user,digest,now_datetime(),admitting=False)
+    return original
+
+def recheck_reverse(doc,*,admitting=True,allow_ended=False):
+    source=getattr(doc,"held_inbound",None)
+    if source:
+        return verify_reverse(doc.agent,source,doc.account,doc.phone_id,doc.contact,doc.device_digest,
+            doc.name,admitting=admitting,allow_ended=allow_ended)

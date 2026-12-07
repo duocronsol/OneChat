@@ -33,7 +33,7 @@ function fixture(){
    }
    legs.push(leg);return leg
  }
- const workspace=createInboundWorkspace({ref,computed,createLeg:makeLeg,claimMedia:kind=>owner.claim(kind),joinMedia:parent=>owner.join(parent),releaseMedia:claim=>owner.release(claim),makeToken:()=> 'a'.repeat(64)})
+ const workspace=createInboundWorkspace({ref,computed,createLeg:makeLeg,claimMedia:kind=>owner.claim(kind),joinMedia:parent=>owner.join(parent),soleOwner:claim=>owner.owns(claim)&&owner.count()===1,releaseMedia:claim=>owner.release(claim),makeToken:()=> 'a'.repeat(64)})
  return {workspace,owner,legs,effects}
 }
 const a={name:'a',account:'account',can_answer:true},b={name:'b',account:'account',can_answer:false,can_hold_answer:true},c={...b,name:'c'}
@@ -133,4 +133,20 @@ test('mixed inbound joins only a live outbound owner and retains its independent
  assert.equal(owner.current(),'whatsapp')
  await w.control('hangup')
  assert.equal(owner.current(),null)
+})
+
+test('reverse source is available only on a confirmed held single inbound call',async()=>{
+ const {workspace:w,owner,legs}=fixture()
+ await w.answer({...a,contact:'customer'})
+ assert.equal(w.heldSource(),null)
+ await w.control('hold')
+ const source=w.heldSource();assert.equal(source.name,'a');assert.equal(source.token,'a'.repeat(64))
+ assert.equal(source.contact,'customer');assert.equal(owner.owns(source.owner),true)
+ legs[0].holdBlocked.value=true;assert.equal(w.heldSource(),null)
+ legs[0].holdBlocked.value=false
+ const sibling=owner.join(source.owner);assert.ok(sibling)
+ assert.equal(w.heldSource(),null);assert.equal(w.canHoldAnswer(b),false)
+ await w.control('hangup')
+ assert.equal(owner.owns(sibling),true);assert.equal(owner.count(),1)
+ owner.release(sibling);assert.equal(owner.current(),null)
 })

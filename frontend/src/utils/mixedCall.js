@@ -21,6 +21,29 @@ export function createMixedCall({ref,inbound,outbound}){
   }catch(e){error.value=e?.message||'Second call could not be connected.';throw e}
   finally{switching.value=false}
  }
+ function canHoldDial(contact,permission){
+  const row=inbound.active.value
+  return !!(contact&&permission?.mixed_ready===true&&permission?.outbound_ready===true&&permission?.can_call===true
+    &&row&&row.contact!==contact&&row.account===permission.account&&['Connected','Held'].includes(row.status)
+    &&inbound.state?.value==='connected'&&!inbound.background.value&&!inbound.busy.value&&!inbound.holdBlocked?.value
+    &&!outbound.active.value&&!outbound.busy.value&&!outbound.commanding.value&&!switching.value)
+ }
+ async function holdAndDial(contact,permission){
+  if(!canHoldDial(contact,permission))return false
+  const source=inbound.active.value.name
+  switching.value=true;error.value=''
+  try{
+   if(!await inbound.control('hold')||inbound.active.value?.name!==source)
+     throw Error('Incoming call hold could not be confirmed.')
+   const held=inbound.heldSource()
+   if(!held||held.name!==source||held.account!==permission.account||held.contact===contact)
+     throw Error('Incoming call is no longer available.')
+   if(!await outbound.start(contact,held))
+     throw Error('Outgoing call could not be started. Resume the held call explicitly.')
+   return true
+  }catch(e){error.value=e?.message||'Outgoing call could not be connected.';throw e}
+  finally{switching.value=false}
+ }
  function canSwap(){
   const a=inbound.active.value,b=outbound.active.value
   return !!(a&&b&&!inbound.background.value&&!switching.value&&!inbound.busy.value&&!outbound.busy.value&&!outbound.commanding.value
@@ -41,5 +64,5 @@ export function createMixedCall({ref,inbound,outbound}){
   }catch(e){error.value=e?.message||'Call switch could not be confirmed.';return false}
   finally{switching.value=false}
  }
- return {switching,error,canHoldAnswer,holdAndAnswer,canSwap,swap}
+ return {switching,error,canHoldAnswer,holdAndAnswer,canHoldDial,holdAndDial,canSwap,swap}
 }
