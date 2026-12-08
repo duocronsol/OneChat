@@ -137,3 +137,16 @@ handoff, device and policy acceptance remain open.
 Prevent duplicate directory lookups and stale DM selection from initiating
 an internal call after switching conversation or losing access. This
 does not activate mobile routing or satisfy outbound provider/media gates.
+
+### Mobile TEL-31 private permission readiness (2026-12-08)
+Verified agents can explicitly check the official Meta permission state
+for their own registered handset and business phone. Short-lived advisory
+observations are scoped to endpoint/account/policy revisions, expiry and
+signed reply invalidation; admin sees bounded aggregates only. The API
+does not dial or send permission requests. Agents can grant/revoke
+permission from the company's WhatsApp business profile as supported by
+Meta's user call permissions documentation:
+https://developers.facebook.com/documentation/business-messaging/whatsapp/calling/user-call-permissions
+Provider permission is distinct from consent and bridge/context approval.
+The durable coordinator, media bridge and actual handoff/parallel ringing
+are still pending. No live provider acceptance is claimed.

@@ -11,7 +11,20 @@
         <Switch v-model="policy.allow_manual" :label="__('Allow agents to switch devices during calls')" :disabled="busy"/>
         <FormControl v-model="policy.fallback_seconds" type="number" :label="__('System-first fallback delay (5–30 seconds)')" :disabled="busy"/>
         <Switch v-model="policy.allow_system_fallback" :label="__('Allow system fallback if WhatsApp is unavailable')" :disabled="busy"/>
-        <p class="text-xs text-ink-gray-5">{{ __('Settings are saved for future activation. Outbound calling permission, media bridging and device acceptance are not ready; existing system and customer calls remain unchanged.') }}</p>
+        <p class="text-xs text-ink-gray-5">{{ __('Settings are saved for future activation. Agents can check their own provider permission from Profile; the media bridge and handset acceptance are not ready. Existing system and customer calls remain unchanged.') }}</p>
+        <div v-if="accounts.length" class="rounded-md bg-surface-gray-2 p-3 space-y-2">
+          <p class="text-sm font-medium">{{ __('Mobile endpoint readiness') }}</p>
+          <FormControl type="select" :label="__('Business account')" :options="accounts.map(a=>({label:a,value:a}))" v-model="mobileAccount"/>
+          <Button size="sm" variant="subtle" :label="__('Check readiness counts')" :loading="mobileBusy" :disabled="!mobileAccount || mobileBusy" @click="mobileSummary"/>
+          <div v-if="mobileHealth" class="grid grid-cols-2 gap-2 text-xs">
+            <div>{{ __('Registrations') }}: <b>{{ mobileHealth.counts.registered }}</b></div>
+            <div>{{ __('Verified, opted in and eligible') }}: <b>{{ mobileHealth.counts.verified_opted_in }}</b></div>
+            <div>{{ __('Recent permission checks') }}: <b>{{ mobileHealth.counts.permission_observed }}</b></div>
+            <div>{{ __('Recent permitted endpoints') }}: <b>{{ mobileHealth.counts.permission_allowed }}</b></div>
+          </div>
+          <p v-if="mobileHealth?.truncated" class="text-xs">{{ __('Showing the first 100 registrations only.') }}</p>
+          <p class="text-xs text-ink-gray-5">{{ __('Counts reflect recent agent checks, not guaranteed permission or actual routing. Personal numbers and identities are not displayed.') }}</p>
+        </div>
       </div>
       <div class="rounded-lg border border-outline-gray-2 p-4 space-y-3">
         <div class="flex items-start justify-between gap-2"><div><h3 class="font-semibold">{{ __('WhatsApp message synchronization') }}</h3><p class="text-sm text-ink-gray-6">{{ __('Select accounts and a maximum number of daily delivery attempts per account.') }}</p></div><Badge theme="gray" :label="__('Not active')"/></div>
@@ -37,15 +50,26 @@
   </SettingsBody>
 </template>
 <script setup>
-import {ref,onMounted,onBeforeUnmount} from 'vue'
+import {ref,watch,onMounted,onBeforeUnmount} from 'vue'
 import {SettingsHeader,SettingsBody,Badge,Switch,FormControl,Button,ErrorMessage,call} from 'frappe-ui'
 import {translate as __} from '@/translation'
 import {errorMessage} from '@/utils/format'
 const API='onechat.collaboration.communication_policy.'
 const policy=ref(null),revision=ref(0),accounts=ref([]),loading=ref(true),busy=ref(false),error=ref(''),notice=ref(''),health=ref([])
 const modes=[['system_only','OneChat only'],['whatsapp_only','WhatsApp only'],['parallel','Ring both'],['system_first','OneChat first, then WhatsApp']].map(([value,label])=>({value,label:__(label)}))
-let alive=true
-function apply(r){if(!alive)return;policy.value=r.policy;revision.value=r.revision;accounts.value=r.accounts||[]}
+let alive=true,mobileGeneration=0
+const mobileAccount=ref(''),mobileHealth=ref(null),mobileBusy=ref(false)
+watch(mobileAccount,()=>{mobileGeneration++;mobileHealth.value=null;mobileBusy.value=false})
+async function mobileSummary(){
+ if(mobileBusy.value||!mobileAccount.value)return
+ const selected=mobileAccount.value,epoch=++mobileGeneration
+ mobileBusy.value=true;mobileHealth.value=null
+ try{const r=await call('onechat.calling.mobile_readiness.admin_summary',{account:selected});if(alive&&epoch===mobileGeneration)mobileHealth.value=r}
+ catch(e){if(alive&&epoch===mobileGeneration)error.value=errorMessage(e)}
+ finally{if(alive&&epoch===mobileGeneration)mobileBusy.value=false}
+}
+
+function apply(r){if(!alive)return;policy.value=r.policy;revision.value=r.revision;accounts.value=r.accounts||[];if(!accounts.value.includes(mobileAccount.value))mobileAccount.value=accounts.value[0]||''}
 async function load(){if(busy.value)return;loading.value=true;error.value='';notice.value='';try{apply(await call(API+'get'));await diagnostics()}catch(e){if(alive)error.value=errorMessage(e)}finally{if(alive)loading.value=false}}
 function toggle(a){const set=new Set(policy.value.mirror_accounts);set.has(a)?set.delete(a):set.add(a);policy.value.mirror_accounts=[...set]}
 async function save(){if(busy.value||!policy.value)return;busy.value=true;error.value='';notice.value='';try{apply(await call(API+'save',{policy:JSON.stringify({...policy.value,daily_limit:Number(policy.value.daily_limit),fallback_seconds:Number(policy.value.fallback_seconds)}),expected_revision:revision.value}));if(alive)notice.value=__('Policy saved. Live activation remains disabled.')}catch(e){if(alive)error.value=errorMessage(e)}finally{if(alive)busy.value=false}}
