@@ -1,0 +1,113 @@
+{
+ "doctype": "DocType",
+ "name": "OneChat Mobile Call Race",
+ "module": "OneChat",
+ "engine": "InnoDB",
+ "autoname": "field:parent_call",
+ "naming_rule": "By fieldname",
+ "field_order": [
+  "parent_call",
+  "agent",
+  "account",
+  "endpoint_revision",
+  "policy_revision",
+  "revision",
+  "phase",
+  "state_json",
+  "effects_json"
+ ],
+ "fields": [
+  {
+   "fieldname": "parent_call",
+   "label": "Parent incoming call",
+   "fieldtype": "Data",
+   "read_only": 1,
+   "hidden": 1,
+   "no_copy": 1,
+   "unique": 1,
+   "reqd": 1
+  },
+  {
+   "fieldname": "agent",
+   "label": "Agent",
+   "fieldtype": "Link",
+   "read_only": 1,
+   "hidden": 1,
+   "no_copy": 1,
+   "options": "User",
+   "reqd": 1
+  },
+  {
+   "fieldname": "account",
+   "label": "Workline",
+   "fieldtype": "Link",
+   "read_only": 1,
+   "hidden": 1,
+   "no_copy": 1,
+   "options": "OneChat Account",
+   "reqd": 1
+  },
+  {
+   "fieldname": "endpoint_revision",
+   "label": "Endpoint revision",
+   "fieldtype": "Int",
+   "read_only": 1,
+   "hidden": 1,
+   "no_copy": 1
+  },
+  {
+   "fieldname": "policy_revision",
+   "label": "Policy revision",
+   "fieldtype": "Int",
+   "read_only": 1,
+   "hidden": 1,
+   "no_copy": 1
+  },
+  {
+   "fieldname": "revision",
+   "label": "Journal revision",
+   "fieldtype": "Int",
+   "read_only": 1,
+   "hidden": 1,
+   "no_copy": 1
+  },
+  {
+   "fieldname": "phase",
+   "label": "Phase",
+   "fieldtype": "Select",
+   "read_only": 1,
+   "hidden": 1,
+   "no_copy": 1,
+   "options": "offering\nselected\nactive\nclosing\nclosed",
+   "search_index": 1
+  },
+  {
+   "fieldname": "state_json",
+   "label": "Private arbitration state",
+   "fieldtype": "Long Text",
+   "read_only": 1,
+   "hidden": 1,
+   "no_copy": 1,
+   "reqd": 1
+  },
+  {
+   "fieldname": "effects_json",
+   "label": "Private effects journal",
+   "fieldtype": "Long Text",
+   "read_only": 1,
+   "hidden": 1,
+   "no_copy": 1,
+   "reqd": 1
+  }
+ ],
+ "permissions": [],
+ "track_changes": 0,
+ "allow_rename": 0,
+ "creation": "2026-12-08 00:00:00.000000",
+ "modified": "2026-12-08 00:00:00.000000",
+ "modified_by": "Administrator",
+ "owner": "Administrator",
+ "sort_field": "modified",
+ "sort_order": "DESC",
+ "index_web_pages_for_search": 0
+}

@@ -150,3 +150,16 @@ https://developers.facebook.com/documentation/business-messaging/whatsapp/callin
 Provider permission is distinct from consent and bridge/context approval.
 The durable coordinator, media bridge and actual handoff/parallel ringing
 are still pending. No live provider acceptance is claimed.
+
+### Mobile TEL-32 persistent arbitration foundation (2026-12-08)
+The private parent-scoped race journal is now implemented with serialized
+selection, exact candidate identity, revision fencing of acknowledgements,
+ordered isolate/activate intents, close intents and bounded offer expiry.
+The existing live answer path is unchanged. This foundation is not yet a
+dispatcher or a capacity reservation. Before live integration, bind provider
+and system candidate callbacks to the journal, implement durable idempotent
+execution with media-side fencing and confirmed isolation, integrate parent
+answer leases and normal capacity, and qualify real concurrent transactions,
+timeouts and actual handset media. No provider or bridge approval is inferred
+from permission readiness. Manual handoff and fallback planning remain
+separate work.
