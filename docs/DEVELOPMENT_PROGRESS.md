@@ -1920,3 +1920,17 @@ live Meta or browser handset UAT.
 25. Existing endpoint proof/customer permission and full standalone regression checks.
 
 570 standalone Python tests, 92 frontend tests and three isolated DB scenarios passed. The new endpoint does not place calls, request permission messages, create a customer contact, or alter routing. No live Meta GET has been made in testing. A quality-based provider permanent status may indicate default callability rather than an explicit permanent grant; the separate verified ownership and OneChat consent gates remain required. Observations are diagnostics, never authority to start a leg. Browser calling remains effective system-only for personal endpoint preferences; bridge/context approval, durable leg execution and actual handset/parallel ring acceptance remain pending.
+
+### Mobile TEL-32 — private persistent endpoint race journal (2026-12-08)
+
+Eight scoped implementation and qualification packages:
+- Strict bounded race state, independent epoch and candidate identities.
+- Additive private OneChat Mobile Call Race DocType with unique parent.
+- Serialize mutations under agent, parent and journal locks, with exact revision checks.
+- Revalidate direct queued parent, workline, current endpoint and policy revisions, existing capacity and consent.
+- Separate selected from active; ordered isolation of the losing candidate before activation.
+- Confirm only exact journal head, reject stale acknowledgements, and supersede expired selection with close intents.
+- Ten new standalone boundary tests and disposable database qualification of selection, revocation, ordered effects and teardown.
+- Existing mobile permission, ownership proof and reverse mixed-call integration regressions.
+
+580 standalone Python tests passed. Four isolated database scenarios passed (new race journal, mobile readiness, endpoint proof, reverse mixed lifecycle); simulated effect confirmations and provider responses only. No frontend or Go source changed. No live provider calls, scheduler, dispatcher, or routing activation. The new private journal is not used by the existing browser answer flow. Actual concurrent transaction/load qualification, parent reservation/capacity integration, a durable effect executor with revision fencing enforced in the media service, verified provider/context approval, actual media isolation, provider callbacks, parallel and fallback ringing, and make-before-break handoff remain required. The selected/active states in tests are synthetic journal states, not live media. No user-facing activation switch is added.

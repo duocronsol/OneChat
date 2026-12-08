@@ -1,0 +1,89 @@
+"""Isolated DB journal checks. Simulated trusted effect confirmations only."""
+import secrets
+from unittest.mock import patch
+import frappe
+from frappe.utils import now_datetime,add_to_date
+from check_isolated_security_site import SITE,fixture_agents,insert
+from onechat.calling import mobile_race_store as s,ledger
+from onechat.collaboration import endpoint_registry as e,communication_policy as p
+from onechat.inbox import visibility
+
+def deny(fn):
+    try:fn()
+    except frappe.PermissionError:return
+    raise AssertionError("expected denial")
+
+def run():
+    assert frappe.local.site==SITE and frappe.session.user=="Administrator"
+    assert not frappe.db.count("OneChat User") and s.ready()
+    tables=("User","OneChat User","OneChat Account","OneChat Contact",e.DOCTYPE,ledger.CALL,s.DOCTYPE)
+    counts={dt:frappe.db.count(dt) for dt in tables}
+    tag="race-"+secrets.token_hex(6); phone="111111111111111"; waba="333333333333333"
+    flags=dict(provider_confirmed=True,bridge_qualified=True,context_approved=True)
+    proof=dict(authenticated=True,media_ready=True,authorized=True)
+    try:
+        fixture_agents()
+        a,b,c=visibility.app_users()[:3]
+        account=insert("OneChat Account",tag,account_name=tag,status="Active",channel="WhatsApp",phone_id=phone,business_id=waba,display_phone_number="+12025550199",url="https://graph.facebook.com",version="v23.0",voice_enabled=1,voice_outbound=1)
+        contact=insert("OneChat Contact",tag+"-contact",contact_name="Fixture",channel="WhatsApp",whatsapp_account=account,disable=0)
+        frappe.local.onechat_visibility_mode=visibility.ALL;frappe.local.onechat_account_teams={}
+        frappe.set_user(a)
+        e.request_registration(account,"+12025550101",0,0,1,"parallel")
+        name=e.key(a,account)
+        frappe.db.set_value(e.DOCTYPE,name,{"state":"Verified","verified_at":now_datetime(),"proof_business_id":waba,"revision":2})
+        prefs={**p.DEFAULT,"handoff_requested":True,"default_mode":"parallel"}
+        names=[secrets.token_hex(32) for _ in range(3)]
+        now=now_datetime()
+        for i,parent in enumerate(names):
+            insert(ledger.CALL,parent,call_key=parent,account=account,call_id=tag+str(i),phone_id=phone,peer="12025550188",contact=contact,status="Queued",prepared=1,provider_accepted=1,queue_user=a,queue_since=now,started_at=now,answer_deadline=add_to_date(now,seconds=90),queue_source="IVR")
+        with patch.object(p,"read",return_value=(prefs,7)):
+            parent=names[0]
+            deny(lambda:s.begin(parent,a,account,2,7,**{**flags,"bridge_qualified":False}))
+            deny(lambda:s.begin(parent,b,account,2,7,**flags))
+            deny(lambda:s.begin(parent,a,account,1,7,**flags))
+            state,rows=s.begin(parent,a,account,2,7,**flags)
+            assert rows==[] and s.begin(parent,a,account,2,7,**flags)==(state,rows)
+            assert "12025550101" not in frappe.get_doc(s.DOCTYPE,parent).as_json()
+            deny(lambda:s.locked(parent,b))
+            epoch=state.epoch
+            selected,journal=s.stage(parent,a,epoch,0,"select","whatsapp",state.whatsapp,**proof)
+            assert selected.phase=="selected" and not selected.active
+            assert [r["op"] for r in journal]==["isolate","activate"]
+            assert s.stage(parent,a,epoch,0,"select","system",state.system,**proof)==(selected,journal)
+            assert s.acknowledge(parent,a,epoch,1,journal[1]["id"],confirmed=True,authorized=True)==(selected,journal)
+            assert s.next_intent(parent,a,epoch,1)==(selected,journal[0])
+            selected,remaining=s.acknowledge(parent,a,epoch,1,journal[0]["id"],confirmed=True)
+            assert remaining==journal[1:]
+            assert s.next_intent(parent,a,epoch,1)==(selected,None)
+            assert s.next_intent(parent,a,epoch,1,authorized=True)==(selected,remaining[0])
+            active,rows=s.acknowledge(parent,a,epoch,1,remaining[0]["id"],confirmed=True,authorized=True)
+            assert active.active=="whatsapp" and active.phase=="active" and not rows
+            closing,rows=s.stage(parent,a,epoch,1,"close")
+            assert closing.phase=="closing" and closing.revision==2 and not closing.active
+            assert s.acknowledge(parent,a,epoch,1,remaining[0]["id"],confirmed=True,authorized=True)==(closing,rows)
+            closing,rows=s.acknowledge(parent,a,epoch,2,rows[0]["id"],confirmed=True)
+            closed,rows=s.acknowledge(parent,a,epoch,2,rows[0]["id"],confirmed=True)
+            assert closed.phase=="closed" and not rows
+            print("Exact parent scope, single winner, ordered isolation/activation, stale revision denial and close PASS")
+            parent=names[1]
+            state,_=s.begin(parent,a,account,2,7,**flags)
+            state,rows=s.stage(parent,a,state.epoch,0,"select","system",state.system,**proof)
+            state,rows=s.acknowledge(parent,a,state.epoch,1,rows[0]["id"],confirmed=True)
+            frappe.db.set_value(e.DOCTYPE,name,{"call_requested":0,"revision":3})
+            deny(lambda:s.next_intent(parent,a,state.epoch,1,authorized=True))
+            deny(lambda:s.acknowledge(parent,a,state.epoch,1,rows[0]["id"],confirmed=True,authorized=True))
+            closing,rows=s.stage(parent,a,state.epoch,1,"close")
+            assert closing.phase=="closing"
+            frappe.db.set_value(e.DOCTYPE,name,{"call_requested":1,"revision":4})
+            parent=names[2]
+            state,_=s.begin(parent,a,account,4,7,**flags)
+            state,rows=s.stage(parent,a,state.epoch,0,"select","system",state.system,**proof)
+            with patch.object(s.time,"time",return_value=state.expires):
+                expired,head=s.next_intent(parent,a,state.epoch,1,authorized=True)
+                assert expired.phase=="closing" and head["op"]=="close"
+                assert s.acknowledge(parent,a,state.epoch,1,rows[1]["id"],confirmed=True,authorized=True)[0]==expired
+            print("Revoked consent prevents activation; expired selection supersedes pending activation PASS")
+    finally:
+        frappe.set_user("Administrator");frappe.db.rollback()
+    assert all(frappe.db.count(dt)==n for dt,n in counts.items())
+    print("All synthetic race rows rolled back PASS")
