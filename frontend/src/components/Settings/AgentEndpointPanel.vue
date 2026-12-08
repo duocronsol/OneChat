@@ -32,7 +32,18 @@
           <div v-if="current.calling_readiness" class="rounded-md bg-surface-gray-2 p-3 text-xs space-y-1">
             <p>{{ __('Requested mode under company policy') }}: {{ modeLabel(current.calling_readiness.requested_mode) }}</p>
             <p>{{ __('Effective mode today') }}: {{ modeLabel(current.calling_readiness.effective_mode) }}</p>
-            <p v-if="calling">{{ __('Provider calling permission and media bridge are not confirmed.') }}</p>
+            <p v-if="calling">{{ __('Mobile routing is disabled until the media bridge is qualified. Check your separate WhatsApp permission below.') }}</p>
+          </div>
+          <div v-if="current.verified && current.call_requested" class="rounded-md border border-outline-gray-2 p-3 space-y-2">
+            <div class="flex items-center justify-between gap-2">
+              <p class="font-medium text-sm">{{ __('WhatsApp call permission') }}</p>
+              <Badge :theme="freshPermission?.can_call?'green':'gray'" :label="permissionLabel"/>
+            </div>
+            <p class="text-xs text-ink-gray-6">{{ __('Open the company’s business profile in WhatsApp and allow calls. Then check here using your verified personal number. The check does not ring you or send a message.') }}</p>
+            <p v-if="freshPermission" class="text-xs text-ink-gray-5">{{ __('Observation only · expires after 60 seconds · permission may be revoked at any time.') }}</p>
+            <p v-if="permissionReason" class="text-xs text-ink-gray-5">{{ permissionReason }}</p>
+            <Button size="sm" variant="subtle" :label="__('Check Meta permission')" :loading="permissionBusy" :disabled="busy || permissionBusy" @click="checkPermission"/>
+            <p class="text-xs text-ink-gray-5">{{ __('Even with granted permission, OneChat does not forward calls to your WhatsApp yet. Browser calling is unchanged.') }}</p>
           </div>
           <div class="flex flex-wrap gap-2">
             <Button v-if="current.verified" variant="solid" :label="__('Save preferences')" :loading="busy" :disabled="!!number.trim()" @click="savePreferences"/>
@@ -51,6 +62,7 @@ import {computed,ref,watch,onMounted,onBeforeUnmount} from 'vue'
 import {Badge,Button,FormControl,ErrorMessage,call} from 'frappe-ui'
 import {translate as __} from '@/translation'
 import {errorMessage} from '@/utils/format'
+import { useSocket } from '@/data/socket'
 const API='onechat.collaboration.endpoint_registry.'
 const rows=ref([]),account=ref(''),number=ref(''),message=ref(false),calling=ref(false),preference=ref('inherit')
 const loading=ref(true),busy=ref(false),error=ref(''),notice=ref(''),proof=ref(null)
@@ -58,7 +70,29 @@ const options=computed(()=>rows.value.map(r=>({label:r.account,value:r.account})
 const current=computed(()=>rows.value.find(r=>r.account===account.value))
 const validNumber=computed(()=>/^\+[1-9][0-9]{6,14}$/.test(number.value.trim()))
 const modes=[['inherit','Follow administrator settings'],['system_only','OneChat only'],['whatsapp_only','WhatsApp only'],['parallel','Ring both'],['system_first','OneChat first, then WhatsApp']].map(([value,label])=>({value,label:__(label)}))
-let alive=true,proofTimer,checkingProof=false
+let alive=true,proofTimer,checkingProof=false,permissionGeneration=0,permissionTimer
+const permission=ref(null),permissionBusy=ref(false),permissionNow=ref(Date.now()/1000)
+const freshPermission=computed(()=>{
+ const p=permission.value?.permission
+ return p&&permissionNow.value>=p.checked_at&&permissionNow.value<p.valid_until?p:null
+})
+const permissionLabel=computed(()=>freshPermission.value?.can_call?__('Calling permitted'):freshPermission.value?.status==='no_permission'?__('Permission not granted'):freshPermission.value?__('Calling unavailable'):__('Not checked'))
+const permissionReason=computed(()=>({account_unavailable:__('Business account unavailable.'),ownership_required:__('Verify your personal WhatsApp number again.'),consent_required:__('Save your calling opt-in first.'),outbound_disabled:__('Ask your administrator to enable native outbound calling for this business account.'),registration_changed:__('Registration changed. Refresh your profile.'),permission_changed:__('Permission changed during the check. Check again.'),throttled:__('Check again in a few seconds.'),provider_restricted:__('Meta restricts business-initiated calling for this account.'),calling_disabled:__('Calling is disabled at Meta.'),quality_restricted:__('Meta has restricted calling.'),account_ineligible:__('The business account is not eligible.'),provider_throttled:__('Meta rate limit. Retry later.'),provider_error:__('Meta permission could not be checked.'),unavailable:__('Permission status unavailable.')})[permission.value?.reason||freshPermission.value?.reason]||'')
+function resetPermission(){++permissionGeneration;permission.value=null;permissionBusy.value=false;clearTimeout(permissionTimer)}
+async function checkPermission(){
+ if(permissionBusy.value||busy.value||!current.value?.verified||!current.value?.call_requested)return
+ const selected=account.value,revision=current.value.revision,epoch=++permissionGeneration
+ permissionBusy.value=true;permission.value=null;clearTimeout(permissionTimer)
+ try{
+  const r=await call('onechat.calling.mobile_readiness.check',{account:selected,expected_revision:revision})
+  if(!alive||epoch!==permissionGeneration||account.value!==selected||current.value?.revision!==revision)return
+  permission.value=r;permissionNow.value=Date.now()/1000
+  if(r.permission)permissionTimer=setTimeout(()=>{permissionNow.value=Date.now()/1000},Math.max(0,(r.permission.valid_until-permissionNow.value)*1000)+100)
+ }catch{if(alive&&epoch===permissionGeneration)permission.value={reason:'unavailable'}}
+ finally{if(alive&&epoch===permissionGeneration)permissionBusy.value=false}
+}
+watch(()=>[account.value,current.value?.revision,current.value?.verified,current.value?.call_requested],resetPermission)
+
 function clearProof(){proof.value=null;clearInterval(proofTimer)}
 function reset(){number.value='';message.value=!!current.value?.message_requested;calling.value=!!current.value?.call_requested;preference.value=current.value?.call_preference||'inherit';notice.value=''}
 watch(account,()=>{clearProof();reset()})
@@ -85,6 +119,8 @@ async function check(silent=false){
  if(current.value?.verified){clearProof();notice.value=__('WhatsApp number verified.')}
  }catch(e){if(alive&&!silent)error.value=errorMessage(e)}finally{checkingProof=false;if(alive&&!silent)busy.value=false}
 }
-onMounted(load)
-onBeforeUnmount(()=>{alive=false;number.value='';clearProof()})
+let socket
+function onPermissionChanged(){resetPermission();permission.value={reason:'permission_changed'}}
+onMounted(()=>{socket=useSocket();socket.on('onechat_mobile_permission_changed',onPermissionChanged);load()})
+onBeforeUnmount(()=>{alive=false;number.value='';clearProof();resetPermission();socket?.off('onechat_mobile_permission_changed',onPermissionChanged)})
 </script>

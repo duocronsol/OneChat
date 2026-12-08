@@ -1889,3 +1889,34 @@ live Meta or browser handset UAT.
 25. Existing outbound, inbound and mixed call regression qualification and local WebRTC media suite.
 
 561 Python tests, 92 frontend tests, full Go suite, four isolated Frappe database scenarios and production build passed. Provider calls and media transports in the DB tests were simulated. No live customer calls or permission messages. Existing mixed pilot controls both directions and remains opt-in. Same browser, same workline and two distinct customers only. Pending or ambiguous outbound dispatch still occupies capacity until cleanup. Actual Meta handset and production-load qualification, internal/external switching, mobile endpoint orchestration, attended transfer and conference remain outstanding.
+
+### Mobile TEL-31 — private provider permission readiness
+
+25 scoped implementation and verification increments (not a live mobile bridge release):
+1. Owner-only live permission endpoint.
+2. Verified registered-agent requirement.
+3. Exact account access and hidden-account checks.
+4. Exact endpoint/owner/account/phone/WABA association.
+5. Explicit calling opt-in requirement.
+6. Reject own business number as handset endpoint.
+7. Require current outbound calling configuration and no emergency stop.
+8. Restrict provider transport to configured official Graph URL and valid API version.
+9. Reuse official per-business-phone call permission GET.
+10. Bounded provider response projection and error codes.
+11. Per-agent five-second cooldown.
+12. Revision-bound observation cache.
+13. Bind observation to company-policy revision.
+14. Expire observation after at most 60 seconds.
+15. Expire temporary permission at the earlier provider expiry.
+16. Recheck registration and account after provider I/O.
+17. Owner-only signed permission reply invalidation, independently of CRM contact.
+18. Opaque invalidation epoch prevents stale in-flight GET restoring evidence.
+19. Profile permission-check controls and business-profile grant guidance.
+20. Expiry and permission-change UI invalidation.
+21. Clear late responses on account/revision change or unmount.
+22. Admin account-scoped bounded readiness aggregates.
+23. Nine new backend contract tests.
+24. Isolated database/Redis tests for authorization, throttling, revocation and invalidation.
+25. Existing endpoint proof/customer permission and full standalone regression checks.
+
+570 standalone Python tests, 92 frontend tests and three isolated DB scenarios passed. The new endpoint does not place calls, request permission messages, create a customer contact, or alter routing. No live Meta GET has been made in testing. A quality-based provider permanent status may indicate default callability rather than an explicit permanent grant; the separate verified ownership and OneChat consent gates remain required. Observations are diagnostics, never authority to start a leg. Browser calling remains effective system-only for personal endpoint preferences; bridge/context approval, durable leg execution and actual handset/parallel ring acceptance remain pending.

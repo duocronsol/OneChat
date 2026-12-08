@@ -132,11 +132,16 @@ def consume_reply(message,phone_id,waba_id,raw,header):
     if len(rows)!=1:return
     account=frappe.get_doc("OneChat Account",rows[0])
     if not verify_account_signature(account.get_password("app_secret",raise_exception=False),raw,header):return
-    contact=exact_contact(account.name,number)
-    if not contact:return
     cache=frappe.cache()
     dedupe="onechat:call-permission-reply:"+hashlib.sha256((account.name+"\n"+mid).encode()).hexdigest()
     if not cache.set(cache.make_key(dedupe),"1",ex=86400,nx=True):return
+    # Mobile endpoint evidence is owner-only and independent of CRM identity.
+    try:
+        from onechat.calling.mobile_readiness import invalidate_reply
+        invalidate_reply(account,number)
+    except Exception:pass
+    contact=exact_contact(account.name,number)
+    if not contact:return
     for user in set(visibility.app_users()):
         try:
             if registered(user,account.name) and visibility.can_see(contact,user) and can_read("OneChat Contact",contact,user):
