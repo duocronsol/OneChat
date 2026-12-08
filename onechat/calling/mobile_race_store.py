@@ -107,14 +107,18 @@ def begin(parent,agent,account,endpoint_revision,policy_revision,*,provider_conf
     from frappe.utils import now_datetime,get_datetime
     if frappe.db.exists(DOCTYPE,parent):
         doc,state,rows=locked(parent,agent)
-        if doc.account!=account or doc.endpoint_revision!=endpoint_revision or doc.policy_revision!=policy_revision or state.phase in ("closing","closed") or (state.phase!="active" and int(time.time())>=state.expires):deny()
+        if doc.account!=account or doc.phone_id!=str(call.phone_id) or doc.endpoint_revision!=endpoint_revision or doc.policy_revision!=policy_revision or state.phase in ("closing","closed") or (state.phase!="active" and int(time.time())>=state.expires):deny()
         return state,rows
+    # User lock serializes races on different parent calls, too. Do not
+    # allocate a second race while an earlier candidate has uncertain cleanup.
+    if frappe.db.sql("select name from `tabOneChat Mobile Call Race` where agent=%s and phase!='closed' for update",(agent,)):
+        deny()
     now=int(time.time())
     remaining=int((get_datetime(call.answer_deadline)-now_datetime()).total_seconds())
     if remaining<1:deny()
     state=race.RaceState.begin(secrets.token_hex(16),secrets.token_hex(16),secrets.token_hex(16),now,now+min(remaining,race.MAX_SECONDS))
     doc=frappe.get_doc(dict(doctype=DOCTYPE,parent_call=parent,agent=agent,account=account,
-        endpoint_revision=endpoint_revision,policy_revision=policy_revision,revision=0,phase=state.phase,
+        endpoint_revision=endpoint_revision,policy_revision=policy_revision,phone_id=str(call.phone_id),revision=0,phase=state.phase,
         state_json=encode(state),effects_json="[]"))
     doc.insert(ignore_permissions=True)
     return state,[]
@@ -131,7 +135,8 @@ def stage(parent,agent,epoch,revision,transition,endpoint=None,candidate=None,*,
         if next_state==state:
             if transition=="select":
                 if authorized is not True:return state,rows
-                scope(parent,agent,doc.account,doc.endpoint_revision,doc.policy_revision)
+                call=scope(parent,agent,doc.account,doc.endpoint_revision,doc.policy_revision)
+                if str(call.phone_id)!=doc.phone_id:deny()
                 next_state,ops=state.select(endpoint,candidate,now,authenticated=authenticated,media_ready=media_ready,authorized=authorized)
             else:next_state,ops=state.decline(endpoint,candidate,now,authenticated=authenticated)
     else:raise ValueError("Unknown race transition")
@@ -149,7 +154,8 @@ def acknowledge(parent,agent,epoch,revision,effect_id,*,confirmed,authorized=Fal
         return save(doc,next_state,[effect(next_state,op,e) for op,e in ops])
     if head["op"]=="activate":
         if authorized is not True:return state,rows
-        scope(parent,agent,doc.account,doc.endpoint_revision,doc.policy_revision)
+        call=scope(parent,agent,doc.account,doc.endpoint_revision,doc.policy_revision)
+        if str(call.phone_id)!=doc.phone_id:deny()
         state=state.confirmed("activate",head["endpoint"],now,authorized=True)
         if state.phase!="active":return state,rows
     if head["op"]=="close" and len(rows)==1:
@@ -171,5 +177,6 @@ def next_intent(parent,agent,epoch,revision,*,authorized=False):
     if not rows:return state,None
     if rows[0]["op"]=="activate":
         if authorized is not True:return state,None
-        scope(parent,agent,doc.account,doc.endpoint_revision,doc.policy_revision)
+        call=scope(parent,agent,doc.account,doc.endpoint_revision,doc.policy_revision)
+        if str(call.phone_id)!=doc.phone_id:deny()
     return state,rows[0]

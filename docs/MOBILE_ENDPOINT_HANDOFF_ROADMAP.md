@@ -163,3 +163,16 @@ answer leases and normal capacity, and qualify real concurrent transactions,
 timeouts and actual handset media. No provider or bridge approval is inferred
 from permission readiness. Manual handoff and fallback planning remain
 separate work.
+
+### Mobile TEL-33 three-peer local media prototype (2026-12-08)
+A default-off media pilot now supports one inbound caller and two isolated
+candidate peers. The exact journal revision and canonical effect ID gate
+isolation, winner activation and ordered close. Local real RTP marker
+tests passed for either winner, with no media delivered to the losing
+candidate. The private signed adapter and journal-head executor validate
+confirmed media status before advancing a head. The production launcher
+does not expose the pilot and no live routing/worker invokes the executor.
+The initial local browser-winner test timed out at ICE; repeated tests and
+full suite passed. Actual WhatsApp handset media, authorization of
+provider-to-provider bridging, parent lease integration, provider callback
+and durable worker lifecycle, and hold/manual handoff are not yet ready.
