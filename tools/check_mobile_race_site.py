@@ -4,7 +4,7 @@ from unittest.mock import patch
 import frappe
 from frappe.utils import now_datetime,add_to_date
 from check_isolated_security_site import SITE,fixture_agents,insert
-from onechat.calling import mobile_race_store as s,ledger
+from onechat.calling import mobile_race_store as s,mobile_executor as executor,ledger
 from onechat.collaboration import endpoint_registry as e,communication_policy as p
 from onechat.inbox import visibility
 
@@ -43,6 +43,8 @@ def run():
             deny(lambda:s.begin(parent,a,account,1,7,**flags))
             state,rows=s.begin(parent,a,account,2,7,**flags)
             assert rows==[] and s.begin(parent,a,account,2,7,**flags)==(state,rows)
+            assert frappe.db.get_value(s.DOCTYPE,parent,"phone_id")==phone
+            deny(lambda:s.begin(names[1],a,account,2,7,**flags))
             assert "12025550101" not in frappe.get_doc(s.DOCTYPE,parent).as_json()
             deny(lambda:s.locked(parent,b))
             epoch=state.epoch
@@ -52,11 +54,22 @@ def run():
             assert s.stage(parent,a,epoch,0,"select","system",state.system,**proof)==(selected,journal)
             assert s.acknowledge(parent,a,epoch,1,journal[1]["id"],confirmed=True,authorized=True)==(selected,journal)
             assert s.next_intent(parent,a,epoch,1)==(selected,journal[0])
-            selected,remaining=s.acknowledge(parent,a,epoch,1,journal[0]["id"],confirmed=True)
-            assert remaining==journal[1:]
-            assert s.next_intent(parent,a,epoch,1)==(selected,None)
-            assert s.next_intent(parent,a,epoch,1,authorized=True)==(selected,remaining[0])
-            active,rows=s.acknowledge(parent,a,epoch,1,remaining[0]["id"],confirmed=True,authorized=True)
+            assert executor.execute_head(parent,a,epoch,1)=={"status":"disabled"}
+            with patch.object(executor,"pilot_enabled",return_value=True),patch.object(executor,"available",return_value=True),patch.object(executor.media,"execute_effect",return_value=False) as media:
+                assert executor.execute_head(parent,a,epoch,1)["status"]=="unconfirmed"
+                media.assert_called_once_with(frappe.local.site,phone,parent,selected,journal[0],activation_authorized=False)
+                assert s.locked(parent,a)[2]==journal
+                media.return_value=True
+                assert executor.execute_head(parent,a,epoch,1)=={"status":"confirmed","revision":1,"pending":1,"phase":"selected"}
+                selected,remaining=s.locked(parent,a)[1:]
+                assert remaining==journal[1:]
+                assert s.next_intent(parent,a,epoch,1)==(selected,None)
+                media.reset_mock()
+                assert executor.execute_head(parent,a,epoch,1)["status"]=="authorization_required"
+                media.assert_not_called()
+                assert executor.execute_head(parent,a,epoch,1,authorize=lambda *args:True)=={"status":"confirmed","revision":1,"pending":0,"phase":"active"}
+                media.assert_called_once_with(frappe.local.site,phone,parent,selected,remaining[0],activation_authorized=True)
+            active,rows=s.locked(parent,a)[1:]
             assert active.active=="whatsapp" and active.phase=="active" and not rows
             closing,rows=s.stage(parent,a,epoch,1,"close")
             assert closing.phase=="closing" and closing.revision==2 and not closing.active
@@ -74,6 +87,10 @@ def run():
             deny(lambda:s.acknowledge(parent,a,state.epoch,1,rows[0]["id"],confirmed=True,authorized=True))
             closing,rows=s.stage(parent,a,state.epoch,1,"close")
             assert closing.phase=="closing"
+            deny(lambda:s.begin(names[2],a,account,2,7,**flags))
+            closing,rows=s.acknowledge(parent,a,closing.epoch,closing.revision,rows[0]["id"],confirmed=True)
+            closing,rows=s.acknowledge(parent,a,closing.epoch,closing.revision,rows[0]["id"],confirmed=True)
+            assert closing.phase=="closed"
             frappe.db.set_value(e.DOCTYPE,name,{"call_requested":1,"revision":4})
             parent=names[2]
             state,_=s.begin(parent,a,account,4,7,**flags)

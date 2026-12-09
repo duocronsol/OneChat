@@ -21,6 +21,15 @@ type Request struct {
  SDP string `json:"sdp,omitempty"`
  Prompt string `json:"prompt,omitempty"`
  Prompts []string `json:"prompts,omitempty"`
+ Epoch string `json:"epoch,omitempty"`
+ System string `json:"system,omitempty"`
+ Whatsapp string `json:"whatsapp,omitempty"`
+ Expires int64 `json:"expires,omitempty"`
+ Revision int `json:"revision,omitempty"`
+ Endpoint string `json:"endpoint,omitempty"`
+ Candidate string `json:"candidate,omitempty"`
+ Effect string `json:"effect,omitempty"`
+ Action string `json:"action,omitempty"`
 }
 type sessionKey struct{site,account,call string}
 type Server struct {
@@ -30,6 +39,8 @@ type Server struct {
  Prompts PromptSource
  HoldFrames [][]byte
  MaxSessions int
+ // Not exposed by the production launcher; test-only until acceptance.
+ MobilePilot bool
  mu sync.Mutex
  sessions map[sessionKey]*Session
  // Recently closed IDs prevent stale connect retries resurrecting a call.
@@ -37,18 +48,37 @@ type Server struct {
 }
 func (s *Server) Sweep(now time.Time) {
  var closing []*Session
+ var expiredPeers []*media.Peer
  s.mu.Lock()
  for k,v:=range s.ended {if !v.After(now){delete(s.ended,k)}}
  for k,v:=range s.sessions {
-  v.mu.Lock();expired:=now.Sub(v.created)>2*time.Hour || (v.agent==nil && now.Sub(v.last)>3*time.Minute) || (v.caller==nil && now.Sub(v.last)>time.Minute);v.mu.Unlock()
+  v.mu.Lock();expiredPeers=append(expiredPeers,v.expireMobileLocked(now)...);expired:=now.Sub(v.created)>2*time.Hour || (v.agent==nil && (v.mobile==nil||v.mobile.active!="whatsapp") && now.Sub(v.last)>3*time.Minute) || (v.caller==nil && now.Sub(v.last)>time.Minute);v.mu.Unlock()
   if expired {delete(s.sessions,k);s.ended[k]=now.Add(10*time.Minute);closing=append(closing,v)}
  }
  s.mu.Unlock()
+ for _,p:=range expiredPeers{if p!=nil{p.Close()}}
  for _,v:=range closing {v.close()}
 }
 func (s *Server) Close() {
  s.mu.Lock();all:=s.sessions;s.sessions=nil;s.mu.Unlock()
  for _,v:=range all {v.close()}
+}
+// Called with Server.mu; a mobile candidate reserves one extra session
+// capacity slot for its entire parent lifetime.
+func (s *Server) usedLocked()int {
+ used:=len(s.sessions)
+ if !s.MobilePilot{return used}
+ for _,v:=range s.sessions{v.mu.Lock();if v.mobile!=nil{used++};v.mu.Unlock()}
+ return used
+}
+func (s *Server) bindMobile(r Request)error{
+ s.mu.Lock();defer s.mu.Unlock()
+ v:=s.sessions[sessionKey{r.Site,r.Account,r.Call}]
+ if v==nil{return errMobile}
+ v.mu.Lock();bound:=v.mobile!=nil;v.mu.Unlock()
+ limit:=s.MaxSessions;if limit<=0{limit=16}
+ if !bound&&s.usedLocked()>=limit{return errMobile}
+ return v.bindMobile(r)
 }
 func (s *Server) get(r Request,create bool) (*Session,error) {
  k:=sessionKey{r.Site,r.Account,r.Call}
@@ -59,7 +89,7 @@ func (s *Server) get(r Request,create bool) (*Session,error) {
  if v:=s.sessions[k];v!=nil{return v,nil}
  if !create{return nil,errors.New("unknown session")}
  limit:=s.MaxSessions;if limit<=0{limit=16}
- if len(s.sessions)>=limit || len(s.ended)>=10000{return nil,errors.New("session capacity")}
+ if s.usedLocked()>=limit || len(s.ended)>=10000{return nil,errors.New("session capacity")}
  v:=&Session{created:time.Now(),last:time.Now()};s.sessions[k]=v;return v,nil
 }
 func (s *Server) end(r Request) {
@@ -88,8 +118,12 @@ func (s *Server) ServeHTTP(w http.ResponseWriter,r *http.Request) {
  }
  if req.Op=="capabilities" {
   if req.SDP!=""||req.Prompt!=""||len(req.Prompts)!=0{write(w,400,map[string]string{"error":"invalid capability check"});return}
-  s.mu.Lock();used:=len(s.sessions);limit:=s.MaxSessions;s.mu.Unlock();if limit<=0{limit=16}
-  write(w,200,map[string]any{"outbound":true,"used":used,"limit":limit});return
+  s.mu.Lock();used:=s.usedLocked();limit:=s.MaxSessions;s.mu.Unlock();if limit<=0{limit=16}
+  write(w,200,map[string]any{"outbound":true,"used":used,"limit":limit,"mobile_pilot":s.MobilePilot});return
+ }
+ if strings.HasPrefix(req.Op,"mobile_") {
+  if !s.MobilePilot {write(w,409,map[string]string{"error":"mobile pilot unavailable"});return}
+  s.serveMobile(w,r,req);return
  }
  if req.Op=="close" {s.end(req);write(w,200,map[string]bool{"ok":true});return}
  // Authenticated, site-scoped read-only preflight, no call/session creation.
@@ -111,6 +145,10 @@ func (s *Server) ServeHTTP(w http.ResponseWriter,r *http.Request) {
  }
  v,err:=s.get(req,req.Op=="caller_offer"||req.Op=="outbound_offer")
  if err!=nil{write(w,409,map[string]string{"error":"session unavailable"});return}
+ v.mu.Lock();mobileBound:=v.mobile!=nil;v.mu.Unlock()
+ if mobileBound && (req.Op=="hold"||req.Op=="resume"||req.Op=="detach_agent"||req.Op=="play"||req.Op=="outbound_enable"){
+  write(w,409,map[string]string{"error":"mobile race control required"});return
+ }
  switch req.Op {
  case "outbound_offer":
   ctx,cancel:=context.WithTimeout(r.Context(),15*time.Second);defer cancel()
@@ -134,6 +172,35 @@ func (s *Server) ServeHTTP(w http.ResponseWriter,r *http.Request) {
  case "hold":v.setHold(true,s.HoldFrames)
  case "resume":v.setHold(false,nil)
  case "detach_agent":v.detachAgent()
+ }
+ write(w,200,map[string]bool{"ok":true})
+}
+
+func (s *Server) serveMobile(w http.ResponseWriter,r *http.Request,req Request){
+ fail:=func(){write(w,409,map[string]string{"error":"mobile candidate unavailable"})}
+ if req.Prompt!=""||len(req.Prompts)!=0||!mobileKey.MatchString(req.Epoch){fail();return}
+ if req.Op=="mobile_bind"{if s.bindMobile(req)!=nil{fail();return};write(w,200,map[string]bool{"ok":true});return}
+ if req.System!=""||req.Whatsapp!=""||req.Expires!=0{fail();return}
+ v,err:=s.get(req,false);if err!=nil{fail();return}
+ switch req.Op {
+ case "mobile_browser_offer":
+  if !strings.HasPrefix(req.SDP,"v=0")||req.Action!=""||req.Effect!=""{fail();return}
+  ctx,cancel:=context.WithTimeout(r.Context(),15*time.Second);defer cancel()
+  answer,err:=v.answerScoped(ctx,s.Config,"agent",req.SDP,&req);if err!=nil{fail();return}
+  write(w,200,map[string]string{"sdp":answer});return
+ case "mobile_offer":
+  if req.SDP!=""||req.Action!=""||req.Effect!=""{fail();return}
+  ctx,cancel:=context.WithTimeout(r.Context(),15*time.Second);defer cancel()
+  offer,err:=v.mobileOffer(ctx,s.Config,req);if err!=nil{fail();return}
+  write(w,200,map[string]string{"sdp":offer});return
+ case "mobile_answer":
+  if !strings.HasPrefix(req.SDP,"v=0")||req.Action!=""||req.Effect!=""||v.mobileAnswer(req)!=nil{fail();return}
+ case "mobile_effect":
+  if req.SDP!=""||v.mobileEffect(req)!=nil{fail();return}
+ case "mobile_status":
+  if req.SDP!=""||req.Action!=""||req.Effect!=""||req.Candidate!=""||req.Endpoint!=""{fail();return}
+  status,err:=v.mobileStatus(req);if err!=nil{fail();return};write(w,200,status);return
+ default:fail();return
  }
  write(w,200,map[string]bool{"ok":true})
 }

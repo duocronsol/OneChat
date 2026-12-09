@@ -1934,3 +1934,21 @@ Eight scoped implementation and qualification packages:
 - Existing mobile permission, ownership proof and reverse mixed-call integration regressions.
 
 580 standalone Python tests passed. Four isolated database scenarios passed (new race journal, mobile readiness, endpoint proof, reverse mixed lifecycle); simulated effect confirmations and provider responses only. No frontend or Go source changed. No live provider calls, scheduler, dispatcher, or routing activation. The new private journal is not used by the existing browser answer flow. Actual concurrent transaction/load qualification, parent reservation/capacity integration, a durable effect executor with revision fencing enforced in the media service, verified provider/context approval, actual media isolation, provider callbacks, parallel and fallback ringing, and make-before-break handoff remain required. The selected/active states in tests are synthetic journal states, not live media. No user-facing activation switch is added.
+
+### Mobile TEL-33 — isolated three-peer media and journal effect execution (2026-12-08)
+
+Twelve scoped implementation/qualification packages:
+1. Add a separate default-off Go mobile media pilot; no production launcher flag.
+2. Bind exact parent, epoch, both candidates and a maximum 45-second offer deadline.
+3. Reserve one additional media capacity slot per bound race.
+4. Negotiate the system candidate with exact scoped SDP; reject legacy offer bypass.
+5. Generate and apply independent handset SDP, idempotent exact answers.
+6. Keep both candidates audio-isolated before a confirmed winner; forward only to/from the active candidate.
+7. Validate canonical cross-language effect IDs, revision and candidate; ordered isolate/activate/close.
+8. Fence concurrent conflicts, stale activation, legacy control bypass, and sweep expired candidates.
+9. Store immutable business phone identity and deny a second nonclosed race for the same agent.
+10. Add strict signed Python media adapter and read-before-retry effect proof.
+11. Execute already-committed journal heads under the parent lock; require independent trusted activation authorization, exact signed status and ordered acknowledgement.
+12. Test real local three-peer WebRTC RTP in both winner directions, concurrent/expiry fences, ten Python adapter boundaries, and isolated DB execution plus existing call regressions.
+
+590 standalone Python tests, five isolated database scenarios, full Go suite and targeted Go race detector tests passed. Both local media winner scenarios passed twice on rerun and in the full suite; the first browser-winner attempt had an ICE connection timeout. Synthetic RTP markers, not spoken-audio quality or Meta handset acceptance. No frontend change. The production launcher does not enable MobilePilot and the Python executor has no live call sites or scheduling. No provider calls or messages were sent. The new media peer is not a mixer or a make-before-break switch of an already connected call. Capacity is reserved until parent close; expiry closes candidate media only, not the parent/provider call. No legacy hold/resume/detach in mobile mode yet. Actual provider approval, parent reservation integration, signed provider callback binding, permission revalidation adapter, scheduled durable effect/cleanup dispatcher, live handset and load acceptance remain required. Journal executor must run only on an already-committed head and commit the acknowledgement before dispatching the next head.

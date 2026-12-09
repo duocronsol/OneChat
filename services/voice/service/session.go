@@ -33,7 +33,8 @@ type Session struct {
  playState string
  playGeneration uint64
  created,last time.Time
- callerSeq,agentSeq rewriter
+ callerSeq,agentSeq,mobileSeq rewriter
+ mobile *mobileRace
 }
 
 // Rewrite each outgoing RTP stream continuously across track changes.
@@ -64,6 +65,11 @@ func (r *rewriter) packet(p *rtp.Packet) *rtp.Packet {
 }
 
 func (s *Session) attach(peer *media.Peer, fromCaller bool) {
+ role:="system";if fromCaller{role="caller"};s.attachRole(peer,role)
+}
+func (s *Session) attachMobile(peer *media.Peer){s.attachRole(peer,"whatsapp")}
+func (s *Session) attachRole(peer *media.Peer, role string) {
+ fromCaller:=role=="caller"
  peer.Connection.OnTrack(func(track *webrtc.TrackRemote, receiver *webrtc.RTPReceiver) {
   var decoder media.Decoder
   for {
@@ -75,14 +81,18 @@ func (s *Session) attach(peer *media.Peer, fromCaller bool) {
    }
    s.mu.Lock()
    if s.closed {s.mu.Unlock();return}
-   if (fromCaller && s.caller!=peer)||(!fromCaller && s.agent!=peer) {s.mu.Unlock();return}
+   if (fromCaller && s.caller!=peer)||(role=="system"&&s.agent!=peer)||(role=="whatsapp"&&(s.mobile==nil||s.mobile.peer!=peer)) {s.mu.Unlock();return}
    if fromCaller && strings.EqualFold(mime,"audio/telephone-event") {
-    if digit,ok:=decoder.Decode(pkt.SSRC,pkt.Timestamp,pkt.Payload);ok && s.agent==nil && len(s.digits)<32 {s.digits=append(s.digits,digit)}
+    if digit,ok:=decoder.Decode(pkt.SSRC,pkt.Timestamp,pkt.Payload);ok && s.mobile==nil && s.agent==nil && len(s.digits)<32 {s.digits=append(s.digits,digit)}
     s.mu.Unlock();continue
    }
    if !strings.EqualFold(mime,webrtc.MimeTypeOpus) || s.held {s.mu.Unlock();continue}
    dst,r:=s.caller,&s.callerSeq
    if fromCaller {dst,r=s.agent,&s.agentSeq}
+   if m:=s.mobile;m!=nil {
+    if m.closing||m.active==""||(!fromCaller&&m.active!=role){s.mu.Unlock();continue}
+    if fromCaller&&m.active=="whatsapp"{dst,r=m.peer,&s.mobileSeq}
+   }
    if dst!=nil {
     packet:=r.packet(pkt)
     // Pion writes synchronously; serialize with replacement and closing.
@@ -94,8 +104,16 @@ func (s *Session) attach(peer *media.Peer, fromCaller bool) {
 }
 
 func (s *Session) answer(ctx context.Context,cfg media.Config,role,offer string) (string,error) {
+ return s.answerScoped(ctx,cfg,role,offer,nil)
+}
+func (s *Session) answerScoped(ctx context.Context,cfg media.Config,role,offer string,request *Request) (string,error) {
  s.mu.Lock()
  if s.closed {s.mu.Unlock();return "",errors.New("closed session")}
+ if role=="agent" {
+  if m:=s.mobile;m!=nil {
+   if request==nil||request.Epoch!=m.epoch||request.Endpoint!="system"||request.Candidate!=m.system||request.Revision!=0||m.revision!=0||m.closing||m.isolated=="system"||time.Now().Unix()>=m.expires {s.mu.Unlock();return "",errMobile}
+  } else if request!=nil{s.mu.Unlock();return "",errMobile}
+ }
  if role=="caller" && s.outbound {s.mu.Unlock();return "",errors.New("outbound session")}
  current,oldHash,answer:=s.caller,s.callerOffer,s.callerAnswer
  if role=="agent" {current,oldHash,answer=s.agent,s.agentOffer,s.agentAnswer}
@@ -125,16 +143,17 @@ func (s *Session) answer(ctx context.Context,cfg media.Config,role,offer string)
 func (s *Session) close() {
  s.mu.Lock()
  s.closed=true;s.stopHoldLocked();s.stopPromptLocked(); a,b:=s.caller,s.agent;s.caller=nil;s.agent=nil;s.digits=nil
+ var mobile *media.Peer;if s.mobile!=nil{mobile=s.mobile.peer;s.mobile.peer=nil;s.mobile.active="";s.mobile.closing=true}
  s.mu.Unlock()
- if a!=nil {a.Close()};if b!=nil {b.Close()}
+ if a!=nil {a.Close()};if b!=nil {b.Close()};if mobile!=nil{mobile.Close()}
 }
 func (s *Session) detachAgent() {
- s.mu.Lock();s.stopHoldLocked();s.held=s.outbound;p:=s.agent;s.agent=nil;s.agentAnswer="";s.last=time.Now();s.callerSeq.reset=true;s.agentSeq=rewriter{};s.mu.Unlock()
+ s.mu.Lock();if s.mobile!=nil{s.mu.Unlock();return};s.stopHoldLocked();s.held=s.outbound;p:=s.agent;s.agent=nil;s.agentAnswer="";s.last=time.Now();s.callerSeq.reset=true;s.agentSeq=rewriter{};s.mu.Unlock()
  if p!=nil {p.Close()}
 }
 func (s *Session) setHold(held bool, frames [][]byte) {
  s.mu.Lock();defer s.mu.Unlock()
- if s.closed || s.held==held || (s.outbound && !held) {return}
+ if s.mobile!=nil || s.closed || s.held==held || (s.outbound && !held) {return}
  s.stopHoldLocked()
  s.callerSeq.reset=true;s.agentSeq.reset=true;s.held=held
  if held && s.caller!=nil && s.agent!=nil && len(frames)>0 {s.startHoldLocked(frames)}

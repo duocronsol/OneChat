@@ -9,7 +9,7 @@ import requests
 from onechat.calling.signaling import MAX_BODY, SignalError, signature
 
 
-def request_voice(site, phone_id, call_id, op, sdp=None, prompt=None, prompts=None):
+def request_voice(site, phone_id, call_id, op, sdp=None, prompt=None, prompts=None, *, mobile=None):
 	import frappe
 
 	base = str(frappe.conf.get("onechat_voice_url") or "").rstrip("/")
@@ -23,6 +23,9 @@ def request_voice(site, phone_id, call_id, op, sdp=None, prompt=None, prompts=No
 		or (url.scheme == "http" and url.hostname not in ("127.0.0.1", "::1", "localhost"))):
 		raise SignalError("Invalid voice service configuration.")
 	payload = {"site": site, "account": phone_id, "call": call_id, "op": op}
+	if mobile is not None:
+		from onechat.calling.mobile_media import validate_fields
+		payload.update(validate_fields(op,mobile))
 	if sdp is not None:
 		payload["sdp"] = sdp
 	if prompt is not None:

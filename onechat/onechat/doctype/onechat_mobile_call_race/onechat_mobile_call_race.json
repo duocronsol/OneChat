@@ -9,6 +9,7 @@
   "parent_call",
   "agent",
   "account",
+  "phone_id",
   "endpoint_revision",
   "policy_revision",
   "revision",
@@ -35,7 +36,8 @@
    "hidden": 1,
    "no_copy": 1,
    "options": "User",
-   "reqd": 1
+   "reqd": 1,
+   "search_index": 1
   },
   {
    "fieldname": "account",
@@ -46,6 +48,14 @@
    "no_copy": 1,
    "options": "OneChat Account",
    "reqd": 1
+  },
+  {
+   "fieldname": "phone_id",
+   "label": "Immutable business phone ID",
+   "fieldtype": "Data",
+   "read_only": 1,
+   "hidden": 1,
+   "no_copy": 1
   },
   {
    "fieldname": "endpoint_revision",
