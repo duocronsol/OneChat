@@ -150,8 +150,11 @@ def reserve(name: str, held_name: str = None, device_token: str = None, held_tra
 	guard()
 	user = frappe.session.user
 	from onechat.calling import inbound_switch, mixed_switch
-	if held_transport not in ("inbound","outbound") or (held_transport=="outbound" and not held_name):inbound_switch.deny()
+	if held_transport not in ("inbound","outbound","internal") or (held_transport!="inbound" and not held_name):inbound_switch.deny()
 	switch=mixed_switch if held_transport=="outbound" else inbound_switch
+	if held_transport=="internal":
+		from onechat.calling import internal_pair
+		switch=internal_pair
 	original = switch.second(user,name,held_name,device_token) if held_name else None
 	if not original:
 		ensure_capacity(user, name)

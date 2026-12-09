@@ -63,6 +63,8 @@ def resume_inbound(doc,user,token):
 def resume_outbound(doc,user,token):
     """Do not unhold over another live leg or in-flight answer."""
     from onechat.calling.ledger import lock
+    from onechat.calling import internal_pair
+    if internal_pair.names(user):return internal_pair.resume_outbound(doc,user,token)
     names=outbound_names(user)
     if names!=[doc.name] or inbound.other_conflict(user,"",now_datetime(),exclude_outbound=doc.name):inbound.deny()
     incoming=[row[0] for row in inbound.active(user)]
@@ -102,6 +104,10 @@ def verify_reverse(user,source,account,phone,contact,digest,attempt=None,*,admit
     return original
 
 def recheck_reverse(doc,*,admitting=True,allow_ended=False):
+    internal=getattr(doc,"held_internal",None)
+    if internal:
+        from onechat.calling.internal_pair import outbound_admission
+        return outbound_admission(doc.agent,internal,doc.account,doc.device_digest,doc.name,admitting=admitting,allow_ended=allow_ended)
     source=getattr(doc,"held_inbound",None)
     if source:
         return verify_reverse(doc.agent,source,doc.account,doc.phone_id,doc.contact,doc.device_digest,

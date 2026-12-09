@@ -68,7 +68,7 @@ function createVoiceCall(shared,slot) {
     const returning=row?.handoff_return===true&&!heldName
     const mobile=(returning||row?.mobile_offer===true)&&!heldName
     const mobileAPI=returning?RETURN_API:MOBILE_API
-    const heldArgs=heldName?{held_name:typeof heldName==='object'?heldName.name:heldName,held_transport:typeof heldName==='object'?'outbound':'inbound'}:{}
+    const heldArgs=heldName?{held_name:typeof heldName==='object'?heldName.name:heldName,held_transport:typeof heldName==='object'?(heldName.kind==='internal'?'internal':'outbound'):'inbound'}:{}
     let claimed = ''
     busy.value = true
     state.value = 'reserving'
@@ -256,7 +256,7 @@ let instance
 export function useVoiceCall(){
   return instance||(instance=createInboundWorkspace({
     ref,computed,createLeg:createVoiceCall,
-    claimMedia:kind=>callMediaOwner.claim(kind),joinMedia:parent=>callMediaOwner.join(parent),soleOwner:claim=>callMediaOwner.owns(claim)&&callMediaOwner.count()===1,releaseMedia:claim=>callMediaOwner.release(claim),
+    claimMedia:kind=>callMediaOwner.claim(kind),joinMedia:parent=>callMediaOwner.join(parent,'whatsapp'),soleOwner:claim=>callMediaOwner.owns(claim)&&callMediaOwner.count()===1,releaseMedia:claim=>callMediaOwner.release(claim),
     makeToken:()=>globalThis.crypto?.getRandomValues?Array.from(crypto.getRandomValues(new Uint8Array(32)),b=>b.toString(16).padStart(2,'0')).join(''):null
   }))
 }

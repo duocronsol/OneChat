@@ -319,3 +319,17 @@ association and pre-dispatch/activation revalidation are implemented;
 isolated database and local media qualification passed. No live Meta
 handset or concurrent production load claim. Internal/external switching,
 personal mobile endpoints, attended transfer and conference remain pending.
+
+TEL-32: optional signed sidecar anchoring for internal calls and exact-device
+internal/external hold-and-switch. Supports starting an internal consultation
+from a held incoming or outgoing WhatsApp call, and holding an anchored internal
+call before answering a direct incoming WhatsApp offer or dialing an outgoing
+WhatsApp call. Both participants negotiate with the sidecar, not one another;
+server media state confirms connection and hold. Admission/resume share the
+agent lock, reject stale ownership and a third leg, and never infer hold from
+browser assertions. Independently gated by onechat_internal_media_anchor_pilot,
+onechat_internal_external_switch_pilot and ONECHAT_VOICE_INTERNAL_ANCHOR_PILOT.
+All remain off by default. Local signed RTP and race tests, isolated schema and
+database tests including actual inbound reserve/answer/swap, and frontend build
+passed. Incoming internal waiting on an occupied agent, attended transfer and
+conference remain distinct work; real-device/Meta qualification is outstanding.

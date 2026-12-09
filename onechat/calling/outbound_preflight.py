@@ -60,6 +60,9 @@ def contact_permission(contact_name):
         from onechat.calling.mixed_switch import enabled as mixed_enabled,reverse_ready
         result["mixed_ready"]=bool(result["outbound_ready"] and reverse_ready() and mixed_enabled(account))
         result["account"]=account
+        if frappe.conf.get("onechat_internal_external_switch_pilot") is True:
+            from onechat.calling.internal_pair import advisory
+            result["internal_pair_ready"]=bool(result["outbound_ready"] and frappe.db.has_column("OneChat Outbound Attempt","held_internal") and advisory(user,account))
     if result.get("can_request") and not result.get("can_call"):
         from onechat.calling.permission_request import request_available
         result["request_ready"]=request_available(contact_name)

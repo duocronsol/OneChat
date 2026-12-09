@@ -37,7 +37,7 @@ def check_token(doc,token):
 def active(user):
     return frappe.db.sql("select name from `tabOneChat Voice Call` where agent=%s and status in ('Connected','Held') order by name for update",(user,))
 
-def other_conflict(user,exclude,now,exclude_outbound=None):
+def other_conflict(user,exclude,now,exclude_outbound=None,exclude_internal=None):
     from onechat.calling.mobile_admission import busy
     if busy(user,locking=True):return True
     if frappe.db.sql("""select name from `tabOneChat Voice Call`
@@ -52,7 +52,10 @@ def other_conflict(user,exclude,now,exclude_outbound=None):
         if frappe.db.sql(query+" for update",args):return True
     if frappe.db.table_exists("OneChat Call Session"):
         for field in ("caller","callee"):
-            if frappe.db.sql(f"select name from `tabOneChat Call Session` where {field}=%s and status in ('Ringing','Connecting','Connected') for update",(user,)):return True
+            query=f"select name from `tabOneChat Call Session` where {field}=%s and status in ('Ringing','Connecting','Connected')"
+            args=(user,)
+            if exclude_internal is not None:query+=" and name!=%s";args+=(exclude_internal,)
+            if frappe.db.sql(query+" for update",args):return True
     return False
 
 def media_held(doc):
@@ -105,8 +108,11 @@ def resume(doc,user,token):
     if len(names)>1:deny()
     if other_conflict(user,doc.name,now_datetime()):
         if names:deny()
-        from onechat.calling.mixed_switch import resume_inbound
-        resume_inbound(doc,user,token)
+        from onechat.calling import internal_pair
+        if internal_pair.names(user):internal_pair.resume_inbound(doc,user,token)
+        else:
+            from onechat.calling.mixed_switch import resume_inbound
+            resume_inbound(doc,user,token)
         return
     if names:
         other=lock(names[0])

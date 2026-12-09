@@ -11,7 +11,7 @@
           <Button v-if="result.outbound_ready" variant="solid" icon-left="lucide-phone-outgoing"
             :label="holdDialReady?__('Hold and call customer'):__('Call customer')" :loading="dialing"
             :disabled="sending || inviting || (localCallBusy && !holdDialReady)" @click="dial" />
-          <p v-if="holdDialReady" class="text-xs text-ink-gray-5">{{ __('Your incoming call will stay on hold. You can switch between calls after the customer answers.') }}</p>
+          <p v-if="holdDialReady" class="text-xs text-ink-gray-5">{{ __('Your current call will stay on hold. You can switch between calls after the customer answers.') }}</p>
           <p v-else-if="result.outbound_ready && localCallBusy" class="text-xs text-ink-gray-5">{{ __('Finish your current call first, or enable mixed calling for the same workline and select a different customer.') }}</p>
         </template>
         <template v-else-if="result.can_request">
@@ -74,7 +74,7 @@ const dialing=ref(false),outbound=useOutboundCall(),sending=ref(false),notice=re
 const inbound=useVoiceCall(),mixed=useMixedCall(),internal=useInternalCall()
 const handset=useHandsetCall()
 const localCallBusy=computed(()=>!!(handset.active.value||inbound.active.value||inbound.background.value||inbound.busy.value||outbound.active.value||outbound.busy.value||internal.active.value||internal.busy.value||mixed.switching.value))
-const holdDialReady=computed(()=>mixed.canHoldDial(props.contact,result.value))
+const holdDialReady=computed(()=>mixed.canHoldDial(props.contact,result.value)||internal.canHoldDial(result.value))
 const fallbackTeam=ref(''),selectedTemplate=ref(''),invitation=ref(null),recipient=ref(''),ttl=ref('30'),inviteMode=ref('native'),inviting=ref(false)
 const inviteBody=ref(__('Please tap the button below to speak with our team.'))
 const ttlOptions=[5,15,30,60,120,240,1440].map(n=>({label:n===1440?__('24 hours'):n+' '+__('minutes'),value:String(n)}))
@@ -119,7 +119,7 @@ async function dial(){
  if(dialing.value||!result.value?.outbound_ready||sending.value||inviting.value||(localCallBusy.value&&!holdDialReady.value))return
  const current=generation,contact=props.contact,permission=result.value,held=holdDialReady.value
  dialing.value=true;error.value=''
- try{if(await (held?mixed.holdAndDial(contact,permission):outbound.start(contact))&&current===generation)open.value=false}
+ try{if(await (held?(internal.canHoldDial(permission)?internal.holdAndDial(contact,permission):mixed.holdAndDial(contact,permission)):outbound.start(contact))&&current===generation)open.value=false}
  catch(e){if(current===generation)error.value=held?__('Unable to start the second call. Resume your held call explicitly.'):__('Unable to start the call. Check your availability and microphone.')}
  finally{dialing.value=false}
 }

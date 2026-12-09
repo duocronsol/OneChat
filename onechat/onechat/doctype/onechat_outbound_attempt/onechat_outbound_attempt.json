@@ -24,7 +24,8 @@
   "connected_at",
   "ended_at",
   "failure_stage",
-  "held_inbound"
+  "held_inbound",
+  "held_internal"
  ],
  "fields": [
   {
@@ -189,6 +190,14 @@
    "fieldtype": "Data",
    "read_only": 1,
    "hidden": 1,
+   "no_copy": 1
+  },
+  {
+   "fieldname": "held_internal",
+   "label": "Held internal source",
+   "fieldtype": "Data",
+   "hidden": 1,
+   "read_only": 1,
    "no_copy": 1
   }
  ],

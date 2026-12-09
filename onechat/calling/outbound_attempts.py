@@ -83,10 +83,11 @@ def begin_close(doc,stage=None):
     enqueue_cleanup(doc)
 
 @frappe.whitelist(methods=["POST"])
-def reserve(contact_name,attempt_key,token,held_inbound=None):
+def reserve(contact_name,attempt_key,token,held_inbound=None,held_internal=None):
     from onechat.workspace.session import require_app_user
     require_app_user()
     if not ready() or not isinstance(attempt_key,str) or not KEY.fullmatch(attempt_key) or not isinstance(contact_name,str) or not 0<len(contact_name)<=140:deny()
+    if held_internal is not None and (held_inbound or not frappe.db.has_column(DOCTYPE,"held_internal") or not isinstance(held_internal,str) or not re.fullmatch(r"[a-f0-9]{64}",held_internal)):deny()
     if held_inbound is not None and (not isinstance(held_inbound,str) or not 0<len(held_inbound)<=140):deny()
     try:digest=device.claim_digest(token)
     except ValueError:deny()
@@ -97,12 +98,15 @@ def reserve(contact_name,attempt_key,token,held_inbound=None):
     reservations.lock_user(user)
     old=lock(attempt_key)
     if old:
-        if old.agent!=user or old.contact!=contact_name or not device.matches(old.device_digest,token) or (getattr(old,"held_inbound",None) or None)!=held_inbound:deny()
+        if old.agent!=user or old.contact!=contact_name or not device.matches(old.device_digest,token) or (getattr(old,"held_inbound",None) or None)!=held_inbound or (getattr(old,"held_internal",None) or None)!=held_internal:deny()
         return public(old)
     if not reservations.available_agent(user):deny()
     from onechat.calling import mixed_switch
     if held_inbound:
         mixed_switch.verify_reverse(user,held_inbound,account.name,str(account.phone_id),contact_name,digest)
+    elif held_internal:
+        from onechat.calling.internal_pair import outbound_admission
+        outbound_admission(user,held_internal,account.name,digest)
     elif reservations.capacity_conflict(user,"",now_datetime(),locking=True):frappe.throw(_("Finish your current call first."))
     # One attempt to a contact at a time, even across agents. Serialize
     # duplicate destinations via contact row; different contacts remain parallel.
@@ -110,11 +114,13 @@ def reserve(contact_name,attempt_key,token,held_inbound=None):
     account,number=preflight.scope(account_name,contact_name)
     if held_inbound:
         mixed_switch.verify_reverse(user,held_inbound,account.name,str(account.phone_id),contact_name,digest)
+    if held_internal:outbound_admission(user,held_internal,account.name,digest)
     if frappe.db.sql("select name from `tabOneChat Outbound Attempt` where contact=%s and account=%s and status in "+LIVE_SQL+" for update",(contact_name,account_name)):
         frappe.throw(_("This contact already has an outbound call in progress."))
     doc=frappe.get_doc({"doctype":DOCTYPE,"attempt_key":attempt_key,"agent":user,"account":account_name,
         "contact":contact_name,"phone_id":str(account.phone_id),"destination":number,"device_digest":digest,"status":"Reserved","deadline":add_to_date(now_datetime(),seconds=45)})
     if held_inbound:doc.held_inbound=held_inbound
+    if held_internal:doc.held_internal=held_internal
     doc.insert(ignore_permissions=True)
     return public(doc)
 
