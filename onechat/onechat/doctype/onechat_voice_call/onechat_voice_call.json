@@ -54,7 +54,8 @@
   "assign_on_connect",
   "assignment_outcome",
   "queue_redirect_log",
-  "agent_device_digest"
+  "agent_device_digest",
+  "mobile_fallback_key"
  ],
  "fields": [
   {
@@ -446,6 +447,14 @@
    "no_copy": 1,
    "read_only": 1,
    "hidden": 1
+  },
+  {
+   "fieldname": "mobile_fallback_key",
+   "label": "Mobile fallback key",
+   "fieldtype": "Data",
+   "hidden": 1,
+   "read_only": 1,
+   "no_copy": 1
   }
  ],
  "permissions": [

@@ -2016,3 +2016,9 @@ Scope and release limitations: implementation candidate only. All provider and m
 - P0 code is safe to merge with all pilot gates off. No production configuration change or live Meta call is made. Actual provider approval, handset audio, provider callback and concurrency/load acceptance are required before enabling.
 
 Remaining P1/P2 are tracked separately; no claim of completed mid-call handoff, attended transfer or conference.
+
+### 2026-12-09 — TEL-36 strict direct handset routing and operations
+- Additional opt-in `onechat_mobile_whatsapp_only_pilot` gate, restricted to prepared, provider-accepted direct queue offers on the existing approved account/runtime scope. Legacy reservation/answer eligibility denies those offers until exact authorized fallback. Existing private candidate path allows browser fallback only after the provider leg closes and policy permits it.
+- Worker preflight denial may publish a one-off browser fallback grant, bound to parent, account, agent, queue/deadline and current policy/endpoint revisions. No grant on strict no-fallback policy; no automatic redial. Worker loss before preflight still follows IVR no-answer; provisioning is mandatory. All gates default off.
+- Settings communication policy: explicit admin/account-scoped aggregate ledger counts, unresolved cleanup, configured gates, signed local media capability and arbitration/dispatch worker counts. No handset numbers, provider IDs or agent identities. Historical counts are not live acceptance.
+- Qualification: 655 Python tests, 96 frontend tests, isolated DB runtime winner regressions, strict preflight failure + exact fallback and scoped aggregate tests; synthetic records rolled back. No live provider calls or deployment. Mid-call handoff both ways, media-anchored internal/external switch, attended transfer, multiparty audio and fully consolidated softphone remain open.

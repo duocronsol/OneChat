@@ -47,6 +47,8 @@ def calls(contact=None):
 	redirect_ready = queue_redirect.ready()
 	now = now_datetime()
 	fields=["name", "contact", "account", "status", "agent", "started_at", "ended_at", "prepared", "queue_team", "queue_user", "queue_since", "answer_deadline", "queue_source", "reservation_owner", "reservation_until", "last_transfer_agent", "handoff_count", "transfer_count", "last_handoff_at", *(["provider_accepted","queue_redirect_log"] if redirect_ready else [])]
+	if frappe.conf.get("onechat_mobile_whatsapp_only_pilot") is True and frappe.db.has_column(CALL,"mobile_fallback_key"):
+		fields.extend(f for f in ("mobile_fallback_key","provider_accepted") if f not in fields)
 	rows = frappe.get_all(CALL, filters={"contact":contact} if contact else {
 		"status":["in",["Ringing","Queued","Connected","Held"]],"creation":[">",add_to_date(now,hours=-2)]},
 		fields=fields,order_by="creation desc",limit_page_length=100)
@@ -140,6 +142,9 @@ def answer(name: str, sdp: str, reservation_token: str | None = None, device_tok
 	require_visible(doc)
 	from onechat.calling.mobile_admission import require_legacy_parent
 	require_legacy_parent(name)
+	if frappe.conf.get("onechat_mobile_whatsapp_only_pilot") is True:
+		from onechat.calling.mobile_route_policy import legacy_allowed
+		if not legacy_allowed(doc):frappe.throw(_("This offer is routed to the handset."),frappe.PermissionError)
 	if original:switch.candidate(original,doc,user)
 	now = now_datetime()
 	if not account_enabled(doc.account):

@@ -35,31 +35,38 @@ def enqueue(name):
 def offered(doc):
     if not configured() or doc.status!="Queued" or not doc.queue_user or not doc.prepared or not doc.provider_accepted:return
     if not enabled(doc.account) or not queue_ready():return
-    enqueue(doc.name)
+    from onechat.calling.mobile_route_policy import fallback_granted
+    if not fallback_granted(doc):enqueue(doc.name)
 
 def start(name):
     """Worker-only admission. Fresh permission before taking the lease."""
-    if not enabled() or not executor.available():return False
-    row=frappe.db.get_value(ledger.CALL,name,["account","queue_user","status","prepared","provider_accepted"],as_dict=True)
-    if not row or row.status!="Queued" or not row.queue_user or not row.prepared or not row.provider_accepted or not enabled(row.account):return False
-    from onechat.calling import mobile_readiness as readiness
+    if not enabled():return False
+    if not frappe.db.exists(ledger.CALL,name):return False
+    row=frappe.get_doc(ledger.CALL,name)
+    if row.status!="Queued" or not row.queue_user or not row.prepared or not row.provider_accepted or not enabled(row.account):return False
+    from onechat.calling import mobile_readiness as readiness,mobile_route_policy as routing
+    decision=routing.strict(row)
+    if routing.fallback_granted(row,decision):return False
+    def unavailable():
+        routing.grant_fallback(name,row.queue_user,decision)
+        return False
+    if not executor.available():return unavailable()
     value,_=readiness.scope(row.queue_user,row.account)
-    if not value:return False
+    if not value:return unavailable()
     mode,_=store.policy_mode(value)
-    # The first pilot covers browser+handset and browser-first fallback.
-    # Strict handset-only routing needs a separate no-browser IVR policy.
-    if mode not in ("parallel","system_first"):return False
-    if readiness.provider_check(value[1],value[2]).get("can_call") is not True:return False
+    if mode not in ("parallel","system_first") and not (mode=="whatsapp_only" and decision):return False
+    if readiness.provider_check(value[1],value[2]).get("can_call") is not True:return unavailable()
     revision,policy_revision=int(value[0].revision),value[4]
     # End preflight read snapshot before taking the current locking reads.
     frappe.db.rollback()
     try:
+        if mode=="whatsapp_only" and not routing.enabled(row.account):return False
         state,_=store.begin(name,row.queue_user,row.account,revision,policy_revision,
             provider_confirmed=True,bridge_qualified=True,context_approved=True)
         provider.reserve(name,row.queue_user,state.epoch)
     except (frappe.PermissionError,ValueError,SignalError):
         frappe.db.rollback()
-        return False
+        return unavailable()
     frappe.publish_realtime("onechat_voice_incoming",{},user=row.queue_user,after_commit=True)
     frappe.db.commit()
     return True

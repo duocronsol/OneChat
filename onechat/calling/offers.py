@@ -56,6 +56,9 @@ def may_answer(doc, user, now=None):
 	now = get_datetime(now or now_datetime())
 	if not is_waiting(doc, now) or not eligible_for_transfer(doc, user):
 		return False
+	if frappe.conf.get("onechat_mobile_whatsapp_only_pilot") is True:
+		from onechat.calling.mobile_route_policy import legacy_allowed
+		if not legacy_allowed(doc):return False
 	from onechat.calling.direct_agent import target, eligible
 	if target(doc):
 		if not eligible(doc, user):

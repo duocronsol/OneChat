@@ -15,12 +15,22 @@
         <div v-if="accounts.length" class="rounded-md bg-surface-gray-2 p-3 space-y-2">
           <p class="text-sm font-medium">{{ __('Mobile endpoint readiness') }}</p>
           <FormControl type="select" :label="__('Business account')" :options="accounts.map(a=>({label:a,value:a}))" v-model="mobileAccount"/>
-          <Button size="sm" variant="subtle" :label="__('Check readiness counts')" :loading="mobileBusy" :disabled="!mobileAccount || mobileBusy" @click="mobileSummary"/>
+          <Button size="sm" variant="subtle" :label="__('Check readiness and operations')" :loading="mobileBusy" :disabled="!mobileAccount || mobileBusy" @click="mobileSummary"/>
           <div v-if="mobileHealth" class="grid grid-cols-2 gap-2 text-xs">
             <div>{{ __('Registrations') }}: <b>{{ mobileHealth.counts.registered }}</b></div>
             <div>{{ __('Verified, opted in and eligible') }}: <b>{{ mobileHealth.counts.verified_opted_in }}</b></div>
             <div>{{ __('Recent permission checks') }}: <b>{{ mobileHealth.counts.permission_observed }}</b></div>
             <div>{{ __('Recent permitted endpoints') }}: <b>{{ mobileHealth.counts.permission_allowed }}</b></div>
+          </div>
+          <div v-if="mobileOps" class="border-t border-outline-gray-2 pt-2 space-y-1 text-xs">
+            <p class="font-medium">{{ __('Calling operations') }}</p>
+            <p>{{ __('Runtime gate') }}: {{ mobileOps.runtime_configured ? __('Configured') : __('Off') }} · {{ __('Account gate') }}: {{ mobileOps.account_gate_configured ? __('Configured') : __('Off') }}</p>
+            <p>{{ __('WhatsApp-only gate') }}: {{ mobileOps.whatsapp_only_gate ? __('Configured') : __('Off') }} · {{ __('Media capability') }}: {{ mobileOps.media_capability ? __('Reported ready') : __('Not confirmed') }}</p>
+            <p>{{ __('Arbitration workers') }}: {{ mobileOps.workers.arbitration ?? __('Unavailable') }} · {{ __('Dispatch workers') }}: {{ mobileOps.workers.dispatch ?? __('Unavailable') }}</p>
+            <p>{{ __('Races') }}: {{ Object.entries(mobileOps.race_counts).map(([state,count])=>__(state)+': '+count).join(' · ') || __('None') }}</p>
+            <p>{{ __('Provider legs') }}: {{ Object.entries(mobileOps.leg_counts).map(([state,count])=>__(state)+': '+count).join(' · ') || __('None') }}</p>
+            <p>{{ __('Unresolved cleanup') }}: <b>{{ mobileOps.unresolved }}</b></p>
+            <p class="text-ink-gray-5">{{ __('Historical ledger totals and local capabilities; not proof of live handset acceptance. No personal numbers or call IDs are shown.') }}</p>
           </div>
           <p v-if="mobileHealth?.truncated" class="text-xs">{{ __('Showing the first 100 registrations only.') }}</p>
           <p class="text-xs text-ink-gray-5">{{ __('Counts reflect recent agent checks, not guaranteed permission or actual routing. Personal numbers and identities are not displayed.') }}</p>
@@ -58,13 +68,13 @@ const API='onechat.collaboration.communication_policy.'
 const policy=ref(null),revision=ref(0),accounts=ref([]),loading=ref(true),busy=ref(false),error=ref(''),notice=ref(''),health=ref([])
 const modes=[['system_only','OneChat only'],['whatsapp_only','WhatsApp only'],['parallel','Ring both'],['system_first','OneChat first, then WhatsApp']].map(([value,label])=>({value,label:__(label)}))
 let alive=true,mobileGeneration=0
-const mobileAccount=ref(''),mobileHealth=ref(null),mobileBusy=ref(false)
-watch(mobileAccount,()=>{mobileGeneration++;mobileHealth.value=null;mobileBusy.value=false})
+const mobileAccount=ref(''),mobileHealth=ref(null),mobileOps=ref(null),mobileBusy=ref(false)
+watch(mobileAccount,()=>{mobileGeneration++;mobileHealth.value=null;mobileOps.value=null;mobileBusy.value=false})
 async function mobileSummary(){
  if(mobileBusy.value||!mobileAccount.value)return
  const selected=mobileAccount.value,epoch=++mobileGeneration
- mobileBusy.value=true;mobileHealth.value=null
- try{const r=await call('onechat.calling.mobile_readiness.admin_summary',{account:selected});if(alive&&epoch===mobileGeneration)mobileHealth.value=r}
+ mobileBusy.value=true;mobileHealth.value=null;mobileOps.value=null
+ try{const [r,o]=await Promise.all([call('onechat.calling.mobile_readiness.admin_summary',{account:selected}),call('onechat.calling.mobile_operations.summary',{account:selected})]);if(alive&&epoch===mobileGeneration){mobileHealth.value=r;mobileOps.value=o}}
  catch(e){if(alive&&epoch===mobileGeneration)error.value=errorMessage(e)}
  finally{if(alive&&epoch===mobileGeneration)mobileBusy.value=false}
 }
