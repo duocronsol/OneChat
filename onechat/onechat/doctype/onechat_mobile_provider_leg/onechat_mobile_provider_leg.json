@@ -1,0 +1,201 @@
+{
+ "doctype": "DocType",
+ "name": "OneChat Mobile Provider Leg",
+ "module": "OneChat",
+ "engine": "InnoDB",
+ "autoname": "field:candidate",
+ "naming_rule": "By fieldname",
+ "field_order": [
+  "candidate",
+  "parent_call",
+  "agent",
+  "account",
+  "phone_id",
+  "business_id",
+  "epoch",
+  "endpoint_revision",
+  "policy_revision",
+  "destination_digest",
+  "provider_id",
+  "provider_key",
+  "status",
+  "deadline",
+  "accepted",
+  "answer_applied",
+  "terminate_confirmed",
+  "failure_stage"
+ ],
+ "fields": [
+  {
+   "fieldname": "candidate",
+   "label": "Candidate correlation",
+   "fieldtype": "Data",
+   "read_only": 1,
+   "hidden": 1,
+   "no_copy": 1,
+   "unique": 1,
+   "reqd": 1
+  },
+  {
+   "fieldname": "parent_call",
+   "label": "Parent call",
+   "fieldtype": "Data",
+   "read_only": 1,
+   "hidden": 1,
+   "no_copy": 1,
+   "unique": 1,
+   "reqd": 1
+  },
+  {
+   "fieldname": "agent",
+   "label": "Agent",
+   "fieldtype": "Link",
+   "read_only": 1,
+   "hidden": 1,
+   "no_copy": 1,
+   "options": "User",
+   "reqd": 1,
+   "search_index": 1
+  },
+  {
+   "fieldname": "account",
+   "label": "Business account",
+   "fieldtype": "Link",
+   "read_only": 1,
+   "hidden": 1,
+   "no_copy": 1,
+   "options": "OneChat Account",
+   "reqd": 1
+  },
+  {
+   "fieldname": "phone_id",
+   "label": "Business phone ID",
+   "fieldtype": "Data",
+   "read_only": 1,
+   "hidden": 1,
+   "no_copy": 1,
+   "reqd": 1
+  },
+  {
+   "fieldname": "business_id",
+   "label": "Business ID",
+   "fieldtype": "Data",
+   "read_only": 1,
+   "hidden": 1,
+   "no_copy": 1,
+   "reqd": 1
+  },
+  {
+   "fieldname": "epoch",
+   "label": "Race epoch",
+   "fieldtype": "Data",
+   "read_only": 1,
+   "hidden": 1,
+   "no_copy": 1,
+   "reqd": 1
+  },
+  {
+   "fieldname": "endpoint_revision",
+   "label": "Endpoint revision",
+   "fieldtype": "Int",
+   "read_only": 1,
+   "hidden": 1,
+   "no_copy": 1
+  },
+  {
+   "fieldname": "policy_revision",
+   "label": "Policy revision",
+   "fieldtype": "Int",
+   "read_only": 1,
+   "hidden": 1,
+   "no_copy": 1
+  },
+  {
+   "fieldname": "destination_digest",
+   "label": "Destination identity digest",
+   "fieldtype": "Data",
+   "read_only": 1,
+   "hidden": 1,
+   "no_copy": 1,
+   "reqd": 1
+  },
+  {
+   "fieldname": "provider_id",
+   "label": "Provider call ID",
+   "fieldtype": "Data",
+   "read_only": 1,
+   "hidden": 1,
+   "no_copy": 1
+  },
+  {
+   "fieldname": "provider_key",
+   "label": "Scoped provider key",
+   "fieldtype": "Data",
+   "read_only": 1,
+   "hidden": 1,
+   "no_copy": 1,
+   "unique": 1
+  },
+  {
+   "fieldname": "status",
+   "label": "Provider phase",
+   "fieldtype": "Select",
+   "read_only": 1,
+   "hidden": 1,
+   "no_copy": 1,
+   "options": "Reserved\nDispatching\nDialing\nRinging\nConnecting\nEnding\nUnknown\nClosed",
+   "search_index": 1
+  },
+  {
+   "fieldname": "deadline",
+   "label": "Deadline",
+   "fieldtype": "Datetime",
+   "read_only": 1,
+   "hidden": 1,
+   "no_copy": 1,
+   "search_index": 1
+  },
+  {
+   "fieldname": "accepted",
+   "label": "Provider accepted",
+   "fieldtype": "Check",
+   "read_only": 1,
+   "hidden": 1,
+   "no_copy": 1
+  },
+  {
+   "fieldname": "answer_applied",
+   "label": "Answer applied",
+   "fieldtype": "Check",
+   "read_only": 1,
+   "hidden": 1,
+   "no_copy": 1
+  },
+  {
+   "fieldname": "terminate_confirmed",
+   "label": "Terminate confirmed",
+   "fieldtype": "Check",
+   "read_only": 1,
+   "hidden": 1,
+   "no_copy": 1
+  },
+  {
+   "fieldname": "failure_stage",
+   "label": "Failure stage",
+   "fieldtype": "Data",
+   "read_only": 1,
+   "hidden": 1,
+   "no_copy": 1
+  }
+ ],
+ "permissions": [],
+ "track_changes": 0,
+ "allow_rename": 0,
+ "creation": "2026-12-09 00:00:00.000000",
+ "modified": "2026-12-09 00:00:00.000000",
+ "modified_by": "Administrator",
+ "owner": "Administrator",
+ "sort_field": "modified",
+ "sort_order": "DESC",
+ "index_web_pages_for_search": 0
+}

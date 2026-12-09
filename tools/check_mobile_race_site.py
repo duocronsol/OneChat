@@ -4,7 +4,7 @@ from unittest.mock import patch
 import frappe
 from frappe.utils import now_datetime,add_to_date
 from check_isolated_security_site import SITE,fixture_agents,insert
-from onechat.calling import mobile_race_store as s,mobile_executor as executor,ledger
+from onechat.calling import mobile_race_store as s,mobile_executor as executor,mobile_provider as provider,ledger
 from onechat.collaboration import endpoint_registry as e,communication_policy as p
 from onechat.inbox import visibility
 
@@ -17,6 +17,7 @@ def run():
     assert frappe.local.site==SITE and frappe.session.user=="Administrator"
     assert not frappe.db.count("OneChat User") and s.ready()
     tables=("User","OneChat User","OneChat Account","OneChat Contact",e.DOCTYPE,ledger.CALL,s.DOCTYPE)
+    if provider.ready():tables=(*tables,provider.DOCTYPE)
     counts={dt:frappe.db.count(dt) for dt in tables}
     tag="race-"+secrets.token_hex(6); phone="111111111111111"; waba="333333333333333"
     flags=dict(provider_confirmed=True,bridge_qualified=True,context_approved=True)
@@ -48,6 +49,21 @@ def run():
             assert "12025550101" not in frappe.get_doc(s.DOCTYPE,parent).as_json()
             deny(lambda:s.locked(parent,b))
             epoch=state.epoch
+            if provider.ready():
+                assert not provider.enabled()
+                deny(lambda:provider.reserve(parent,a,epoch))
+                with patch.object(provider,"enabled",return_value=True):
+                    candidate=provider.reserve(parent,a,epoch)
+                    assert candidate==state.whatsapp
+                    assert provider.reserve(parent,a,epoch)==candidate
+                    deny(lambda:provider.reserve(parent,b,epoch))
+                    leg=frappe.get_doc(provider.DOCTYPE,candidate)
+                    assert leg.status=="Reserved" and leg.parent_call==parent
+                    assert leg.phone_id==phone and leg.business_id==waba
+                    assert "12025550101" not in leg.as_json()
+                    assert provider.lock(candidate)[0].name==candidate
+                    assert provider.cleanup(candidate)=="Closed"
+                print("Private provider reservation, exact identity, idempotent reserve and pre-dispatch cancellation PASS")
             selected,journal=s.stage(parent,a,epoch,0,"select","whatsapp",state.whatsapp,**proof)
             assert selected.phase=="selected" and not selected.active
             assert [r["op"] for r in journal]==["isolate","activate"]
@@ -94,6 +110,23 @@ def run():
             frappe.db.set_value(e.DOCTYPE,name,{"call_requested":1,"revision":4})
             parent=names[2]
             state,_=s.begin(parent,a,account,4,7,**flags)
+            if provider.ready():
+                from onechat.calling.outbound_events import Event
+                with patch.object(provider,"enabled",return_value=True):
+                    key=provider.reserve(parent,a,state.epoch)
+                frappe.db.set_value(provider.DOCTYPE,key,{"status":"Unknown"})
+                event=Event("wacid."+tag,"ended","12025550101",key)
+                assert provider.route(account,phone,event,business_id="wrong")
+                assert frappe.db.get_value(provider.DOCTYPE,key,"status")=="Unknown"
+                assert provider.route(account,phone,Event(event.call_id,"ended","12025550102",key),business_id=waba)
+                assert frappe.db.get_value(provider.DOCTYPE,key,"status")=="Unknown"
+                assert provider.route(account,phone,event,business_id=waba)
+                leg=frappe.get_doc(provider.DOCTYPE,key)
+                assert leg.status=="Closed" and leg.terminate_confirmed
+                assert leg.provider_id==event.call_id
+                assert provider.route(account,phone,Event(event.call_id,"accepted","12025550101",key),business_id=waba)
+                assert frappe.db.get_value(provider.DOCTYPE,key,"status")=="Closed"
+                print("Synthetic late signed-provider event scope, terminal binding and monotonic closure PASS")
             state,rows=s.stage(parent,a,state.epoch,0,"select","system",state.system,**proof)
             with patch.object(s.time,"time",return_value=state.expires):
                 expired,head=s.next_intent(parent,a,state.epoch,1,authorized=True)
