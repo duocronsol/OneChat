@@ -88,3 +88,83 @@ def summary(days=7):
     data={"Inbound":external_rows(cutoff,"Inbound"),"Outbound":external_rows(cutoff,"Outbound"),"Internal":internal_rows(cutoff,frappe.session.user)}
     return {"days":days,"limit_per_transport":LIMIT,"transports":{key:aggregate(rows) for key,rows in data.items()},
         "total":aggregate([row for rows in data.values() for row in rows])}
+
+# Complete-period scanning is explicit and keyset-paginated. The opaque
+# continuation lives only in the site's cache; no hidden call key or source
+# record count is returned. Each page rechecks current authorization.
+SCAN_PAGE=150
+DIRECTIONS=("Inbound","Outbound","Internal")
+CURSOR_SECONDS=180
+
+def scan_rows(cutoff,until,direction,last,user):
+    from onechat.inbox import accounts
+    base={"creation":["between",[cutoff,until]]}
+    if last:base["name"]=[">",last]
+    order="name asc"
+    if direction=="Internal":
+        if not frappe.db.table_exists(internal.DOCTYPE):return [],False,None
+        raw=frappe.get_all(internal.DOCTYPE,filters={**base,"status":["in",list(session_state.FINAL)]},
+            or_filters=[["caller","=",user],["callee","=",user]],fields=["name","thread","caller","callee","status","creation","connected_at","ended_at"],
+            order_by=order,limit_page_length=SCAN_PAGE+1)
+        project=lambda r:internal_project(r) if internal_visible(r,user) else None
+    else:
+        hidden=set(numbers.hidden(user))
+        hidden_teams=set(numbers.hidden_teams(user))
+        allowed=[r.name for r in frappe.get_all("OneChat Account",fields=["name"],limit_page_length=0)
+            if r.name not in hidden and accounts.can_use(r.name,user)]
+        if not allowed:return [],False,None
+        base["account"]=["in",allowed]
+        if direction=="Inbound":
+            if not frappe.db.table_exists(history.CALL):return [],False,None
+            raw=frappe.get_all(history.CALL,filters={**base,"status":["in",sorted(history.FINAL)]},
+                fields=history.FIELDS,order_by=order,limit_page_length=SCAN_PAGE+1)
+            project=lambda r:{**history.serialize(r),"direction":"Inbound"} if r.queue_team not in hidden_teams and history.visible(r) else None
+        else:
+            if not outbound.ready():return [],False,None
+            raw=frappe.get_all(outbound.DOCTYPE,filters={**base,"status":["in",list(outbound.TERMINAL)]},
+                or_filters=[["provider_id","is","set"],["failure_stage","in",["provider_unknown","provider_identity_conflict"]]],
+                fields=outbound.FIELDS,order_by=order,limit_page_length=SCAN_PAGE+1)
+            project=lambda r:{**outbound.project(r),"started_at":r.creation,"wait_seconds":None} if outbound.visible(r,user) and outbound.placed(r) else None
+    page=raw[:SCAN_PAGE]
+    result=[value for row in page if (value:=project(row)) is not None]
+    return result,len(raw)>SCAN_PAGE,page[-1].name if page else None
+
+def scan_aggregate(rows):
+    result=aggregate(rows)
+    waits=[history.seconds(r.get("started_at"),r.get("first_agent_at")) for r in rows if r.get("direction")!="Outbound" and r.get("first_agent_at")]
+    waits=[x for x in waits if x is not None]
+    durations=[r["duration_seconds"] for r in rows if r.get("duration_seconds") is not None]
+    after=[history.seconds(r.get("first_agent_at"),r.get("ended_at")) for r in rows if r.get("first_agent_at") and r.get("ended_at")]
+    after=[x for x in after if x is not None]
+    result["samples"]={"wait_sum":sum(waits),"wait_count":len(waits),"duration_sum":sum(durations),"duration_count":len(durations),"after_sum":sum(after),"after_count":len(after)}
+    return result
+
+def cursor_key(token):
+    return "onechat:analytics-scan:"+token
+
+@frappe.whitelist(methods=["POST"])
+def period_page(days=7,continuation=None):
+    import re,secrets
+    history.guard()
+    days=cint(days)
+    if days not in (7,30,90):frappe.throw("Invalid call analytics period.")
+    user=frappe.session.user
+    if continuation is not None:
+        if not isinstance(continuation,str) or not re.fullmatch("[a-f0-9]{64}",continuation):
+            frappe.throw("Analytics continuation expired or unavailable.",frappe.PermissionError)
+        cursor=frappe.cache().get_value(cursor_key(continuation),use_local_cache=False)
+        if not isinstance(cursor,dict) or cursor.get("user")!=user or cursor.get("days")!=days or cursor.get("direction") not in DIRECTIONS:
+            frappe.throw("Analytics continuation expired or unavailable.",frappe.PermissionError)
+        cutoff,until,direction,last=cursor["cutoff"],cursor["until"],cursor["direction"],cursor["last"]
+    else:
+        until=now_datetime()
+        cutoff=add_to_date(until,days=-days)
+        direction,last=DIRECTIONS[0],None
+    rows,more,last_key=scan_rows(cutoff,until,direction,last,user)
+    result={"days":days,"direction":direction,"summary":scan_aggregate(rows),"continuation":None}
+    next_direction=direction if more else DIRECTIONS[DIRECTIONS.index(direction)+1] if direction!=DIRECTIONS[-1] else None
+    if next_direction:
+        token=secrets.token_hex(32)
+        frappe.cache().set_value(cursor_key(token),dict(user=user,days=days,cutoff=cutoff,until=until,direction=next_direction,last=last_key if more else None),expires_in_sec=CURSOR_SECONDS)
+        result["continuation"]=token
+    return result

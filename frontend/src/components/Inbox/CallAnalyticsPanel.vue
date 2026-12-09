@@ -3,7 +3,9 @@
     <div class="flex flex-wrap items-end gap-2">
       <div class="mr-auto"><h2 class="font-medium">{{ __('Calling analytics') }}</h2><p class="text-xs text-ink-gray-5">{{ __('Visible finished calls across transports') }}</p></div>
       <FormControl v-model="days" type="select" :label="__('Period')" :options="periods"/>
-      <Button :loading="loading" variant="subtle" icon-left="lucide-refresh-cw" :label="__('Calculate')" @click="load"/>
+      <Button :disabled="loading" variant="subtle" icon-left="lucide-refresh-cw" :label="__('Quick sample')" @click="load"/>
+      <Button v-if="!loading" variant="solid" :label="__('Calculate full period')" @click="loadFull"/>
+      <Button v-else variant="subtle" :label="__('Cancel')" @click="cancel"/>
     </div>
     <ErrorMessage :message="error"/>
     <template v-if="report">
@@ -25,7 +27,8 @@
         </div>
         <p class="flex justify-between text-2xs text-ink-gray-5"><span>{{ report.total.daily[0].day }}</span><span>{{ report.total.daily.at(-1).day }}</span></p>
       </div>
-      <p class="text-xs text-ink-gray-5">{{ __('Bounded recent sample, not an exhaustive period total: at most {0} records per transport before access filtering. Post-connection duration includes hold time.').format(report.limit_per_transport) }}</p>
+      <p v-if="report.full" class="text-xs text-ink-gray-5">{{ report.complete?__('Full period scan completed using current access at each page. This is not an atomic database snapshot. Duration includes hold time.'):__('Partial period scan — still calculating or cancelled. These are not full period totals.') }}</p>
+      <p v-else class="text-xs text-ink-gray-5">{{ __('Bounded recent sample, not an exhaustive period total: at most {0} records per transport before access filtering. Post-connection duration includes hold time.').format(report.limit_per_transport) }}</p>
     </template>
     <p v-else class="text-xs text-ink-gray-5">{{ __('Calculate on demand to avoid adding work to the live call refresh loop.') }}</p>
   </section>
@@ -35,6 +38,7 @@ import {computed,ref,watch,onBeforeUnmount} from 'vue'
 import {Button,ErrorMessage,FormControl,call} from 'frappe-ui'
 import {translate as __} from '@/translation'
 import {errorMessage} from '@/utils/format'
+import {appendPeriod,mergeAnalytics} from '@/utils/periodAnalytics'
 const days=ref('7'),loading=ref(false),report=ref(null),error=ref('')
 const periods=[7,30,90].map(n=>({label:n+' '+__('days'),value:String(n)}))
 let generation=0
@@ -43,6 +47,27 @@ onBeforeUnmount(()=>generation++)
 async function load(){if(loading.value)return;const g=++generation;loading.value=true;error.value='';report.value=null
  try{const r=await call('onechat.calling.analytics.summary',{days:Number(days.value)});if(g===generation)report.value=r}
  catch(e){if(g===generation)error.value=errorMessage(e)}
+ finally{if(g===generation)loading.value=false}
+}
+function cancel(){generation++;loading.value=false}
+async function loadFull(){
+ if(loading.value)return
+ const g=++generation,period=Number(days.value)
+ loading.value=true;error.value=''
+ report.value={full:true,complete:false,transports:{Inbound:mergeAnalytics(),Outbound:mergeAnalytics(),Internal:mergeAnalytics()},total:mergeAnalytics()}
+ let continuation=null
+ try{
+  do{
+   const page=await call('onechat.calling.analytics.period_page',{days:period,...(continuation?{continuation}:{})})
+   if(g!==generation)return
+   report.value=appendPeriod(report.value,page)
+   continuation=page.continuation
+   // Yield between bounded requests; cancellation never starts another page.
+   if(continuation)await new Promise(resolve=>setTimeout(resolve,80))
+   if(g!==generation)return
+  }while(continuation)
+  report.value={...report.value,complete:true}
+ }catch(e){if(g===generation)error.value=errorMessage(e)}
  finally{if(g===generation)loading.value=false}
 }
 const duration=n=>n==null?'—':Math.floor(n/60)+':'+String(n%60).padStart(2,'0')
