@@ -7,9 +7,10 @@ export function createMediaOwner(){
    if(owners.size||!['internal','whatsapp'].includes(kind))return null
    const owner=Object.freeze({kind});owners.add(owner);return owner
   },
-  join(parent){
-   if(owners.size!==1||!owners.has(parent)||parent.kind!=='whatsapp')return null
-   const owner=Object.freeze({kind:'whatsapp'});owners.add(owner);return owner
+  join(parent,kind){
+   const next=kind||'whatsapp'
+   if(owners.size!==1||!owners.has(parent)||!['whatsapp','internal'].includes(next)|| (parent.kind==='internal'&&kind!=='whatsapp'))return null
+   const owner=Object.freeze({kind:next});owners.add(owner);return owner
   },
   release(claim){return !!claim&&owners.delete(claim)},
   owns(claim){return !!claim&&owners.has(claim)},

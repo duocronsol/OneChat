@@ -65,7 +65,7 @@ def public(doc):
     )}
 
 
-def create(caller, extension, nonce):
+def create(caller, extension, nonce, held_kind=None, held_name=None, token=None):
     """Trusted caller identity supplied by the future authenticated adapter."""
     from onechat.calling.reservations import lock_user, available_agent
     extensions.validate_number(extension)
@@ -99,7 +99,11 @@ def create(caller, extension, nonce):
     if frappe.db.get_value(extensions.DOCTYPE,callee,"internal_dnd",for_update=True):
         frappe.throw(_("Agent is not accepting internal calls (Do Not Disturb)."))
     now = now_datetime()
-    if not all(_capacity(u, now) for u in (caller, callee)):
+    if held_kind is not None or held_name is not None:
+        from onechat.calling import internal_pair
+        internal_pair.external_source(caller,held_kind,held_name,token)
+        if not _capacity(callee,now):frappe.throw(_("Agent is busy."))
+    elif not all(_capacity(u, now) for u in (caller, callee)):
         frappe.throw(_("Agent is busy."))
     from onechat.collaboration import threads, activity
     thread = threads.get_or_create_dm(caller, callee)
@@ -107,6 +111,10 @@ def create(caller, extension, nonce):
         "transport": "Internal", "caller": caller, "callee": callee,
         "caller_extension": numbers[caller], "callee_extension": extension,
         "status": "Ringing", "deadline": state.phase_deadline("Ringing", now)})
+    from onechat.calling import internal_anchor
+    if internal_anchor.configured():
+        if not internal_anchor.available():frappe.throw(_("Internal media service is unavailable."))
+        doc.anchored=1
     doc.insert(ignore_permissions=True)
     activity.project_call(doc)
     return public(doc)
@@ -135,6 +143,8 @@ def _apply(doc, action, role):
             changes.update(caller_held=0,callee_held=0)
         doc.update(changes)
         doc.save(ignore_permissions=True)
+        if changes.get("status") in state.FINAL and getattr(doc,"anchored",0):
+            frappe.enqueue("onechat.calling.internal_anchor.cleanup",name=doc.name,queue="short",enqueue_after_commit=True)
         from onechat.collaboration import activity
         activity.project_call(doc)
     return public(doc)

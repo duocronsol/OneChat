@@ -48,6 +48,10 @@ export function createInboundWorkspace({ref,computed,createLeg,claimMedia,joinMe
     if(active.value||background.value||busy.value||!row?.can_hold_outbound_answer||!source?.name||!source?.token)return false
     return current().answer(row,source)
   }
+  async function answerAfterInternal(row,source){
+    if(active.value||background.value||busy.value||!row?.can_hold_internal_answer||source?.kind!=='internal'||!source.name||!source.token)return false
+    return current().answer(row,source)
+  }
   function heldSource(){
     const leg=current(),row=leg.active.value
     if(!globalClaim||!token||!row||row.status!=='Held'||leg.state.value!=='connected'||leg.holdBlocked.value
@@ -108,6 +112,6 @@ export function createInboundWorkspace({ref,computed,createLeg,claimMedia,joinMe
   }
   function cancelPending(){if(!current().active.value){current().release();promote()}}
   function release(){++operation;switching.value=false;for(const leg of legs)leg.release();select(0)}
-  return {active,background,busy,switching,...projected,answer,answerAfterOutbound,heldSource,canHoldAnswer,holdAndAnswer,swap,endHeld,
+  return {active,background,busy,switching,...projected,answer,answerAfterOutbound,answerAfterInternal,heldSource,canHoldAnswer,holdAndAnswer,swap,endHeld,
     control,transfer,heartbeat,cancelPending,release,moveHandset:()=>!switching.value&&!background.value&&soleOwner(globalClaim)?current().moveHandset():false,cancelMove:()=>current().cancelMove(),toggleMute:()=>current().toggleMute()}
 }

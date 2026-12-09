@@ -3,6 +3,7 @@ import {computed,ref,shallowRef} from 'vue'
 import {call} from 'frappe-ui'
 import {gatherVoiceIce} from './voiceIce'
 import {useVoiceCall} from './useVoiceCall'
+import {useOutboundCall} from './useOutboundCall'
 import {callMediaOwner} from '@/utils/callMediaOwner'
 import {nonce} from '@/utils/internalConversation'
 import {audioConstraints,audioDevices,replaceMicrophone,inboundAudioStats,audioQualitySample} from '@/utils/internalMediaControls'
@@ -16,15 +17,16 @@ function token(){return nonce()+nonce()}
 let instance
 function create(){
   const enabled=ref(false),reason=ref('unavailable'),checking=ref(false),active=ref(null),incoming=ref(null),busy=ref(false),muted=ref(false),remote=shallowRef(null),error=ref('')
+  const pairReady=ref(false),pairBusy=ref(false)
   const microphones=ref([]),microphone=ref(''),switching=ref(false),mediaError=ref(''),elapsed=ref(0)
   const speakers=ref([]),quality=ref(null)
   const holdBusy=ref(false),holdBlocked=ref(false),holdError=ref(''),holdIntent=ref(null)
-  const held=computed(()=>holdPaused(active.value,holdBlocked.value))
+  const held=computed(()=>holdPaused(active.value,holdBlocked.value||active.value?.anchor_confirmed===false))
   const selfHeld=computed(()=>!!(active.value?.self_held||holdBlocked.value))
   let connectedSince=0,deviceEpoch=0,lastSample=0,previousStats=null,statsPending=false
   let mediaClaim=null
   let device,peer,stream,controller,generation=0,polling=false,refreshing=false,lastOk=0,offerSent=false,answerSent=false,disconnectedAt=0
-  const external=useVoiceCall()
+  const external=useVoiceCall(),outbound=useOutboundCall()
   const rpc=(method,args={})=>{const g=generation;return retryCallRequest((m,a)=>call(API+m,a),method,args,{current:()=>g===generation})}
   function cleanup(){
     ++generation;controller?.abort();controller=null
@@ -36,8 +38,8 @@ function create(){
   let statusEpoch=0,lastIncomingOk=0
   async function status(silent=false){
     const g=generation,request=++statusEpoch;if(!silent)checking.value=true
-    try{const r=await rpc('status');if(g===generation&&request===statusEpoch){enabled.value=!!r.enabled;reason.value=r.reason||(r.enabled?'ready':'unavailable');return true}return false}
-    catch(e){if(g===generation&&request===statusEpoch&&(!silent||accessFailure(e))){enabled.value=false;reason.value='unavailable';return true}return false}
+    try{const r=await rpc('status');if(g===generation&&request===statusEpoch){enabled.value=!!r.enabled;pairReady.value=r.internal_pair_ready===true;reason.value=r.reason||(r.enabled?'ready':'unavailable');return true}return false}
+    catch(e){if(g===generation&&request===statusEpoch&&(!silent||accessFailure(e))){enabled.value=false;pairReady.value=false;reason.value='unavailable';return true}return false}
     finally{if(request===statusEpoch)checking.value=false}
   }
   async function revoke(){cleanup();enabled.value=false;await status();if(enabled.value)await refresh()}
@@ -52,7 +54,7 @@ function create(){
     if(!browserVoiceSupport())throw new Error('Secure microphone access is required.')
     const audio=await navigator.mediaDevices.getUserMedia(audioConstraints(''))
     if(g!==generation||signal.aborted){audio.getTracks().forEach(t=>t.stop());throw new Error('Call cancelled')}
-    stream=audio
+    stream=audio;applyGate()
     microphone.value=audio.getAudioTracks()[0]?.getSettings?.().deviceId||''
     void refreshDevices()
     const iceServers=await rpc('ice_config',{name:active.value.name,token:device})
@@ -83,11 +85,16 @@ function create(){
   }
   async function describe(kind,g){
     const pc=peer
-    await pc.setLocalDescription(await (kind==='offer'?pc.createOffer():pc.createAnswer()))
+    await pc.setLocalDescription(await (kind==='offer'||active.value?.anchored?pc.createOffer():pc.createAnswer()))
     await gatherVoiceIce(pc,controller.signal,{relayConfigured:true})
     if(g!==generation)throw new Error('Call cancelled')
     if(!relayCandidate(pc.localDescription?.sdp))throw new Error('No relay candidate available.')
-    await rpc('put_description',{name:active.value.name,token:device,kind,sdp:pc.localDescription.sdp})
+    if(active.value?.anchored){
+      const result=await rpc('anchor_offer',{name:active.value.name,token:device,sdp:pc.localDescription.sdp})
+      if(g!==generation)return
+      if(!result?.sdp)throw new Error('Internal media answer unavailable.')
+      await pc.setRemoteDescription({type:'answer',sdp:result.sdp})
+    }else await rpc('put_description',{name:active.value.name,token:device,kind,sdp:pc.localDescription.sdp})
     if(g!==generation)return
     if(kind==='offer')offerSent=true;else answerSent=true
   }
@@ -97,18 +104,19 @@ function create(){
     if(row&&claim)try{await rpc('action',{name:row.name,token:claim,op})}catch{}
   }
   function endOp(row){return row.status==='Ringing'?(row.role==='caller'?'cancel':'reject'):'hangup'}
-  async function start(extension){
+  async function start(extension,source=null){
     if(!enabled.value){error.value=readinessLabel(reason.value);return}
-    if(active.value||busy.value||external.active.value||external.busy.value)return
-    mediaClaim=callMediaOwner.claim('internal');if(!mediaClaim){error.value='Finish your current call first.';return}
-    const g=++generation;busy.value=true;error.value='';device=token()
+    if(active.value||busy.value||(!source&&(external.active.value||external.busy.value||outbound.active.value||outbound.busy.value)))return false
+    if(source&&(!pairReady.value||!source.owner||!source.name||!source.token||!['inbound','outbound'].includes(source.kind)))return false
+    mediaClaim=source?callMediaOwner.join(source.owner,'internal'):callMediaOwner.claim('internal');if(!mediaClaim){error.value='Finish your current call first.';return}
+    const g=++generation;busy.value=true;error.value='';device=source?source.token:token()
     const claim=device
     try{
-      const row=await rpc('start',{extension,nonce:nonce(),token:claim})
+      const row=await rpc('start',{extension,nonce:nonce(),token:claim,...(source?{held_kind:source.kind,held_name:source.name}:{})})
       if(g!==generation){if(activeStatus.has(row.status))rpc('action',{name:row.name,token:claim,op:endOp(row)}).catch(()=>{});return}
       if(!activeStatus.has(row.status))throw new Error('Call is no longer available.')
       active.value=row;incoming.value=null;lastOk=Date.now()
-      await initPeer(g);await describe('offer',g)
+      await initPeer(g);await describe('offer',g);return true
     }catch(e){if(g===generation){error.value=callError(e,'Cannot start call. Please try again.');if(active.value)await finish(endOp(active.value));else cleanup()}}
     finally{if(g===generation)busy.value=false}
   }
@@ -121,7 +129,7 @@ function create(){
       if(g!==generation){if(activeStatus.has(result.status))rpc('action',{name:result.name,token:claim,op:endOp(result)}).catch(()=>{});return}
       incoming.value=null
       if(result.status!=='Connecting')throw new Error('Call is no longer available.')
-      active.value=result;lastOk=Date.now();await initPeer(g)
+      active.value=result;lastOk=Date.now();await initPeer(g);if(result.anchored)await describe("offer",g)
     }catch(e){if(g===generation){error.value=callError(e,'Cannot answer call. Please try again.');if(active.value)await finish(endOp(active.value));else cleanup()}}
     finally{if(g===generation)busy.value=false}
   }
@@ -159,7 +167,7 @@ function create(){
       if(g!==generation)return
       lastOk=Date.now()
       if(!activeStatus.has(r.status)){cleanup();return}
-      const {description,...row}=r;const next=mergeHold(active.value,row);if(!sameSnapshot(active.value,next))active.value=next;applyGate()
+      const {description,...row}=r;if(row.anchored&&row.anchor_confirmed===undefined)row.anchor_confirmed=active.value?.anchor_confirmed;const next=mergeHold(active.value,row);if(!sameSnapshot(active.value,next))active.value=next;applyGate()
       if(row.status==='Connected'&&!connectedSince)connectedSince=Date.now()
       if(p&&r.status==='Connecting'&&description&&!p.remoteDescription){
         if(row.role==='caller'&&!offerSent)return
@@ -171,7 +179,7 @@ function create(){
     }catch(e){if(g===generation&&Date.now()-lastOk>12000){error.value=callError(e,'Call connection lost');await finish(endOp(active.value))}}
     finally{polling=false}
   }
-  function applyGate(){applyAudioGate(stream,remote.value,active.value,muted.value,holdBlocked.value)}
+  function applyGate(){applyAudioGate(stream,remote.value,active.value,muted.value,holdBlocked.value||(active.value?.anchored&&(active.value.status!=='Connected'||active.value.anchor_confirmed===false)))}
   function toggleMute(){if(!stream)return;muted.value=!muted.value;applyGate()}
   async function setHold(desired){
     const row=active.value,g=generation
@@ -183,14 +191,77 @@ function create(){
       if(g!==generation)return
       if(!activeStatus.has(next.status)){cleanup();return}
       active.value=mergeHold(active.value,next)
-      if(!!active.value.self_held!==desired){
+      if(!!active.value.self_held!==desired||(active.value.anchored&&active.value.anchor_confirmed!==true)){
         holdError.value='Call hold changed. Please retry or resume.'
         return
       }
-      holdBlocked.value=false;holdIntent.value=null;applyGate()
+      holdBlocked.value=false;holdIntent.value=null;applyGate();return true
     }catch{if(g===generation)holdError.value='Hold update was not confirmed. Audio remains paused; retry the request or explicitly resume.'}
     finally{if(g===generation)holdBusy.value=false}
   }
-  return {enabled,reason,checking,active,incoming,busy,muted,remote,error,microphones,microphone,speakers,quality,switching,mediaError,elapsed,refreshDevices,selectMicrophone,status,refresh,revoke,start,accept,reject,tick,toggleMute,toggleHold:()=>setHold(!selfHeld.value),retryHold:()=>holdIntent.value!==null&&setHold(holdIntent.value),holdBusy,holdError,holdIntent,held,selfHeld,cleanup,end:()=>active.value&&finish(endOp(active.value))}
+  function canStartAfterExternal(){
+    return !!(pairReady.value&&!active.value&&!busy.value&&!pairBusy.value&&!external.background.value&&
+      ((external.active.value&&['Connected','Held'].includes(external.active.value.status)&&external.state.value==='connected'&&!external.busy.value&&!outbound.active.value&&!outbound.busy.value)||
+       (outbound.active.value&&['Connected','Held'].includes(outbound.active.value.status)&&outbound.connection.value==='connected'&&!outbound.busy.value&&!outbound.commanding.value&&!external.active.value&&!external.busy.value)))
+  }
+  async function startAfterExternal(extension){
+    if(!canStartAfterExternal())return false
+    const source=external.active.value?external:outbound,kind=source===external?'inbound':'outbound',name=source.active.value.name
+    pairBusy.value=true
+    try{
+      if(!await source.control('hold')||source.active.value?.name!==name||source.active.value.status!=='Held')throw Error('Original call hold not confirmed.')
+      const held=source.heldSource()
+      if(!held||held.name!==name)throw Error('Original call is no longer available.')
+      return await start(extension,{...held,kind})
+    }catch(e){error.value=e?.message||'Unable to start the internal call. Resume the held call explicitly.';return false}
+    finally{pairBusy.value=false}
+  }
+  function canPair(){
+    return !!(pairReady.value&&active.value?.anchored&&active.value.status==='Connected'&&peer?.connectionState==='connected'&&active.value.anchor_confirmed!==false&&!holdBlocked.value&&!busy.value&&!holdBusy.value&&!pairBusy.value&&!external.active.value&&!external.background.value&&!external.busy.value&&!outbound.active.value&&!outbound.busy.value&&callMediaOwner.owns(mediaClaim)&&callMediaOwner.count()===1)
+  }
+  function heldSource(){
+    if(!active.value?.self_held||holdBlocked.value||!device||!callMediaOwner.owns(mediaClaim)||callMediaOwner.count()!==1)return null
+    return {kind:'internal',name:active.value.name,token:device,owner:mediaClaim}
+  }
+  async function holdForPair(connect){
+    if(!canPair())return false
+    const name=active.value.name
+    pairBusy.value=true
+    try{
+      if(!await setHold(true)||active.value?.name!==name)throw Error('Internal hold not confirmed.')
+      const source=heldSource()
+      if(!source)throw Error('Internal call is no longer available.')
+      return await connect(source)
+    }finally{pairBusy.value=false}
+  }
+  function canHoldAnswer(row){return !!(row?.can_hold_internal_answer&&canPair())}
+  function holdAndAnswer(row){return canHoldAnswer(row)?holdForPair(source=>external.answerAfterInternal(row,source)):false}
+  function canHoldDial(permission){return !!(permission?.internal_pair_ready&&permission.can_call&&permission.outbound_ready&&canPair())}
+  function holdAndDial(contact,permission){return canHoldDial(permission)?holdForPair(source=>outbound.start(contact,source)):false}
+  function pairedExternal(){
+    if(external.active.value&&!external.background.value&&!outbound.active.value)return external
+    if(outbound.active.value&&!external.active.value)return outbound
+    return null
+  }
+  function canSwapPair(){
+    const source=pairedExternal()
+    return !!(active.value?.anchored&&active.value.status==='Connected'&&source&&['Connected','Held'].includes(source.active.value.status)&&!busy.value&&!holdBusy.value&&!pairBusy.value&&!source.busy.value&&!source.commanding?.value&&!holdBlocked.value&&
+      ((active.value.self_held&&source.active.value.status==='Connected')||(!active.value.self_held&&source.active.value.status==='Held')))
+  }
+  async function swapPair(){
+    if(!canSwapPair())return false
+    const other=pairedExternal(),name=active.value.name
+    pairBusy.value=true
+    try{
+      if(active.value.self_held){
+        if(!await other.control('hold')||other.active.value?.status!=='Held'||active.value?.name!==name)return false
+        return !!await setHold(false)
+      }
+      if(!await setHold(true)||active.value?.name!==name)return false
+      return !!await other.control('resume')
+    }catch(e){error.value=e?.message||'Switch not confirmed. Resume explicitly.';return false}
+    finally{pairBusy.value=false}
+  }
+  return {enabled,reason,checking,pairReady,pairBusy,canStartAfterExternal,startAfterExternal,canHoldAnswer,holdAndAnswer,canHoldDial,holdAndDial,canSwapPair,swapPair,active,incoming,busy,muted,remote,error,microphones,microphone,speakers,quality,switching,mediaError,elapsed,refreshDevices,selectMicrophone,status,refresh,revoke,start,accept,reject,tick,toggleMute,toggleHold:()=>setHold(!selfHeld.value),retryHold:()=>holdIntent.value!==null&&setHold(holdIntent.value),holdBusy,holdError,holdIntent,held,selfHeld,cleanup,end:()=>active.value&&finish(endOp(active.value))}
 }
 export function useInternalCall(){return instance||(instance=create())}

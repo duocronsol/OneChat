@@ -51,16 +51,16 @@ function create(){
   if(busy.value||active.value)return false
   if(!navigator.mediaDevices?.getUserMedia||!window.RTCPeerConnection||!globalThis.crypto?.getRandomValues)throw new Error('Secure microphone and WebRTC access are required.')
   if(source&&(!source.name||!source.token||!source.owner||source.contact===contact))return false
-  owner=source?callMediaOwner.join(source.owner):callMediaOwner.claim('whatsapp')
+  owner=source?callMediaOwner.join(source.owner,'whatsapp'):callMediaOwner.claim('whatsapp')
   if(!owner)throw new Error('Finish your current call first.')
   const id=++generation,key=randomHex(16),claim=source?source.token:randomHex(32)
   name=key;token=claim;controller=new AbortController();const signal=controller.signal
   busy.value=true;error.value='';active.value={name:key,contact,status:'Reserved',media_ready:false}
   try{
-   const row=await call(API+'.reserve',{contact_name:contact,attempt_key:key,token:claim,...(source?{held_inbound:source.name}:{})})
+   const row=await call(API+'.reserve',{contact_name:contact,attempt_key:key,token:claim,...(source?(source.kind==='internal'?{held_internal:source.name}:{held_inbound:source.name}):{})})
    if(id!==generation){await call(API+'.hangup',{name:key,token:claim}).catch(()=>{});return false}
    if(row.status!=='Reserved')throw new Error('Call reservation unavailable.')
-   if(source&&row.account!==source.account)throw new Error('Workline changed during reservation.')
+   if(source&&source.kind!=='internal'&&row.account!==source.account)throw new Error('Workline changed during reservation.')
    active.value=row
    setupTimer=setTimeout(()=>{if(id===generation){error.value='Call setup expired.';void stop()}},45000)
    const media=await navigator.mediaDevices.getUserMedia({audio:true,video:false})

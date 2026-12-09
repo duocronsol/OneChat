@@ -38,6 +38,7 @@ def projection(doc,user):
     result.update(role=role,peer_name=frappe.db.get_value("OneChat User",{"user":other},"full_name") or other)
     from onechat.calling.hold_policy import projection as hold_projection
     result.update(hold_projection(doc,role))
+    if getattr(doc,"anchored",0):result["anchored"]=True
     return result
 
 def call_sequence(doc):
@@ -126,13 +127,16 @@ def clear(doc):
 @frappe.whitelist(methods=["POST"])
 def status():
     from onechat.calling.internal_readiness import status as readiness_status
-    return readiness_status()
+    result=readiness_status()
+    from onechat.calling.internal_pair import enabled
+    if result.get("enabled") and enabled():result["internal_pair_ready"]=True
+    return result
 
 @frappe.whitelist(methods=["POST"])
-def start(extension:str,nonce:str,token:str):
+def start(extension:str,nonce:str,token:str,held_kind=None,held_name=None):
     user=actor()
     token_digest(token)
-    result=calls.create(user,extension,nonce)
+    result=calls.create(user,extension,nonce,held_kind,held_name,token) if held_kind is not None or held_name is not None else calls.create(user,extension,nonce)
     doc,role=locked(result["name"],user)
     if role!="caller" or doc.status not in state.ACTIVE:
         return projection(doc,user)
@@ -182,6 +186,8 @@ def set_hold(name:str,token:str,held,revision):
     """Only the claimed participant can change their own hold; no new leg."""
     from onechat.calling.hold_policy import change
     user=actor()
+    from onechat.calling.reservations import lock_user
+    lock_user(user)
     doc,role=locked(name,user)
     if doc.status in state.FINAL:
         return projection(doc,user)
@@ -193,11 +199,25 @@ def set_hold(name:str,token:str,held,revision):
     except ValueError:
         frappe.throw(_("Invalid hold request."))
     if updates:
+        if getattr(doc,"anchored",0):
+            from onechat.calling import internal_anchor
+            desired=bool(updates.get("caller_held",doc.caller_held) or updates.get("callee_held",doc.callee_held))
+            if not updates.get(role+"_held",doc.get(role+"_held")):
+                from onechat.calling.internal_pair import resume_internal
+                resume_internal(doc,user,token)
+            internal_anchor.confirm_hold(doc,desired)
         doc.update(updates)
     doc.save(ignore_permissions=True)
     if updates:
         notice(doc)
-    return projection(doc,user)
+    result=projection(doc,user)
+    if getattr(doc,"anchored",0):
+        from onechat.calling import internal_anchor
+        from onechat.calling.signaling import SignalError
+        try:
+            result["anchor_confirmed"]=internal_anchor.connected(internal_anchor.control(doc,"status"),held=bool(doc.caller_held or doc.callee_held))
+        except SignalError:result["anchor_confirmed"]=False
+    return result
 
 
 @frappe.whitelist(methods=["POST"])
@@ -215,7 +235,7 @@ def ice_config(name:str,token:str):
 def put_description(name:str,token:str,kind:str,sdp:str):
     user=actor()
     doc,role=locked(name,user)
-    if doc.status not in ("Ringing","Connecting") or kind!=("offer" if role=="caller" else "answer"):
+    if getattr(doc,"anchored",0) or doc.status not in ("Ringing","Connecting") or kind!=("offer" if role=="caller" else "answer"):
         calls._deny()
     if kind=="answer" and doc.status!="Connecting":
         calls._deny()
@@ -234,6 +254,21 @@ def put_description(name:str,token:str,kind:str,sdp:str):
     return {"ok":True}
 
 @frappe.whitelist(methods=["POST"])
+def anchor_offer(name:str,token:str,sdp:str):
+    from onechat.calling import internal_anchor
+    from onechat.calling.signaling import SignalError
+    user=actor()
+    doc,role=locked(name,user)
+    if not internal_anchor.anchored(doc) or not internal_anchor.configured() or doc.status not in ("Ringing","Connecting") or (role=="callee" and doc.status!="Connecting"):calls._deny()
+    changed=claim(doc,role,token)
+    try:policy.validate_sdp(sdp)
+    except ValueError:calls._deny()
+    answer=internal_anchor.control(doc,role+"_offer",sdp).get("sdp")
+    if not isinstance(answer,str) or not answer.startswith("v=0"):raise SignalError("Internal media unavailable.")
+    if changed:doc.save(ignore_permissions=True)
+    return {"sdp":answer}
+
+@frappe.whitelist(methods=["POST"])
 def poll(name:str,token:str,media=0):
     user=actor()
     doc,role=locked(name,user)
@@ -241,6 +276,26 @@ def poll(name:str,token:str,media=0):
         clear(doc)
         return projection(doc,user)
     changed=claim(doc,role,token)
+    if getattr(doc,"anchored",0):
+        from onechat.calling import internal_anchor
+        from onechat.calling.signaling import SignalError
+        proof=None
+        # Only the sidecar can certify the initial two-peer connection.
+        # Established calls use sparse heartbeat checks to bound load.
+        if doc.status=="Connecting" or (doc.status=="Connected" and changed):
+            try:proof=internal_anchor.control(doc,"status")
+            except SignalError:pass
+        if doc.status=="Connecting" and doc.caller_claim and doc.callee_claim and internal_anchor.connected(proof,held=False):
+            doc.caller_media=doc.callee_media=1
+            calls._apply(doc,"media_connected","service")
+            notice(doc)
+        elif changed:doc.save(ignore_permissions=True)
+        result=projection(doc,user)
+        if proof is not None:
+            result["anchor_confirmed"]=internal_anchor.connected(proof,held=bool(doc.caller_held or doc.callee_held))
+        elif doc.status=="Connected" and changed:
+            result["anchor_confirmed"]=False
+        return result
     if (cint(media)==1 and doc.status in ("Connecting","Connected") and
         (doc.status=="Connected" or (frappe.cache().get_value(key(doc,"offer")) and frappe.cache().get_value(key(doc,"answer"))))):
         if not doc.get(role+"_media"):

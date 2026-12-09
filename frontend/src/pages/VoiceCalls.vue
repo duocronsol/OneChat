@@ -110,8 +110,8 @@ const error = ref('')
 const loadError = ref('')
 const { active, busy, answer,canHoldAnswer:canHoldInbound,holdAndAnswer:holdInbound } = useVoiceCall()
 const mixed=useMixedCall()
-function canHoldAnswer(row){return !mixed.switching.value&&(canHoldInbound(row)||mixed.canHoldAnswer(row))}
-function holdAndAnswer(row){return mixed.canHoldAnswer(row)?mixed.holdAndAnswer(row):holdInbound(row)}
+function canHoldAnswer(row){return !mixed.switching.value&&(canHoldInbound(row)||mixed.canHoldAnswer(row)||internal.canHoldAnswer(row))}
+function holdAndAnswer(row){return internal.canHoldAnswer(row)?internal.holdAndAnswer(row):mixed.canHoldAnswer(row)?mixed.holdAndAnswer(row):holdInbound(row)}
 const internal=useInternalCall(),outbound=useOutboundCall()
 const handset=useHandsetCall()
 const localBusy=computed(()=>!!(handset.active.value||active.value||busy.value||internal.active.value||internal.busy.value||outbound.active.value||outbound.busy.value))

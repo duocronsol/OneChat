@@ -45,6 +45,7 @@ type Server struct {
  // Not exposed by the production launcher; test-only until acceptance.
  MobilePilot bool
  HandoffPilot bool
+ InternalPilot bool
  mu sync.Mutex
  sessions map[sessionKey]*Session
  // Recently closed IDs prevent stale connect retries resurrecting a call.
@@ -122,8 +123,9 @@ func (s *Server) ServeHTTP(w http.ResponseWriter,r *http.Request) {
  if req.Op=="capabilities" {
   if req.SDP!=""||req.Prompt!=""||len(req.Prompts)!=0{write(w,400,map[string]string{"error":"invalid capability check"});return}
   s.mu.Lock();used:=s.usedLocked();limit:=s.MaxSessions;s.mu.Unlock();if limit<=0{limit=16}
-  write(w,200,map[string]any{"outbound":true,"used":used,"limit":limit,"mobile_pilot":s.MobilePilot,"handoff_pilot":s.MobilePilot&&s.HandoffPilot});return
+  write(w,200,map[string]any{"outbound":true,"used":used,"limit":limit,"mobile_pilot":s.MobilePilot,"handoff_pilot":s.MobilePilot&&s.HandoffPilot,"internal_anchor_pilot":s.InternalPilot});return
  }
+ if req.Account=="onechat-internal" || strings.HasPrefix(req.Op,"internal_"){s.serveInternal(w,r,req);return}
  if strings.HasPrefix(req.Op,"handoff_"){s.serveHandoff(w,r,req);return}
  if req.Source!=""||req.PreviousEpoch!=""||req.PreviousRevision!=0{write(w,400,map[string]string{"error":"unexpected handoff scope"});return}
  if req.Op=="mobile_probe" {

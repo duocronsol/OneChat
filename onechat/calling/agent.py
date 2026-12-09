@@ -103,6 +103,9 @@ def calls(contact=None):
 				active_out=frappe.get_all(DOCTYPE,filters={"agent":frappe.session.user,"status":["in",list(LIVE)]},fields=["account","contact","status"],limit_page_length=2)
 				if len(active_out)==1 and active_out[0].status in ("Connected","Held"):mixed_source=active_out[0]
 			item["can_hold_outbound_answer"]=bool(mixed_source and mixed_source.account==row.account and mixed_source.contact!=row.contact)
+		if item["waiting_for_you"] and frappe.conf.get("onechat_internal_external_switch_pilot") is True:
+			from onechat.calling.internal_pair import advisory
+			item["can_hold_internal_answer"]=advisory(frappe.session.user,row.account)
 		if frappe.conf.get("onechat_mobile_runtime_pilot") is True:
 			from onechat.calling.mobile_browser import view as mobile_view
 			if mobile_view(row,frappe.session.user):
@@ -138,8 +141,11 @@ def answer(name: str, sdp: str, reservation_token: str | None = None, device_tok
 	# and even if an administrator disables the reservation feature mid-attempt.
 	user = frappe.session.user
 	from onechat.calling import inbound_switch,mixed_switch
-	if held_transport not in ("inbound","outbound") or (held_transport=="outbound" and not held_name):inbound_switch.deny()
+	if held_transport not in ("inbound","outbound","internal") or (held_transport!="inbound" and not held_name):inbound_switch.deny()
 	switch=mixed_switch if held_transport=="outbound" else inbound_switch
+	if held_transport=="internal":
+		from onechat.calling import internal_pair
+		switch=internal_pair
 	original = switch.second(user,name,held_name,device_token) if held_name else None
 	if not original:reservations.ensure_capacity(user, name)
 	doc = lock(name)
@@ -186,6 +192,7 @@ def answer(name: str, sdp: str, reservation_token: str | None = None, device_tok
 		if original:
 			try:
 				if held_transport=="outbound":mixed_switch.verify_outbound(original,user,device_token,admitting=True)
+				elif held_transport=="internal":internal_pair.verify_internal(original,user,device_token)
 				else:inbound_switch.verify_held(original,user,device_token,now_datetime())
 			except Exception:
 				control(doc,"detach_agent")

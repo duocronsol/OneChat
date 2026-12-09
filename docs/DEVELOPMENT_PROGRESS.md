@@ -2044,3 +2044,16 @@ Added a separate opt-in `onechat_mobile_active_move_pilot` path for an ordinary 
 
 ### TEL-39 qualification and repeated active handoff (2026-12-09)
 Confirmed closed provider legs are retained under their unique candidate/provider keys; parent index permits multiple historical legs. Rollover rechecks all old legs are closed and termination-confirmed under the current agent and parent locks, limits each parent to four handset legs, and requires the signed current ordinary media origin. Late terminal callbacks for historical closed legs are consumed without changing the current race. The sidecar can rebind a promoted or released browser only at the exact previous epoch/revision and with independent capacity admission. Both handoff directions reconcile a committed target even after a delayed response caused an abort intent. Integrated disposable MariaDB acceptance covers active move, return, cancel, exact device and agent ownership, late terminal callback and historical rollover; fixtures rolled back. Full ordinary Go suite and signed media race test passed, including promotion origin and capacity regression. No Meta traffic or deployment. Keep all existing pilot flags off until account approval, dedicated workers, and logged-in real device acceptance. Internal/external switching, attended transfer and conference remain separate P1 work.
+
+### TEL-32 — anchored internal/external switching (2026-12-09)
+- Native signed two-party internal sidecar namespace; independent pilot and
+  capacity, participant/device-bound offers, verified connected/held status,
+  terminal cleanup, no persisted SDP and existing P2P behavior when disabled.
+- Exact-device internal + inbound/outbound pairing, source hold verification,
+  reservations, revalidation, explicit swap and independent hangup; no third
+  leg or unverified resume. Phonebook and incoming-call controls integrated.
+- Isolated MariaDB anchor schema/authorization, actual inbound reserve/answer,
+  bidirectional swap, independent hangup and rollback verified with simulated
+  provider/sidecar responses. Actual local WebRTC signed RTP hold/isolation and
+  race tests passed; production frontend build passed. No live account traffic
+  or production configuration changes.

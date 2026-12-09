@@ -26,7 +26,8 @@
   "callee_media",
   "caller_held",
   "callee_held",
-  "hold_revision"
+  "hold_revision",
+  "anchored"
  ],
  "fields": [
   {
@@ -161,6 +162,15 @@
    "fieldtype": "Int",
    "default": "0",
    "read_only": 1
+  },
+  {
+   "fieldname": "anchored",
+   "label": "Server anchored media",
+   "fieldtype": "Check",
+   "hidden": 1,
+   "read_only": 1,
+   "no_copy": 1,
+   "default": "0"
   }
  ],
  "permissions": [],

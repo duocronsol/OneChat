@@ -65,7 +65,7 @@
                     <Avatar :label="row.name" size="md"/>
                     <div class="min-w-0 flex-1"><p class="truncate text-sm font-medium">{{ row.name }} <span v-if="row.self">({{ __('You') }})</span></p><p class="flex items-center gap-1 text-xs text-ink-gray-5"><span class="size-1.5 rounded-full" :class="callPresence(row)==='Available'?'bg-surface-green-5':callPresence(row)==='Busy'?'bg-red-500':'bg-surface-gray-5'" />{{ __(presenceDetail(row)) }} · {{ row.extension }}</p><p v-if="participantLabel(row,internal.active.value)" class="truncate text-xs text-ink-gray-6">{{ __(participantLabel(row,internal.active.value)) }}</p></div>
                   </button>
-                  <Button v-if="!inCall" variant="ghost" icon="lucide-phone" :label="internal.enabled.value?__('Call agent'):__('Select extension to dial')" :disabled="row.self||!canCallAgent(row)" :tooltip="__(presenceMessage(row)||'Call agent')" @click="dialAgent(row)" />
+                  <Button v-if="!inCall || internal.canStartAfterExternal()" variant="ghost" icon="lucide-phone" :label="inCall?__('Hold and call agent'):internal.enabled.value?__('Call agent'):__('Select extension to dial')" :disabled="row.self||!canCallAgent(row)" :tooltip="__(presenceMessage(row)||'Call agent')" @click="dialAgent(row)" />
                 </div>
                 <p v-if="!internalRows.length&&!loading" class="p-3 text-sm text-ink-gray-5">{{ __('No matching agents') }}</p>
               </template>
@@ -75,7 +75,7 @@
                     <Avatar :label="row.label" size="md"/>
                     <div class="min-w-0 flex-1"><p class="truncate text-sm font-medium">{{ row.label }}</p><p class="truncate text-xs text-ink-gray-5">{{ row.number||row.username||__('No phone number') }} · {{ row.channel }}</p></div>
                   </button>
-                  <Button v-if="!inCall" variant="ghost" icon="lucide-phone" :label="__('Select contact to dial')" @click="selectExternal(row)" />
+                  <Button v-if="!inCall || (internal.active.value?.anchored && internal.pairReady.value)" variant="ghost" icon="lucide-phone" :label="__('Select contact to dial')" @click="dialExternal(row)" />
                 </div>
                 <p v-if="!externalRows.length&&!externalBusy" class="p-3 text-sm text-ink-gray-5">{{ __('No matching contacts') }}</p>
                 <Button v-if="externalNext!==null" class="w-full" variant="ghost" :label="__('Load more')" :loading="externalBusy" @click="loadExternal(true)" />
@@ -149,8 +149,9 @@ async function loadExternal(more=false){
   finally{if(g===extGeneration)externalBusy.value=false}
 }
 function refreshBook(){if(mode.value==='Internal')load();else{++extGeneration;externalBusy.value=false;loadExternal()}}
-function dialAgent(row){selectInternal(row);if(internal.enabled.value&&canDial.value)dial()}
+async function dialAgent(row){if(inCall.value&&internal.canStartAfterExternal()&&canCallAgent(row)){if(await internal.startAfterExternal(String(row.extension)))close();else error.value=internal.error.value;return}selectInternal(row);if(internal.enabled.value&&canDial.value)dial()}
 function selectInternal(row){if(row.self||inCall.value)return;selectedExternal.value=null;number.value=String(row.extension);if(window.innerWidth<768)book.value=false}
+async function dialExternal(row){if(inCall.value&&internal.active.value?.anchored&&internal.pairReady.value){selectedExternal.value=row;await nextTick();permissionDialog.value?.show();return}selectExternal(row)}
 function selectExternal(row){if(inCall.value)return;selectedExternal.value=row;number.value='';if(window.innerWidth<768)book.value=false}
 async function openConversation(){
   if(opening.value)return
