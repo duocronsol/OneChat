@@ -113,6 +113,8 @@ def begin(parent,agent,account,endpoint_revision,policy_revision,*,provider_conf
     # allocate a second race while an earlier candidate has uncertain cleanup.
     if frappe.db.sql("select name from `tabOneChat Mobile Call Race` where agent=%s and phase!='closed' for update",(agent,)):
         deny()
+    if frappe.db.table_exists("OneChat Mobile Provider Leg") and frappe.db.sql("select name from `tabOneChat Mobile Provider Leg` where agent=%s and status!='Closed' for update",(agent,)):
+        deny()
     now=int(time.time())
     remaining=int((get_datetime(call.answer_deadline)-now_datetime()).total_seconds())
     if remaining<1:deny()

@@ -176,3 +176,20 @@ The initial local browser-winner test timed out at ICE; repeated tests and
 full suite passed. Actual WhatsApp handset media, authorization of
 provider-to-provider bridging, parent lease integration, provider callback
 and durable worker lifecycle, and hold/manual handoff are not yet ready.
+
+### Mobile TEL-34 private provider coordination (2026-12-09)
+The provider leg now has private durable reservation, immutable scope,
+one-shot connect claim, exact callback correlation, terminal monotonicity,
+candidate selection from provider plus signed media proof, fresh activation
+authorization and original-scope termination/reconciliation. Signed raw
+callback adapter is implemented but not installed in the live webhook
+route. Separate account allowlist and provider/context gate remain off,
+as does the media pilot. No provider I/O in tests. Focused mock-transport
+and isolated DB tests passed; full end-to-end provider lifecycle DB
+qualification and real Meta handset testing remain outstanding.
+Next: integrate parent answer leases and cross-transport capacity, a durable
+dispatch/cleanup worker and the signed live callback router; qualify
+revocation, cancellation and late events under concurrent transactions.
+Only then enable a controlled account-specific live pilot. Parallel and
+fallback ringing, manual handoff, attended transfers and conferencing
+remain gated.

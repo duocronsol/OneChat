@@ -1952,3 +1952,39 @@ Twelve scoped implementation/qualification packages:
 12. Test real local three-peer WebRTC RTP in both winner directions, concurrent/expiry fences, ten Python adapter boundaries, and isolated DB execution plus existing call regressions.
 
 590 standalone Python tests, five isolated database scenarios, full Go suite and targeted Go race detector tests passed. Both local media winner scenarios passed twice on rerun and in the full suite; the first browser-winner attempt had an ICE connection timeout. Synthetic RTP markers, not spoken-audio quality or Meta handset acceptance. No frontend change. The production launcher does not enable MobilePilot and the Python executor has no live call sites or scheduling. No provider calls or messages were sent. The new media peer is not a mixer or a make-before-break switch of an already connected call. Capacity is reserved until parent close; expiry closes candidate media only, not the parent/provider call. No legacy hold/resume/detach in mobile mode yet. Actual provider approval, parent reservation integration, signed provider callback binding, permission revalidation adapter, scheduled durable effect/cleanup dispatcher, live handset and load acceptance remain required. Journal executor must run only on an already-committed head and commit the acknowledgement before dispatching the next head.
+
+### Mobile TEL-34 — private provider-leg lifecycle and signed callback adapter (2026-12-09)
+
+30 scoped implementation and qualification increments, not 30 separate production features:
+1. Private provider-leg DocType.
+2. Unique candidate correlation.
+3. Unique parent association.
+4. Immutable agent/account/phone/WABA/epoch and revision association.
+5. Scoped destination digest without storing raw handset number or SDP.
+6. Separate provider/context pilot and explicit account allowlist.
+7. Exact existing race and direct parent authorization.
+8. Reject self-dial to the customer or own business number.
+9. Idempotent private reservation and pre-dispatch cancellation.
+10. Reject known customer-outbound correlation/provider identity collisions.
+11. Block new mobile race while prior provider ownership is unresolved.
+12. Live permission check before media binding.
+13. Exact candidate media binding and secure SDP preparation.
+14. Repeat permission and identity checks before provider dispatch.
+15. Durable Dispatching claim before irreversible provider connect.
+16. Never replay ambiguous or expired dispatch.
+17. Bind returned provider identity without reopening terminal state.
+18. Exact callback routing by provider ID or candidate correlation, never destination alone.
+19. Verify exact business/phone/number scope; numberless event only for known provider ID.
+20. Separate provider acceptance and SDP answer state from real media readiness.
+21. Preserve terminal closure against duplicate/late acceptance.
+22. Stage journal close after terminal event for the selected mobile leg.
+23. Select mobile candidate only with fresh permission and signed connected-media proof.
+24. Fresh activation authorization under the existing effect executor.
+25. Close selected mobile media through the journal before provider teardown.
+26. Exact original account/provider binding for known-leg cleanup.
+27. Bounded reconciliation step; never redial unresolved attempts.
+28. Private signed raw-envelope adapter with bounded entry/change/event parsing and exact WABA verification.
+29. 21 new standalone tests and extended isolated persistence, reservation, cancellation and synthetic late-event checks.
+30. Full standalone and five isolated DB regression scenarios; release documentation and additive schema deployment.
+
+611 standalone Python tests passed. Five isolated DB scenarios passed with synthetic provider status and media proof; fixtures rolled back. The complete provider POST/callback lifecycle was not exercised as one real DB transaction sequence: the combined test command was rejected by the execution environment; separate focused mock-transport and isolated DB tests passed. No real Meta calls, permission requests, messages, or handset media tests. No live webhook integration, scheduler, browser answer lease integration or production activation. The provider adapter and executor are private, disabled by default and not reachable from current routing. A durable worker must commit journal state before effects; account revocation/cancellation races after the irreversible provider claim, concurrent cross-transport capacity integration, parent lifecycle/lease, signed callback dispatch integration, unknown-call reconciliation and actual provider acceptance are still required. A timed-out provider attempt may remain unresolved until a matching signed event or operator reconciliation; no automatic redial. This release does not implement manual active-call handoff, actual parallel/fallback ringing, attended transfers or conferencing. No frontend or Go source changes relative to PR #101.
