@@ -30,6 +30,10 @@ class MoveTests(unittest.TestCase):
             self.leg.status="Closed"
             self.assertEqual(m.step(self.doc,self.state,self.current),"released")
             publish.assert_called_once();fail.assert_called_once()
+    def test_abort_reconciles_a_previously_committed_target(self):
+        with patch.object(m,"read",return_value=m.Move("abort")),patch.object(m.provider,"lock",return_value=(self.leg,self.doc,self.state)),patch.object(m,"source"),patch.object(m,"status",return_value=self.proof("handoff_commit")),patch.object(m,"publish_handset",return_value="active") as publish:
+            self.assertEqual(m.step(self.doc,self.state,self.current),"active")
+            publish.assert_called_once()
     def test_expiry_or_permission_revocation_stages_abort_before_effect(self):
         with patch.object(m,"read",return_value=m.Move()),patch.object(m.provider,"lock",return_value=(self.leg,self.doc,self.state)),patch.object(m,"source"),patch.object(m,"status",side_effect=SignalError("timeout")),patch.object(m.provider,"identity",side_effect=SignalError("revoked")),patch.object(m,"save") as save,patch.object(m.media,"call") as call:
             self.assertEqual(m.step(self.doc,self.state,self.current),"moving")

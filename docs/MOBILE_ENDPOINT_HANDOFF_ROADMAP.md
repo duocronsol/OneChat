@@ -251,3 +251,6 @@ Signed handoff transport is implemented and locally tested both ways. A separate
 
 ### Browser-to-handset candidate follow-up
 The ordinary inbound browser-to-handset candidate is implemented in the same review branch using the existing provider dispatch and exact signed media handoff. A new private move journal and independent gate protect the connected browser source. A parent with previous mobile history is deliberately excluded; multiple historical provider legs need a qualified schema rollover before repeated handoffs. This is not yet an operational release. Internal/external switching, attended transfer and conference mixing remain open.
+
+### TEL-39 qualification update
+The isolated DB blocker is resolved. A new active handoff integration fixture exercises both directions and a second move, preserving original provider identity. Rollover is bounded (four handset legs, sidecar eight handoff epochs) and denied while any earlier leg is unresolved. The exact previous sidecar origin is derived from signed ordinary status; stale provider callbacks and stale media effects cannot replace newer ownership. Full Go and focused race suites passed. These code paths remain separately default-off; live handset/Meta and browser qualification are required before activation.

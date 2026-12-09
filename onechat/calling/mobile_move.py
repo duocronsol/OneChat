@@ -2,8 +2,7 @@
 
 Keep the existing browser audible through provider preparation. A committed
 intent and exact device proof fence all provider sends and media effects.
-A prior mobile journal/leg is rejected until historical-leg rollover is
-qualified; never overwrite provider correlation history.
+Prior terminal legs remain immutable; rollover requires confirmed cleanup.
 """
 import json,secrets,time
 from dataclasses import dataclass,asdict,replace
@@ -20,8 +19,10 @@ GATE="onechat_mobile_active_move_pilot"
 @dataclass(frozen=True)
 class Move:
     phase:str="prepare"
+    previous_epoch:str=""
+    previous_revision:int=0
     def __post_init__(self):
-        if self.phase not in ("prepare","commit","abort"):raise ValueError("Invalid move intent")
+        if self.phase not in ("prepare","commit","abort") or (self.previous_epoch and not race.key(self.previous_epoch)) or type(self.previous_revision) is not int or self.previous_revision<0 or (not self.previous_epoch and self.previous_revision):raise ValueError("Invalid move intent")
 
 def read(doc):
     raw=getattr(doc,FIELD,None)
@@ -45,7 +46,15 @@ def capability(current,user):
     if not current or current.agent!=user or current.status!="Connected" or not getattr(current,"provider_accepted",False) or not getattr(current,"agent_device_digest",None) or not enabled(current.account):return False
     from onechat.collaboration import communication_policy
     prefs,_=communication_policy.read()
-    return bool(prefs["handoff_requested"] and prefs["allow_manual"] and not frappe.db.exists(store.DOCTYPE,current.name))
+    return bool(prefs["handoff_requested"] and prefs["allow_manual"] and history_clear(current.name))
+
+def history_clear(parent):
+    # Closed but unconfirmed provider legs must never be overwritten.
+    row=frappe.db.get_value(store.DOCTYPE,parent,["phase","move_json","return_json"],as_dict=True)
+    if row and (row.phase!="closed" or row.move_json or row.return_json):return False
+    if frappe.db.exists(provider.DOCTYPE,{"parent_call":parent,"status":["!=","Closed"]}):return False
+    if frappe.db.exists(provider.DOCTYPE,{"parent_call":parent,"terminate_confirmed":0}):return False
+    return frappe.db.count(provider.DOCTYPE,{"parent_call":parent})<4
 
 def source(doc,state):
     from onechat.calling.agent import visible
@@ -68,8 +77,9 @@ def dispatchable(doc,state,leg):
     return bool(op and op.phase=="prepare" and int(time.time())<state.expires and not provider.expired(leg) and enabled(doc.account))
 
 def bind(doc,state):
+    op=read(doc)
     return media.call(frappe.local.site,doc.phone_id,doc.name,"handoff_bind",
-        dict(epoch=state.epoch,system=state.system,whatsapp=state.whatsapp,expires=state.expires,source="system",previous_epoch="",previous_revision=0))
+        dict(epoch=state.epoch,system=state.system,whatsapp=state.whatsapp,expires=state.expires,source="system",previous_epoch=op.previous_epoch,previous_revision=op.previous_revision))
 
 def negotiate(doc,state,sdp=None):
     return media.call(frappe.local.site,doc.phone_id,doc.name,"handoff_mobile_answer" if sdp is not None else "handoff_mobile_offer",
@@ -104,7 +114,7 @@ def start(name,device_token):
     current=ledger.lock(name)
     if not capability(current,user) or not visible(current,user) or not device.matches(current.agent_device_digest,device_token):store.deny()
     if [r[0] for r in inbound_switch.active(user)]!=[name] or inbound_switch.other_conflict(user,name,now_datetime()):store.deny()
-    if frappe.db.exists(provider.DOCTYPE,{"parent_call":name}):store.deny()
+    if not history_clear(name):store.deny()
     value,_=mobile_readiness.scope(user,current.account)
     if not value or not value[3]["handoff_requested"] or not value[3]["allow_manual"]:store.deny()
     if not mobile_return.available():store.deny()
@@ -113,9 +123,16 @@ def start(name,device_token):
     if st.get("caller")!="connected" or st.get("agent")!="connected" or st.get("held") is not False or st.get("outbound") is not False:store.deny()
     now=int(time.time())
     state=race.RaceState(secrets.token_hex(16),secrets.token_hex(16),secrets.token_hex(16),now+45,1,"active","system","system")
-    doc=frappe.get_doc(dict(doctype=store.DOCTYPE,parent_call=name,agent=user,account=current.account,phone_id=str(current.phone_id),media_call_id=current.call_id,
-        endpoint_revision=int(value[0].revision),policy_revision=value[4],browser_digest=current.agent_device_digest,revision=state.revision,phase=state.phase,state_json=store.encode(state),effects_json="[]",move_json=json.dumps(asdict(Move()))))
-    doc.insert(ignore_permissions=True)
+    try:op=Move("prepare",st.get("handoff_origin_epoch",""),st.get("handoff_origin_revision",0))
+    except ValueError:store.deny()
+    values=dict(doctype=store.DOCTYPE,parent_call=name,agent=user,account=current.account,phone_id=str(current.phone_id),media_call_id=current.call_id,
+        endpoint_revision=int(value[0].revision),policy_revision=value[4],browser_digest=current.agent_device_digest,revision=state.revision,phase=state.phase,state_json=store.encode(state),effects_json="[]",move_json=json.dumps(asdict(op)),return_json=None,lease_digest=None,schedule_json=None)
+    if frappe.db.exists(store.DOCTYPE,name):
+        doc=frappe.get_doc(store.DOCTYPE,name,for_update=True)
+        if doc.phase!="closed" or doc.account!=current.account or doc.phone_id!=str(current.phone_id) or doc.media_call_id!=current.call_id:store.deny()
+        doc.update(values);doc.save(ignore_permissions=True)
+    else:
+        doc=frappe.get_doc(values);doc.insert(ignore_permissions=True)
     account,number=scope(doc,state)
     if provider.outbound_collision(state.whatsapp):store.deny()
     leg=frappe.get_doc(dict(doctype=provider.DOCTYPE,candidate=state.whatsapp,parent_call=name,agent=user,account=doc.account,phone_id=doc.phone_id,business_id=str(account.business_id),epoch=state.epoch,endpoint_revision=doc.endpoint_revision,policy_revision=doc.policy_revision,destination_digest=provider.destination_digest(doc.account,doc.phone_id,number),status="Reserved"))
@@ -145,7 +162,7 @@ def poll(name,device_token):
 @frappe.whitelist(methods=["POST"])
 def cancel(name,device_token):
     doc,state,op=own(name,device_token)
-    if op and op.phase=="prepare":save(doc,Move("abort"))
+    if op and op.phase=="prepare":save(doc,replace(op,phase="abort"))
     wake(name)
     return {"ok":True}
 
@@ -212,7 +229,7 @@ def step(doc,state,current):
     except frappe.PermissionError:return fail_parent(doc,state,current,leg)
     try:st=status(doc,state)
     except SignalError:st={}
-    if op.phase=="commit" and proof(state,st,"handoff_commit"):
+    if op.phase in ("commit","abort") and proof(state,st,"handoff_commit"):
         if leg.status!="Connecting" or not leg.accepted or not leg.answer_applied:return fail_parent(doc,state,current,leg)
         return publish_handset(doc,state,current,leg)
     if proof(state,st,"handoff_abort"):return restore(doc,state,current,leg,st)
@@ -222,7 +239,7 @@ def step(doc,state,current):
     try:account,number=provider.identity(leg,doc,state);allowed=True
     except Exception:allowed=False
     if op.phase!="abort" and (not allowed or int(time.time())>=state.expires or leg.status in provider.CLEANUP):
-        save(doc,Move("abort"));return "moving"
+        save(doc,replace(op,phase="abort"));return "moving"
     if op.phase=="prepare":
         if leg.status=="Reserved":
             from onechat.calling.mobile_runtime import enqueue_dispatch
@@ -230,14 +247,14 @@ def step(doc,state,current):
         elif leg.status=="Connecting" and leg.accepted and leg.answer_applied and leg.provider_id and prepared(state,st) and st.get("caller")=="connected" and st.get("system")=="connected" and st.get("whatsapp")=="connected" and st.get("answered") is True:
             from onechat.calling.mobile_readiness import provider_check
             if provider_check(account,number).get("can_call") is True and int(time.time())<state.expires:
-                save(doc,Move("commit"))
+                save(doc,replace(op,phase="commit"))
         return "moving"
     if op.phase=="abort" and not st:
         try:
             probe=media.probe(frappe.local.site,doc.phone_id,doc.name,state.epoch)
             ordinary=ledger.control(current,"status")
         except SignalError:return "moving"
-        if probe.get("present") is True and probe.get("bound") is False and probe.get("matching") is False and ordinary.get("caller")=="connected" and ordinary.get("agent")=="connected" and ordinary.get("held") is False:
+        if probe.get("present") is True and probe.get("bound") is False and probe.get("matching") is False and ordinary.get("caller")=="connected" and ordinary.get("agent")=="connected" and ordinary.get("held") is False and ordinary.get("handoff_origin_epoch","")==op.previous_epoch and ordinary.get("handoff_origin_revision",0)==op.previous_revision:
             return restore(doc,state,current,leg)
         return "moving"
     if not prepared(state,st):return "moving"
@@ -245,11 +262,13 @@ def step(doc,state,current):
     if action=="handoff_commit":
         from onechat.calling.mobile_readiness import provider_check
         if not allowed or provider_check(account,number).get("can_call") is not True or int(time.time())>=state.expires:
-            save(doc,Move("abort"));return "moving"
+            save(doc,replace(op,phase="abort"));return "moving"
     try:
         media.call(frappe.local.site,doc.phone_id,doc.name,"handoff_finish",effect(state,action))
         st=status(doc,state)
     except SignalError:return "moving"
-    if action=="handoff_commit" and proof(state,st,action):return publish_handset(doc,state,current,leg)
+    if action=="handoff_commit" and proof(state,st,action):
+        if leg.status!="Connecting" or not leg.accepted or not leg.answer_applied:return fail_parent(doc,state,current,leg)
+        return publish_handset(doc,state,current,leg)
     if action=="handoff_abort" and proof(state,st,action):return restore(doc,state,current,leg,st)
     return "moving"

@@ -43,8 +43,8 @@
    "read_only": 1,
    "hidden": 1,
    "no_copy": 1,
-   "unique": 1,
-   "reqd": 1
+   "reqd": 1,
+   "search_index": 1
   },
   {
    "fieldname": "agent",

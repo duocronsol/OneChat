@@ -254,9 +254,9 @@ def step(doc,state,current):
     try:st=status(doc,op)
     except SignalError:st={}
     promoted=digest("mobile-effect:v1",op.epoch,1,"promote","system",op.system)
-    if op.phase=="commit" and st.get("epoch")==op.epoch and st.get("revision")==1 and st.get("promoted") is True and st.get("active")=="system" and st.get("last_effect")==promoted and st.get("system")=="connected" and st.get("caller")=="connected" and st.get("whatsapp")=="absent":
+    if op.phase in ("commit","abort") and st.get("epoch")==op.epoch and st.get("revision")==1 and st.get("promoted") is True and st.get("active")=="system" and st.get("last_effect")==promoted and st.get("system")=="connected" and st.get("caller")=="connected" and st.get("whatsapp")=="absent":
         return publish_browser(doc,state,op,current,leg)
-    if op.phase=="commit" and final_proof(op,st,"handoff_commit"):
+    if op.phase in ("commit","abort") and final_proof(op,st,"handoff_commit"):
         return retire_browser(doc,state,op,current,leg,st)
     if st.get("epoch")==op.epoch and st.get("revision")==1 and st.get("active")=="system" and st.get("handoff") is False and (st.get("caller")!="connected" or st.get("system")!="connected"):
         return fail_parent(doc,state,current,leg)

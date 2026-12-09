@@ -74,11 +74,14 @@ def matches(leg,doc,state):
 def lock(candidate):
     if not ready() or not race.key(candidate):return None
     # Discover the immutable parent/agent, then lock in shared order.
-    locator=frappe.db.get_value(DOCTYPE,candidate,["parent_call","agent"],as_dict=True)
+    locator=frappe.db.get_value(DOCTYPE,candidate,["parent_call","agent","status","terminate_confirmed"],as_dict=True)
     if not locator:return None
+    if locator.status=="Closed" and locator.terminate_confirmed and frappe.db.get_value(store.DOCTYPE,locator.parent_call,"agent")!=locator.agent:return None
     doc,state,rows=store.locked(locator.parent_call,locator.agent)
     leg=frappe.get_doc(DOCTYPE,candidate,for_update=True)
-    if not matches(leg,doc,state):store.deny()
+    if not matches(leg,doc,state):
+        if leg.status=="Closed" and leg.terminate_confirmed:return None
+        store.deny()
     return leg,doc,state
 
 def outbound_collision(candidate,account=None,call_id=None):
@@ -236,6 +239,9 @@ def route(account,phone,event,*,business_id=None):
     named=event.correlation if race.key(event.correlation) and frappe.db.exists(DOCTYPE,event.correlation) else None
     if not known and not named:return False
     if known and event.correlation and known!=event.correlation:return True
+    # Historical terminal identities consume late callbacks, without
+    # touching the current parent epoch or claiming a different leg.
+    if frappe.db.exists(DOCTYPE,{"name":known or named,"status":"Closed","terminate_confirmed":1}):return True
     loaded=lock(known or named)
     if not loaded:return True
     leg,doc,state=loaded
@@ -301,6 +307,7 @@ def cleanup(candidate):
     loaded=lock(candidate)
     if not loaded:return "missing"
     leg,doc,state=loaded
+    if leg.status=="Closed":return leg.status
     if state is not None and state.phase in ("selected","active") and state.selected=="whatsapp":
         store.stage(doc.name,doc.agent,state.epoch,state.revision,"close")
         close_intent(leg,"cancelled")

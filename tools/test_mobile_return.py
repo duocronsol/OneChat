@@ -34,6 +34,11 @@ class ReturnTests(unittest.TestCase):
         with patch.object(m,"read",return_value=op),patch.object(m.provider,"lock",return_value=(self.leg,self.doc,self.state)),patch.object(m,"status",return_value=self.proof("handoff_commit")),patch.object(m,"retire_browser",return_value="retired") as retire,patch.object(m,"fail_parent") as fail:
             self.assertEqual(m.step(self.doc,self.state,self.current),"retired")
             retire.assert_called_once();fail.assert_not_called()
+    def test_abort_reconciles_previously_committed_target(self):
+        op=replace(self.op,phase="abort")
+        with patch.object(m,"read",return_value=op),patch.object(m.provider,"lock",return_value=(self.leg,self.doc,self.state)),patch.object(m,"status",return_value=self.proof("handoff_commit")),patch.object(m,"retire_browser",return_value="retired") as retire:
+            self.assertEqual(m.step(self.doc,self.state,self.current),"retired")
+            retire.assert_called_once()
     def test_timeout_does_not_discard_ambiguous_journal(self):
         op=replace(self.op,phase="abort")
         with patch.object(m,"read",return_value=op),patch.object(m.provider,"lock",return_value=(self.leg,self.doc,self.state)),patch.object(m,"status",side_effect=SignalError("timeout")),patch.object(m,"authorize"),patch.object(m.media,"status",side_effect=SignalError("timeout")),patch.object(m,"save") as save,patch.object(m.frappe,"local",Row(site="site")):

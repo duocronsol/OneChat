@@ -275,7 +275,32 @@ func TestActiveHandoffMedia(t *testing.T) {
 		t.Fatal(err)
 	}
 	phase(60, []*media.Peer{caller, finalBrowser, nil}, []chan byte{cr, fr, hr}, []int{1, 0, -1})
+	// Promotion releases the extra capacity slot but retains a fenced
+	// media origin. A later active move must use exactly that origin.
+	promote := candidate(third, "system")
+	promote.Op = "mobile_promote"
+	promote.Revision = 1
+	promote.Action = "promote"
+	promote.Effect = mobileEffectID(third.Epoch, 1, "promote", "system", third.System)
+	promote.System = ""
+	promote.Whatsapp = ""
+	promote.Expires = 0
+	if code, _ := send(promote); code != 200 {
+		t.Fatal("promotion failed", code)
+	}
+	code, origin := send(Request{Op: "status"})
+	if code != 200 || origin["handoff_origin_epoch"] != third.Epoch || origin["handoff_origin_revision"] != float64(1) {
+		t.Fatal("missing origin", origin)
+	}
 	fourth := bind("4", "5", "6")
+	if begin(fourth, "system", second.Epoch, 1) == nil {
+		t.Fatal("stale promoted origin")
+	}
+	server.MaxSessions = 1
+	if begin(fourth, "system", third.Epoch, 1) == nil {
+		t.Fatal("promotion capacity bypass")
+	}
+	server.MaxSessions = 2
 	if err = begin(fourth, "system", third.Epoch, 1); err != nil {
 		t.Fatal(err)
 	}

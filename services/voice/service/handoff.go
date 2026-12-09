@@ -1,8 +1,7 @@
 package service
 
-// Local media-only make-before-break prototype. No production HTTP handler
-// invokes these operations. A durable provider coordinator must own exact
-// parent/endpoint identities and authorize the target before using them.
+// Signed make-before-break media primitive. The application coordinator
+// owns exact parent and endpoint authorization before calling this code.
 
 import (
 	"time"
@@ -35,7 +34,14 @@ func (s *Session) beginHandoff(r Request, source, previousEpoch string, previous
 		return errMobile
 	}
 	if old != nil {
-		if old.handoff || old.closing || old.released || old.epoch != previousEpoch || old.revision != previousRevision || old.active != source {
+		if old.handoff || old.epoch != previousEpoch || old.revision != previousRevision {
+			return errMobile
+		}
+		if old.released || old.promoted {
+			if source != "system" || old.peer != nil || (old.promoted && (old.closing || old.active != "system")) {
+				return errMobile
+			}
+		} else if old.closing || old.active != source {
 			return errMobile
 		}
 	} else if previousEpoch != "" || previousRevision != 0 || source != "system" {
