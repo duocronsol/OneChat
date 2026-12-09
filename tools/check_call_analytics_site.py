@@ -34,6 +34,17 @@ def run():
             assert result["transports"]["Inbound"]["total"]==1
             assert result["total"]["total"]==2
             assert name not in str(result) and name2 not in str(result) and contact not in str(result)
+            pages=[]
+            cursor=None
+            for _ in range(10):
+                page=analytics.period_page(7,cursor)
+                pages.append(page)
+                cursor=page["continuation"]
+                if not cursor:break
+            assert not cursor
+            assert sum(page["summary"]["total"] for page in pages)==2
+            assert all(name not in str(page) and name2 not in str(page) and contact not in str(page) for page in pages)
+            print("Real DB paginated full-period ACL projection PASS")
             frappe.set_user(c)
             assert analytics.summary(7)["transports"]["Internal"]["total"]==0
             frappe.set_user(b)
