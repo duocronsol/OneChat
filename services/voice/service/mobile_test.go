@@ -251,6 +251,29 @@ func TestMobileCandidateMedia(t *testing.T) {
 				expected[0] = 1
 			}
 			phase(30, live, live, expected)
+			if winner == "system" {
+				promote := effect("promote", "system", 1)
+				promote.Op = "mobile_promote"
+				must(promote)
+				must(promote)
+				if st := status(); st["promoted"] != true || st["active"] != "system" {
+					t.Fatal("system promotion not confirmed")
+				}
+				if must(op("capabilities"))["used"] != float64(1) {
+					t.Fatal("promoted candidate capacity was not released")
+				}
+				must(op("hold"))
+				must(op("resume"))
+				phase(50, live, live, expected)
+				if code, _ := req(effect("close", "system", 2)); code != 409 {
+					t.Fatal("retired race could close promoted system")
+				}
+				must(op("close"))
+				if st := must(mobile("mobile_probe", "")); st["present"] != false || st["bound"] != false {
+					t.Fatal("absence proof unavailable")
+				}
+				return
+			}
 			first := effect("close", "system", 2)
 			must(first)
 			must(first)
@@ -258,6 +281,19 @@ func TestMobileCandidateMedia(t *testing.T) {
 				t.Fatal("stale activation")
 			}
 			must(effect("close", "whatsapp", 2))
+			if must(op("capabilities"))["used"] != float64(1) {
+				t.Fatal("candidate capacity was not released")
+			}
+			probe := mobile("mobile_probe", "")
+			if st := must(probe); st["present"] != true || st["matching"] != true || st["bound"] != false {
+				t.Fatal("release proof unavailable")
+			}
+			if code, _ := req(bind); code != 409 {
+				t.Fatal("released epoch resurrected")
+			}
+			if code, _ := req(effect("close", "system", 3)); code != 409 {
+				t.Fatal("stale close could detach ordinary peer")
+			}
 			st := status()
 			if st["active"] != "" || st["system"] != "absent" || st["whatsapp"] != "absent" || st["closing"] != true {
 				t.Fatal("close not confirmed")

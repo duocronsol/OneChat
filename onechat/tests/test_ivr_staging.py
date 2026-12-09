@@ -16,6 +16,12 @@ def graph():
 
 
 class TestIVRStaging(TestCase):
+	def setUp(self):
+		# Legacy IVR fixture has no mobile race for this parent.
+		guard=patch("onechat.calling.mobile_admission.owns_parent",return_value=False)
+		guard.start()
+		self.addCleanup(guard.stop)
+
 	def test_snapshot_validates_team_and_freezes_version(self):
 		value = graph()
 		value["published_version"] = 2

@@ -258,6 +258,12 @@ class Transport:
 		if not doc or doc.status != "Queued" or doc.first_agent_at:
 			frappe.db.rollback()
 			return False
+		# The coordinator must release its actual media gate before
+		# IVR can resume. Recovery closes a parent whose window expired.
+		from onechat.calling.mobile_admission import owns_parent
+		if owns_parent(self.name,locking=True):
+			frappe.db.rollback()
+			return False
 		doc.status = "IVR"
 		doc.assign_on_connect = 0
 		doc.queue_team = None

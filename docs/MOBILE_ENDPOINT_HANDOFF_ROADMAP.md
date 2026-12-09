@@ -193,3 +193,34 @@ revocation, cancellation and late events under concurrent transactions.
 Only then enable a controlled account-specific live pilot. Parallel and
 fallback ringing, manual handoff, attended transfers and conferencing
 remain gated.
+
+### Mobile TEL-35 — P0 integration candidate (2026-12-09)
+The direct customer-offer path now connects durable parent ownership,
+authenticated browser candidates, Meta callback routing, provider leg
+dispatch, ordered media effects, parent publication, browser promotion,
+and dedicated-worker recovery. Parallel and browser-first delayed
+ringing are coded, including authenticated decline and hard offer expiry.
+The review branch is not merged or deployed.
+
+Acceptance gates before a controlled pilot:
+1. Run the complete isolated DB/worker sequence with fake provider and
+   media transports (the combined test command was blocked), including
+   commit/rollback, callback ordering, cancellation and competing claims.
+2. Provision a dedicated onechat_voice_mobile worker queue (timeout 150s
+   or more) using the deployment manager; do not share short or IVR
+   workers. Verify queue health, retry and active-session recovery.
+3. Obtain account-specific provider/context approval and qualify the
+   exact Meta callback/permission contract and handset audio.
+4. Keep onechat_mobile_runtime_pilot, onechat_mobile_dedicated_workers,
+   onechat_mobile_executor_pilot, onechat_mobile_provider_customer_pilot,
+   the provider customer account allowlist and ONECHAT_VOICE_MOBILE_PILOT
+   disabled/unconfigured until the acceptance and change-control gates
+   are satisfied. No activation on install/migrate.
+5. Perform controlled browser-first, handset-first, no-answer, revoke,
+   provider timeout and simultaneous endpoint tests. Preserve existing
+   workline calls and IVR no-answer handling. Do not claim live readiness
+   from the local WebRTC/standalone tests alone.
+
+P1/P2 remain: strict handset-only routing qualification, active-call
+make-before-break handoff, internal/external switching, attended transfer,
+conference, full softphone controls and operational UX.

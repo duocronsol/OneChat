@@ -53,7 +53,7 @@ func (s *Server) Sweep(now time.Time) {
  for k,v:=range s.ended {if !v.After(now){delete(s.ended,k)}}
  for k,v:=range s.sessions {
   v.mu.Lock();expiredPeers=append(expiredPeers,v.expireMobileLocked(now)...);expired:=now.Sub(v.created)>2*time.Hour || (v.agent==nil && (v.mobile==nil||v.mobile.active!="whatsapp") && now.Sub(v.last)>3*time.Minute) || (v.caller==nil && now.Sub(v.last)>time.Minute);v.mu.Unlock()
-  if expired {delete(s.sessions,k);s.ended[k]=now.Add(10*time.Minute);closing=append(closing,v)}
+  if expired {v.mu.Lock();v.closed=true;v.mu.Unlock();delete(s.sessions,k);s.ended[k]=now.Add(10*time.Minute);closing=append(closing,v)}
  }
  s.mu.Unlock()
  for _,p:=range expiredPeers{if p!=nil{p.Close()}}
@@ -68,7 +68,7 @@ func (s *Server) Close() {
 func (s *Server) usedLocked()int {
  used:=len(s.sessions)
  if !s.MobilePilot{return used}
- for _,v:=range s.sessions{v.mu.Lock();if v.mobile!=nil{used++};v.mu.Unlock()}
+ for _,v:=range s.sessions{v.mu.Lock();if v.mobileBound(){used++};v.mu.Unlock()}
  return used
 }
 func (s *Server) bindMobile(r Request)error{
@@ -95,7 +95,7 @@ func (s *Server) get(r Request,create bool) (*Session,error) {
 func (s *Server) end(r Request) {
  k:=sessionKey{r.Site,r.Account,r.Call}
  s.mu.Lock()
- v:=s.sessions[k];delete(s.sessions,k)
+ v:=s.sessions[k];if v!=nil{v.mu.Lock();v.closed=true;v.mu.Unlock()};delete(s.sessions,k)
  if s.ended==nil{s.ended=make(map[sessionKey]time.Time)}
  if v!=nil || len(s.ended)<10000 {s.ended[k]=time.Now().Add(10*time.Minute)}
  s.mu.Unlock()
@@ -121,8 +121,16 @@ func (s *Server) ServeHTTP(w http.ResponseWriter,r *http.Request) {
   s.mu.Lock();used:=s.usedLocked();limit:=s.MaxSessions;s.mu.Unlock();if limit<=0{limit=16}
   write(w,200,map[string]any{"outbound":true,"used":used,"limit":limit,"mobile_pilot":s.MobilePilot});return
  }
+ if req.Op=="mobile_probe" {
+  if !mobileKey.MatchString(req.Epoch)||req.SDP!=""||req.Prompt!=""||len(req.Prompts)!=0||req.Endpoint!=""||req.Candidate!=""||req.Action!=""||req.Effect!=""||req.System!=""||req.Whatsapp!=""||req.Expires!=0||req.Revision!=0 {write(w,400,map[string]string{"error":"invalid probe"});return}
+  s.mu.Lock();v:=s.sessions[sessionKey{req.Site,req.Account,req.Call}]
+  present,bound,matching:=false,false,false
+  if v!=nil{v.mu.Lock();present=!v.closed;bound=v.mobileBound();matching=v.mobile!=nil&&v.mobile.epoch==req.Epoch;v.mu.Unlock()}
+  s.mu.Unlock()
+  write(w,200,map[string]bool{"present":present,"bound":bound,"matching":matching});return
+ }
  if strings.HasPrefix(req.Op,"mobile_") {
-  if !s.MobilePilot {write(w,409,map[string]string{"error":"mobile pilot unavailable"});return}
+  if !s.MobilePilot && req.Op!="mobile_status" && !(req.Op=="mobile_effect"&&req.Action=="close") {write(w,409,map[string]string{"error":"mobile pilot unavailable"});return}
   s.serveMobile(w,r,req);return
  }
  if req.Op=="close" {s.end(req);write(w,200,map[string]bool{"ok":true});return}
@@ -145,7 +153,7 @@ func (s *Server) ServeHTTP(w http.ResponseWriter,r *http.Request) {
  }
  v,err:=s.get(req,req.Op=="caller_offer"||req.Op=="outbound_offer")
  if err!=nil{write(w,409,map[string]string{"error":"session unavailable"});return}
- v.mu.Lock();mobileBound:=v.mobile!=nil;v.mu.Unlock()
+ v.mu.Lock();mobileBound:=v.mobileBound();v.mu.Unlock()
  if mobileBound && (req.Op=="hold"||req.Op=="resume"||req.Op=="detach_agent"||req.Op=="play"||req.Op=="outbound_enable"){
   write(w,409,map[string]string{"error":"mobile race control required"});return
  }
@@ -197,6 +205,8 @@ func (s *Server) serveMobile(w http.ResponseWriter,r *http.Request,req Request){
   if !strings.HasPrefix(req.SDP,"v=0")||req.Action!=""||req.Effect!=""||v.mobileAnswer(req)!=nil{fail();return}
  case "mobile_effect":
   if req.SDP!=""||v.mobileEffect(req)!=nil{fail();return}
+ case "mobile_promote":
+  if req.SDP!=""||v.promoteMobileSystem(req)!=nil{fail();return}
  case "mobile_status":
   if req.SDP!=""||req.Action!=""||req.Effect!=""||req.Candidate!=""||req.Endpoint!=""{fail();return}
   status,err:=v.mobileStatus(req);if err!=nil{fail();return};write(w,200,status);return

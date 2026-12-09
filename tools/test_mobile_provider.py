@@ -93,6 +93,7 @@ class LifecycleTests(unittest.TestCase):
             for target,attr,value in [(p,"enabled",True),(p.executor,"available",True),(p,"expired",False),(p,"lock",(leg,doc,s)),(p,"identity",(account,"12025550101")),(p.media,"bind",{"ok":True}),(p.media,"negotiate",{"sdp":"v=0\r\nm=audio 9 UDP/TLS/RTP/SAVPF 111\r\n"}),(p.readiness,"provider_check",{"can_call":True})]:
                 x.enter_context(patch.object(target,attr,return_value=value))
             x.enter_context(patch.object(p.frappe,"local",Row(site="isolated.local")))
+            x.enter_context(patch.object(p.store,"schedule_for",return_value=Row(mobile_allowed=lambda *args:True)))
             x.enter_context(patch.object(p,"save"))
             x.enter_context(patch.object(p,"deadline"))
             x.enter_context(patch.object(p.frappe,"db",Row(commit=commit)))
@@ -113,6 +114,7 @@ class LifecycleTests(unittest.TestCase):
             for target,attr,value in [(p,"enabled",True),(p.executor,"available",True),(p,"expired",False),(p,"lock",(leg,doc,s)),(p,"identity",(account,"12025550101")),(p.media,"bind",{"ok":True}),(p.media,"negotiate",{"sdp":"v=0\r\nm=audio 9 UDP/TLS/RTP/SAVPF 111\r\n"}),(p.readiness,"provider_check",{"can_call":False})]:
                 x.enter_context(patch.object(target,attr,return_value=value))
             x.enter_context(patch.object(p.frappe,"local",Row(site="isolated.local")))
+            x.enter_context(patch.object(p.store,"schedule_for",return_value=Row(mobile_allowed=lambda *args:True)))
             x.enter_context(patch.object(p,"save"))
             x.enter_context(patch.object(p.frappe,"db",Row(commit=commit)))
             x.enter_context(patch("onechat.whatsapp.accounts.graph",fake_graph))

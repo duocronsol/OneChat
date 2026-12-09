@@ -88,7 +88,7 @@ def reserve(parent,agent,epoch):
     """Create a private provider leg from the exact existing race only."""
     if not enabled():store.deny()
     doc,state,rows=store.locked(parent,agent)
-    if epoch!=state.epoch or state.phase!="offering" or state.revision!=0 or rows or int(time.time())>=state.expires:store.deny()
+    if epoch!=state.epoch or state.phase!="offering" or "whatsapp" in state.declined or rows or int(time.time())>=state.expires:store.deny()
     account,number=scope(doc,state)
     old=lock(state.whatsapp)
     identity=destination_digest(doc.account,doc.phone_id,number)
@@ -135,8 +135,9 @@ def dispatch(candidate):
     if not loaded:return "missing"
     leg,doc,state=loaded
     if leg.status!="Reserved":return leg.status
-    if state.phase!="offering" or state.revision!=0 or expired(leg) or int(time.time())>=state.expires:
+    if state.phase!="offering" or "whatsapp" in state.declined or expired(leg) or int(time.time())>=state.expires:
         close_intent(leg,"offer_expired");return leg.status
+    if not store.schedule_for(doc,state).mobile_allowed(state,int(time.time())):return "Deferred"
     try:
         account,number=identity(leg,doc,state)
         # Denied permission must not disturb the original browser path.
@@ -151,7 +152,7 @@ def dispatch(candidate):
         if readiness.provider_check(account,number).get("can_call") is not True:
             close_intent(leg,"permission");return leg.status
         account,current=identity(leg,doc,state)
-        if current!=number or expired(leg) or int(time.time())>=state.expires or not enabled(doc.account):
+        if current!=number or expired(leg) or not store.schedule_for(doc,state).mobile_allowed(state,int(time.time())) or not enabled(doc.account):
             close_intent(leg,"scope_changed");return leg.status
     except Exception:
         close_intent(leg,"preflight");return leg.status
@@ -205,6 +206,8 @@ def route(account,phone,event,*,business_id=None):
         leg.terminate_confirmed=1;leg.status="Closed";save(leg)
         if state.phase in ("selected","active") and state.selected=="whatsapp":
             store.stage(doc.name,doc.agent,state.epoch,state.revision,"close")
+        from onechat.calling.mobile_runtime import wake
+        wake(doc.name)
         return True
     if leg.status in CLEANUP:save(leg);return True
     # Late duplicate status callbacks after selection are not a new
@@ -347,7 +350,7 @@ def select_ready(candidate):
         return selected.phase=="selected" and selected.selected=="whatsapp" and bool(rows)
     except Exception:return False
 
-def execute_journal(parent,agent,epoch,revision):
+def execute_journal(parent,agent,epoch,revision,*,publish_parent=False):
     """Internal one-head worker entry. Caller owns commit and next scheduling."""
     if not enabled():return {"status":"disabled"}
-    return executor.execute_head(parent,agent,epoch,revision,authorize=activation_authorizer)
+    return executor.execute_head(parent,agent,epoch,revision,authorize=activation_authorizer,publish_parent=publish_parent)

@@ -278,9 +278,21 @@ def record(account,phone_id,event):
         doc.status="Ringing"
     save(doc)
 
-def record_change(account,phone_id,value):
-    if not ready():return
-    for event in parse(value):record(account,phone_id,event)
+def record_change(account,phone_id,value,*,verified_business_id=None):
+    """Business-initiated events from the verified ledger boundary.
+
+    Explicitly owned private events must not enter customer outbound
+    history. Unknown events retain the existing path. No new provider
+    dispatch or pilot activation happens at this boundary.
+    """
+    from onechat.calling import mobile_provider
+    ordinary=ready()
+    private=bool(verified_business_id and mobile_provider.ready())
+    if not ordinary and not private:return
+    for event in parse(value):
+        if private and mobile_provider.route(account,phone_id,event,business_id=verified_business_id):
+            continue
+        if ordinary:record(account,phone_id,event)
 
 @frappe.whitelist(methods=["POST"])
 def status(name,token):

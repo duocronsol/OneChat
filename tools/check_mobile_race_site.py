@@ -45,6 +45,16 @@ def run():
             state,rows=s.begin(parent,a,account,2,7,**flags)
             assert rows==[] and s.begin(parent,a,account,2,7,**flags)==(state,rows)
             assert frappe.db.get_value(s.DOCTYPE,parent,"phone_id")==phone
+            from onechat.calling import mobile_admission,reservations
+            journal=frappe.get_doc(s.DOCTYPE,parent)
+            parent_doc=frappe.get_doc(ledger.CALL,parent)
+            assert journal.lease_digest==parent_doc.reservation_digest and parent_doc.reservation_owner==a
+            assert s.schedule_for(journal,state).mode=="parallel"
+            assert mobile_admission.owns_parent(parent,locking=True)
+            assert mobile_admission.busy(a,locking=True)
+            assert not mobile_admission.busy(a,parent=parent,locking=True)
+            assert not reservations.capacity_conflict(a,parent,now_datetime(),locking=True,mobile_parent=parent)
+            print("Real DB durable parent lease, persisted ring schedule and shared capacity fence PASS")
             deny(lambda:s.begin(names[1],a,account,2,7,**flags))
             assert "12025550101" not in frappe.get_doc(s.DOCTYPE,parent).as_json()
             deny(lambda:s.locked(parent,b))

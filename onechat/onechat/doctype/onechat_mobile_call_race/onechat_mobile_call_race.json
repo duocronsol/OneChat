@@ -10,12 +10,16 @@
   "agent",
   "account",
   "phone_id",
+  "media_call_id",
   "endpoint_revision",
   "policy_revision",
   "revision",
   "phase",
   "state_json",
-  "effects_json"
+  "effects_json",
+  "lease_digest",
+  "schedule_json",
+  "browser_digest"
  ],
  "fields": [
   {
@@ -108,6 +112,38 @@
    "hidden": 1,
    "no_copy": 1,
    "reqd": 1
+  },
+  {
+   "fieldname": "media_call_id",
+   "label": "Original media session identity",
+   "fieldtype": "Data",
+   "hidden": 1,
+   "read_only": 1,
+   "no_copy": 1
+  },
+  {
+   "fieldname": "lease_digest",
+   "label": "Private parent answer lease",
+   "fieldtype": "Data",
+   "read_only": 1,
+   "hidden": 1,
+   "no_copy": 1
+  },
+  {
+   "fieldname": "schedule_json",
+   "label": "Immutable ring schedule",
+   "fieldtype": "Long Text",
+   "read_only": 1,
+   "hidden": 1,
+   "no_copy": 1
+  },
+  {
+   "fieldname": "browser_digest",
+   "label": "Claimed browser device",
+   "fieldtype": "Data",
+   "read_only": 1,
+   "hidden": 1,
+   "no_copy": 1
   }
  ],
  "permissions": [],

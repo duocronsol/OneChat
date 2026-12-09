@@ -15,6 +15,8 @@ FIELDS={
     "mobile_offer":{"epoch","endpoint","candidate","revision"},
     "mobile_answer":{"epoch","endpoint","candidate","revision"},
     "mobile_status":{"epoch"},
+    "mobile_probe":{"epoch"},
+    "mobile_promote":{"epoch","endpoint","candidate","revision","action","effect"},
     "mobile_effect":{"epoch","endpoint","candidate","revision","action","effect"},
 }
 EFFECT_ID=re.compile(r"[a-f0-9]{64}\Z")
@@ -31,10 +33,12 @@ def validate_fields(op,value):
     if "endpoint" in value and value["endpoint"] not in race.ENDPOINTS:
         raise SignalError("Invalid mobile endpoint.")
     if "effect" in value:
-        if value["action"] not in ("isolate","activate","close") or not isinstance(value["effect"],str) or not EFFECT_ID.fullmatch(value["effect"]):
+        if value["action"] not in ("isolate","activate","close","promote") or not isinstance(value["effect"],str) or not EFFECT_ID.fullmatch(value["effect"]):
             raise SignalError("Invalid mobile effect.")
         expected=digest("mobile-effect:v1",value["epoch"],value["revision"],value["action"],value["endpoint"],value["candidate"])
         if value["effect"]!=expected or value["revision"]<1:raise SignalError("Invalid mobile effect.")
+    if op=="mobile_promote" and (value["action"]!="promote" or value["endpoint"]!="system"):raise SignalError("Invalid mobile promotion.")
+    if op=="mobile_effect" and value["action"]=="promote":raise SignalError("Invalid journal effect.")
     if op in ("mobile_offer","mobile_answer","mobile_browser_offer"):
         expected="system" if op=="mobile_browser_offer" else "whatsapp"
         if value["endpoint"]!=expected or value["revision"]!=0:raise SignalError("Invalid mobile negotiation.")
@@ -42,16 +46,39 @@ def validate_fields(op,value):
         raise SignalError("Invalid mobile race identity.")
     return dict(value)
 
+def session_identity(site,phone,parent):
+    """Resolve the original provider media key from the private journal.
+
+    Normal inbound signaling uses call_id, not the hashed ledger name.
+    Keep the immutable original identity available for terminal cleanup.
+    Never accept a provider session identifier from a caller.
+    """
+    import frappe
+    from onechat.calling.signaling import checked_id
+    from onechat.calling import mobile_race_store as store,ledger
+    if site!=frappe.local.site or not isinstance(parent,str) or not parent or not store.ready():
+        raise SignalError("Unknown mobile media session.")
+    row=frappe.db.get_value(store.DOCTYPE,parent,["account","phone_id","media_call_id"],as_dict=True)
+    if not row or row.phone_id!=phone:
+        raise SignalError("Unknown mobile media session.")
+    key=checked_id(row.media_call_id)
+    if ledger.call_key(row.account,key)!=parent:
+        raise SignalError("Mobile media session identity mismatch.")
+    current=frappe.db.get_value(ledger.CALL,parent,["account","phone_id","call_id"],as_dict=True)
+    if current and (current.account!=row.account or current.phone_id!=phone or current.call_id!=key):
+        raise SignalError("Mobile media session changed.")
+    return key
+
 def call(site,phone,parent,op,fields,sdp=None):
     from onechat.calling.client import request_voice
-    return request_voice(site,phone,parent,op,sdp,mobile=validate_fields(op,fields))
+    return request_voice(site,phone,session_identity(site,phone,parent),op,sdp,mobile=validate_fields(op,fields))
 
 def bind(site,phone,parent,state):
-    if state.phase!="offering" or state.revision!=0:raise SignalError("Mobile race is not open.")
+    if state.phase!="offering":raise SignalError("Mobile race is not open.")
     return call(site,phone,parent,"mobile_bind",dict(epoch=state.epoch,system=state.system,whatsapp=state.whatsapp,expires=state.expires))
 
 def candidate_fields(state,endpoint):
-    if endpoint not in race.ENDPOINTS or state.phase!="offering" or state.revision!=0:raise SignalError("Mobile candidate is not open.")
+    if endpoint not in race.ENDPOINTS or state.phase!="offering" or endpoint in state.declined:raise SignalError("Mobile candidate is not open.")
     return dict(epoch=state.epoch,endpoint=endpoint,candidate=getattr(state,endpoint),revision=0)
 
 def negotiate(site,phone,parent,state,endpoint,sdp=None):
@@ -64,6 +91,26 @@ def negotiate(site,phone,parent,state,endpoint,sdp=None):
 
 def status(site,phone,parent,epoch):
     return call(site,phone,parent,"mobile_status",{"epoch":epoch})
+
+def probe(site,phone,parent,epoch):
+    return call(site,phone,parent,"mobile_probe",{"epoch":epoch})
+
+def promote_system(site,phone,parent,state):
+    if state.phase!="active" or state.active!="system":return False
+    fields=dict(epoch=state.epoch,revision=state.revision,action="promote",endpoint="system",candidate=state.system,
+        effect=digest("mobile-effect:v1",state.epoch,state.revision,"promote","system",state.system))
+    try:
+        call(site,phone,parent,"mobile_promote",fields)
+        st=status(site,phone,parent,state.epoch)
+        return st.get("epoch")==state.epoch and st.get("revision")==state.revision and st.get("promoted") is True and st.get("active")=="system" and st.get("last_effect")==fields["effect"] and st.get("whatsapp")=="absent"
+    except SignalError:return False
+
+def absent_proof(site,phone,parent,state):
+    """Only an explicit signed absence/unbound result, never a timeout."""
+    try:
+        value=probe(site,phone,parent,state.epoch)
+        return (value.get("present") is False and value.get("bound") is False and value.get("matching") is False) or (value.get("present") is True and value.get("bound") is False and value.get("matching") is False)
+    except SignalError:return False
 
 def fields_for(state,head):
     if not isinstance(head,dict) or set(head)!={"id","revision","op","endpoint","candidate"}:raise SignalError("Invalid journal head.")
@@ -85,7 +132,8 @@ def confirmed(state,head,result):
     if fields["action"]=="activate":
         answered="system_answered" if endpoint=="system" else "answered"
         return result.get("closing") is False and result.get("active")==endpoint and result.get("isolated")==other and result.get(other)=="absent" and result.get("caller")=="connected" and result.get(endpoint)=="connected" and result.get(answered) is True
-    return result.get("closing") is True and result.get("active")=="" and result.get(endpoint)=="absent"
+    closed=result.get("closing") is True and result.get("active")=="" and result.get(endpoint)=="absent"
+    return closed and (endpoint!="whatsapp" or (result.get("released") is True and result.get("system")=="absent"))
 
 def execute_effect(site,phone,parent,state,head,*,activation_authorized=False):
     """One idempotent media intent. Return proof only from the status read.
@@ -104,4 +152,5 @@ def execute_effect(site,phone,parent,state,head,*,activation_authorized=False):
         if fields["action"]=="activate" and (current["revision"]!=state.revision or current.get("isolated") not in race.ENDPOINTS or current.get("isolated")==fields["endpoint"] or current.get("active")!=""):return False
         call(site,phone,parent,"mobile_effect",fields)
         return confirmed(state,head,status(site,phone,parent,state.epoch))
-    except SignalError:return False
+    except SignalError:
+        return fields["action"]=="close" and absent_proof(site,phone,parent,state)
