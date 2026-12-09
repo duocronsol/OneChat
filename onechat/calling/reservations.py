@@ -67,7 +67,7 @@ def lock_user(user):
 		frappe.throw(_("Agent is unavailable."), frappe.PermissionError)
 
 
-def capacity_conflict(user, name, now, locking=False):
+def capacity_conflict(user, name, now, locking=False, *, mobile_parent=None):
 	"""Advisory read for lists; use locking reads after User lock for mutations."""
 	suffix = " for update" if locking else ""
 	active = frappe.db.sql("select name from `tabOneChat Voice Call` where agent=%s and status in ('Connected','Held')" + suffix, (user,))
@@ -87,6 +87,9 @@ def capacity_conflict(user, name, now, locking=False):
 		for field in ("caller","callee"):
 			if frappe.db.sql(f"select name from `tabOneChat Call Session` where {field}=%s and status in ('Ringing','Connecting','Connected')" + suffix,(user,)):
 				return "active"
+	from onechat.calling.mobile_admission import busy
+	if busy(user,parent=mobile_parent,locking=locking):
+		return "active"
 	return None
 
 
@@ -154,6 +157,8 @@ def reserve(name: str, held_name: str = None, device_token: str = None, held_tra
 		ensure_capacity(user, name)
 	doc = lock(name)
 	require_visible(doc)
+	from onechat.calling.mobile_admission import require_legacy_parent
+	require_legacy_parent(name)
 	if original:switch.candidate(original,doc,user)
 	now = now_datetime()
 	if not account_enabled(doc.account) or not is_waiting(doc, now):

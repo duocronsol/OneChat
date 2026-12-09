@@ -84,6 +84,8 @@ def redirect(name:str, target_type:str, destination:str):
     reservations.lock_user(user)
     doc=lock(name)
     require_visible(doc)
+    from onechat.calling.mobile_admission import require_legacy_parent
+    require_legacy_parent(name)
     now=now_datetime()
     if not can_redirect(doc,user,now):
         frappe.throw(_("This waiting call can no longer be redirected."),frappe.PermissionError)

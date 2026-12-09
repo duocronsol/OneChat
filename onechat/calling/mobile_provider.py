@@ -88,7 +88,7 @@ def reserve(parent,agent,epoch):
     """Create a private provider leg from the exact existing race only."""
     if not enabled():store.deny()
     doc,state,rows=store.locked(parent,agent)
-    if epoch!=state.epoch or state.phase!="offering" or state.revision!=0 or rows or int(time.time())>=state.expires:store.deny()
+    if epoch!=state.epoch or state.phase!="offering" or "whatsapp" in state.declined or rows or int(time.time())>=state.expires:store.deny()
     account,number=scope(doc,state)
     old=lock(state.whatsapp)
     identity=destination_digest(doc.account,doc.phone_id,number)
@@ -112,7 +112,7 @@ def identity(leg,doc,state):
 
 def close_intent(leg,stage):
     leg.failure_stage=stage
-    if leg.status=="Reserved":
+    if leg.status in ("Reserved","Preparing"):
         leg.status="Closed";leg.terminate_confirmed=1
     elif leg.status!="Closed":leg.status="Ending";deadline(leg,60)
     save(leg)
@@ -128,33 +128,68 @@ def bind_provider(leg,call_id):
     leg.provider_id=call_id;leg.provider_key=key
     return True
 
+def dispatchable(doc,state,leg):
+    return (state.phase=="offering" and "whatsapp" not in state.declined and not expired(leg)
+        and store.schedule_for(doc,state).mobile_allowed(state,int(time.time())) and enabled(doc.account))
+
+def abandon_preparation(candidate,reason):
+    frappe.db.rollback()
+    loaded=lock(candidate)
+    if not loaded:return "missing"
+    leg,_,_=loaded
+    if leg.status=="Preparing":close_intent(leg,reason)
+    return leg.status
+
 def dispatch(candidate):
-    """Run only after reserve has committed. No POST after a prior claim."""
+    """One-shot connect, with provider GET and ICE gathering outside locks.
+
+    Preparing is a committed, pre-provider claim. No connect can occur
+    until it is revalidated as Dispatching. Browser selection can progress
+    independently during slow upstream calls. A stale preparation may
+    never bind a new media epoch or send a provider request.
+    """
     if not enabled() or not executor.available():return "disabled"
     loaded=lock(candidate)
     if not loaded:return "missing"
     leg,doc,state=loaded
     if leg.status!="Reserved":return leg.status
-    if state.phase!="offering" or state.revision!=0 or expired(leg) or int(time.time())>=state.expires:
-        close_intent(leg,"offer_expired");return leg.status
+    if not dispatchable(doc,state,leg):return "Deferred"
+    try:account,number=identity(leg,doc,state)
+    except Exception:
+        close_intent(leg,"preflight");return leg.status
+    leg.status="Preparing";save(leg)
+    frappe.db.commit()
     try:
-        account,number=identity(leg,doc,state)
-        # Denied permission must not disturb the original browser path.
-        # Repeat after SDP generation to fence changes during preparation.
         if readiness.provider_check(account,number).get("can_call") is not True:
-            close_intent(leg,"permission");return leg.status
-        # A media bind may succeed while offer generation times out. Neither
-        # permits a provider POST until exact permission has been rechecked.
-        if media.bind(frappe.local.site,leg.phone_id,doc.name,state).get("ok") is not True:raise SignalError("Binding failed")
+            return abandon_preparation(candidate,"permission")
+        frappe.db.rollback()
+        loaded=lock(candidate)
+        if not loaded:return "missing"
+        leg,doc,state=loaded
+        if leg.status!="Preparing":return leg.status
+        if not dispatchable(doc,state,leg):
+            close_intent(leg,"offer_expired");return leg.status
+        account,current=identity(leg,doc,state)
+        if current!=number:store.deny()
+        # Bind while the exact live parent is locked. Close cannot race
+        # a late bind after signed absence has been acknowledged.
+        if media.bind(frappe.local.site,leg.phone_id,doc.name,state).get("ok") is not True:
+            raise SignalError("Binding failed")
+        frappe.db.commit()
         offer=media.negotiate(frappe.local.site,leg.phone_id,doc.name,state,"whatsapp").get("sdp")
         payload=contract.connect_payload(number,offer,leg.name)
         if readiness.provider_check(account,number).get("can_call") is not True:
-            close_intent(leg,"permission");return leg.status
+            return abandon_preparation(candidate,"permission")
+        frappe.db.rollback()
+        loaded=lock(candidate)
+        if not loaded:return "missing"
+        leg,doc,state=loaded
+        if leg.status!="Preparing":return leg.status
         account,current=identity(leg,doc,state)
-        if current!=number or expired(leg) or int(time.time())>=state.expires or not enabled(doc.account):
+        if current!=number or not dispatchable(doc,state,leg):
             close_intent(leg,"scope_changed");return leg.status
     except Exception:
-        close_intent(leg,"preflight");return leg.status
+        return abandon_preparation(candidate,"preflight")
     leg.status="Dispatching";deadline(leg,90);save(leg)
     # Irreversible provider send must not be repeated after process crash,
     # timeout, malformed response or an early callback.
@@ -194,7 +229,7 @@ def route(account,phone,event,*,business_id=None):
     loaded=lock(known or named)
     if not loaded:return True
     leg,doc,state=loaded
-    if leg.account!=account or leg.phone_id!=phone or leg.business_id!=business_id or leg.status=="Reserved" or (leg.status=="Closed" and not leg.provider_id):return True
+    if leg.account!=account or leg.phone_id!=phone or leg.business_id!=business_id or leg.status in ("Reserved","Preparing") or (leg.status=="Closed" and not leg.provider_id):return True
     if event.destination:
         try:match=hmac.compare_digest(leg.destination_digest,destination_digest(account,phone,event.destination))
         except SignalError:return True
@@ -205,6 +240,8 @@ def route(account,phone,event,*,business_id=None):
         leg.terminate_confirmed=1;leg.status="Closed";save(leg)
         if state.phase in ("selected","active") and state.selected=="whatsapp":
             store.stage(doc.name,doc.agent,state.epoch,state.revision,"close")
+        from onechat.calling.mobile_runtime import wake
+        wake(doc.name)
         return True
     if leg.status in CLEANUP:save(leg);return True
     # Late duplicate status callbacks after selection are not a new
@@ -259,7 +296,7 @@ def cleanup(candidate):
     # the durable media close journal. Its caller must drain that journal.
     if state is not None and state.phase=="closing" and leg.status not in ("Reserved","Closed"):
         return leg.status
-    if leg.status=="Reserved":close_intent(leg,"cancelled");return leg.status
+    if leg.status in ("Reserved","Preparing"):close_intent(leg,"cancelled");return leg.status
     if leg.status=="Closed":return leg.status
     if leg.status not in CLEANUP:
         close_intent(leg,"cancelled")
@@ -295,7 +332,7 @@ def activation_authorizer(doc,state,head):
         if st.get("epoch")!=state.epoch or st.get("revision")!=state.revision or st.get("closing") is not False or st.get("caller")!="connected":return False
         other="system" if state.selected=="whatsapp" else "whatsapp"
         if st.get("isolated")!=other or st.get(other)!="absent" or st.get(state.selected)!="connected" or st.get("active") not in ("",state.selected):return False
-        if state.selected=="system":return st.get("system_answered") is True
+        if state.selected=="system":return bool(doc.browser_digest and st.get("system_answered") is True)
         loaded=lock(state.whatsapp)
         if not loaded:return False
         leg,_,_=loaded
@@ -347,7 +384,7 @@ def select_ready(candidate):
         return selected.phase=="selected" and selected.selected=="whatsapp" and bool(rows)
     except Exception:return False
 
-def execute_journal(parent,agent,epoch,revision):
+def execute_journal(parent,agent,epoch,revision,*,publish_parent=False):
     """Internal one-head worker entry. Caller owns commit and next scheduling."""
     if not enabled():return {"status":"disabled"}
-    return executor.execute_head(parent,agent,epoch,revision,authorize=activation_authorizer)
+    return executor.execute_head(parent,agent,epoch,revision,authorize=activation_authorizer,publish_parent=publish_parent)

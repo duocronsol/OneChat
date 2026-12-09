@@ -30,6 +30,7 @@ type mobileRace struct {
 	closing                    bool
 	lastEffect                 string
 	closedSystem, closedMobile bool
+	released, promoted         bool
 }
 
 func validMobileBind(r Request, now int64) bool {
@@ -45,7 +46,7 @@ func (s *Session) bindMobile(r Request) error {
 	}
 	if s.mobile != nil {
 		m := s.mobile
-		if m.epoch == r.Epoch && m.system == r.System && m.whatsapp == r.Whatsapp && m.expires == r.Expires && !m.closing {
+		if m.epoch == r.Epoch && m.system == r.System && m.whatsapp == r.Whatsapp && m.expires == r.Expires && !m.closing && !m.promoted {
 			return nil
 		}
 		return errMobile
@@ -150,6 +151,16 @@ func (s *Session) mobileEffect(r Request) error {
 		s.mu.Unlock()
 		return errMobile
 	}
+	// A released/promoted epoch is a tombstone. No old command may
+	// detach a subsequently attached ordinary agent.
+	if m.released || m.promoted {
+		ok := r.Revision == m.revision && r.Effect == m.lastEffect
+		s.mu.Unlock()
+		if ok {
+			return nil
+		}
+		return errMobile
+	}
 	// The currently confirmed effect can be replayed; an old revision cannot.
 	if r.Revision == m.revision && r.Effect == m.lastEffect && (!m.closing || r.Action == "close") {
 		s.mu.Unlock()
@@ -215,6 +226,12 @@ func (s *Session) mobileEffect(r Request) error {
 			discard = m.peer
 			m.peer = nil
 			m.closedMobile = true
+			// Both candidates are absent from the forwarding graph. Restore
+			// ordinary parent/IVR signaling, retaining the epoch tombstone.
+			m.released = true
+			s.held = false
+			s.callerSeq.reset = true
+			s.agentSeq = rewriter{}
 		}
 	default:
 		s.mu.Unlock()
@@ -231,7 +248,38 @@ func (s *Session) mobileEffect(r Request) error {
 	return nil
 }
 
+// Legacy control is safe only after the media graph has released both
+// candidates, or promoted the exact system winner after journal commit.
+func (s *Session) mobileBound() bool {
+	return s.mobile != nil && !s.mobile.released && !s.mobile.promoted
+}
+
+func (s *Session) promoteMobileSystem(r Request) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	m := s.mobile
+	if s.closed || m == nil || m.released || m.closing || m.active != "system" || m.peer != nil || m.isolated != "whatsapp" ||
+		r.Epoch != m.epoch || r.Revision != m.revision || r.Endpoint != "system" || r.Candidate != m.system ||
+		r.Action != "promote" || r.Effect != mobileEffectID(m.epoch, m.revision, "promote", "system", m.system) {
+		return errMobile
+	}
+	if m.promoted {
+		if m.lastEffect == r.Effect {
+			return nil
+		}
+		return errMobile
+	}
+	if !connected(s.caller) || !connected(s.agent) {
+		return errMobile
+	}
+	m.promoted = true
+	m.lastEffect = r.Effect
+	return nil
+}
+
 type mobileStatus struct {
+	Released       bool   `json:"released"`
+	Promoted       bool   `json:"promoted"`
 	Caller         string `json:"caller"`
 	SystemAnswered bool   `json:"system_answered"`
 	Epoch          string `json:"epoch"`
@@ -252,11 +300,11 @@ func (s *Session) mobileStatus(r Request) (mobileStatus, error) {
 	if s.closed || m == nil || m.epoch != r.Epoch {
 		return mobileStatus{}, errMobile
 	}
-	result := mobileStatus{Caller: "absent", SystemAnswered: s.agentAnswer != "", Epoch: m.epoch, Revision: m.revision, Isolated: m.isolated, Active: m.active, Closing: m.closing, System: "absent", Whatsapp: "absent", Answered: m.answered, LastEffect: m.lastEffect}
+	result := mobileStatus{Released: m.released, Promoted: m.promoted, Caller: "absent", SystemAnswered: s.agentAnswer != "", Epoch: m.epoch, Revision: m.revision, Isolated: m.isolated, Active: m.active, Closing: m.closing, System: "absent", Whatsapp: "absent", Answered: m.answered, LastEffect: m.lastEffect}
 	if s.caller != nil {
 		result.Caller = s.caller.Connection.ConnectionState().String()
 	}
-	if s.agent != nil {
+	if s.agent != nil && !m.released {
 		result.System = s.agent.Connection.ConnectionState().String()
 	}
 	if m.peer != nil {

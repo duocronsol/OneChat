@@ -83,13 +83,13 @@ func (s *Session) attachRole(peer *media.Peer, role string) {
    if s.closed {s.mu.Unlock();return}
    if (fromCaller && s.caller!=peer)||(role=="system"&&s.agent!=peer)||(role=="whatsapp"&&(s.mobile==nil||s.mobile.peer!=peer)) {s.mu.Unlock();return}
    if fromCaller && strings.EqualFold(mime,"audio/telephone-event") {
-    if digit,ok:=decoder.Decode(pkt.SSRC,pkt.Timestamp,pkt.Payload);ok && s.mobile==nil && s.agent==nil && len(s.digits)<32 {s.digits=append(s.digits,digit)}
+    if digit,ok:=decoder.Decode(pkt.SSRC,pkt.Timestamp,pkt.Payload);ok && !s.mobileBound() && s.agent==nil && len(s.digits)<32 {s.digits=append(s.digits,digit)}
     s.mu.Unlock();continue
    }
    if !strings.EqualFold(mime,webrtc.MimeTypeOpus) || s.held {s.mu.Unlock();continue}
    dst,r:=s.caller,&s.callerSeq
    if fromCaller {dst,r=s.agent,&s.agentSeq}
-   if m:=s.mobile;m!=nil {
+   if m:=s.mobile;s.mobileBound() {
     if m.closing||m.active==""||(!fromCaller&&m.active!=role){s.mu.Unlock();continue}
     if fromCaller&&m.active=="whatsapp"{dst,r=m.peer,&s.mobileSeq}
    }
@@ -110,7 +110,7 @@ func (s *Session) answerScoped(ctx context.Context,cfg media.Config,role,offer s
  s.mu.Lock()
  if s.closed {s.mu.Unlock();return "",errors.New("closed session")}
  if role=="agent" {
-  if m:=s.mobile;m!=nil {
+  if m:=s.mobile;s.mobileBound() {
    if request==nil||request.Epoch!=m.epoch||request.Endpoint!="system"||request.Candidate!=m.system||request.Revision!=0||m.revision!=0||m.closing||m.isolated=="system"||time.Now().Unix()>=m.expires {s.mu.Unlock();return "",errMobile}
   } else if request!=nil{s.mu.Unlock();return "",errMobile}
  }
@@ -148,12 +148,12 @@ func (s *Session) close() {
  if a!=nil {a.Close()};if b!=nil {b.Close()};if mobile!=nil{mobile.Close()}
 }
 func (s *Session) detachAgent() {
- s.mu.Lock();if s.mobile!=nil{s.mu.Unlock();return};s.stopHoldLocked();s.held=s.outbound;p:=s.agent;s.agent=nil;s.agentAnswer="";s.last=time.Now();s.callerSeq.reset=true;s.agentSeq=rewriter{};s.mu.Unlock()
+ s.mu.Lock();if s.mobileBound(){s.mu.Unlock();return};s.stopHoldLocked();s.held=s.outbound;p:=s.agent;s.agent=nil;s.agentAnswer="";s.last=time.Now();s.callerSeq.reset=true;s.agentSeq=rewriter{};s.mu.Unlock()
  if p!=nil {p.Close()}
 }
 func (s *Session) setHold(held bool, frames [][]byte) {
  s.mu.Lock();defer s.mu.Unlock()
- if s.mobile!=nil || s.closed || s.held==held || (s.outbound && !held) {return}
+ if s.mobileBound() || s.closed || s.held==held || (s.outbound && !held) {return}
  s.stopHoldLocked()
  s.callerSeq.reset=true;s.agentSeq.reset=true;s.held=held
  if held && s.caller!=nil && s.agent!=nil && len(frames)>0 {s.startHoldLocked(frames)}

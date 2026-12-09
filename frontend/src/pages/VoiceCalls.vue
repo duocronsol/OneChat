@@ -57,6 +57,7 @@ import InternalDirectory from '@/components/Inbox/InternalDirectory.vue'
 import { useSocket } from '@/data/socket'
 import { embedded } from '@/data/embed'
 import AppHeader from '@/components/Layouts/AppHeader.vue'
+import {useHandsetCall} from '@/composables/useHandsetCall'
 import { useVoiceCall } from '@/composables/useVoiceCall'
 import { useOutboundCall } from '@/composables/useOutboundCall'
 import { useMixedCall } from '@/composables/useMixedCall'
@@ -91,6 +92,7 @@ const queueMetrics = computed(() => {
 })
 function answerLabel(row) {
   if (!row.prepared) return __('Preparing')
+  if (row.mobile_offer && row.can_answer) return __('Answer on browser')
   if (row.reservation_state === 'expired') return __('Offer expired')
   if (row.reservation_state === 'yours') return __('Your connection')
   if (row.reservation_state === 'reserved') return __('Agent connecting')
@@ -109,7 +111,8 @@ const mixed=useMixedCall()
 function canHoldAnswer(row){return !mixed.switching.value&&(canHoldInbound(row)||mixed.canHoldAnswer(row))}
 function holdAndAnswer(row){return mixed.canHoldAnswer(row)?mixed.holdAndAnswer(row):holdInbound(row)}
 const internal=useInternalCall(),outbound=useOutboundCall()
-const localBusy=computed(()=>!!(active.value||busy.value||internal.active.value||internal.busy.value||outbound.active.value||outbound.busy.value))
+const handset=useHandsetCall()
+const localBusy=computed(()=>!!(handset.active.value||active.value||busy.value||internal.active.value||internal.busy.value||outbound.active.value||outbound.busy.value))
 let timer
 let socket
 let alive = true,requesting=false,lastOk=0

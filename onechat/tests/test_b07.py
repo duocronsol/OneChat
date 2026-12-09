@@ -51,6 +51,8 @@ class TestReservations(TestCase):
 		self.stack.enter_context(patch.object(r.frappe, "throw", side_effect=PermissionError))
 		self.stack.enter_context(patch.object(agent, "guard"))
 		self.stack.enter_context(patch.object(agent, "require_visible"))
+		# Legacy fixture represents a parent with no private mobile race.
+		self.stack.enter_context(patch("onechat.calling.mobile_admission.owns_parent", return_value=False))
 		self.stack.enter_context(patch.object(r, "available_agent", return_value=True))
 		self.stack.enter_context(patch.object(ledger, "account_enabled", return_value=True))
 		self.stack.enter_context(patch.object(agent, "account_enabled", return_value=True))

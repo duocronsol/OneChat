@@ -254,10 +254,21 @@ class Transport:
 		return True if row and row.first_agent_at else None
 
 	def unqueue(self):
-		doc = lock(self.name)
-		if not doc or doc.status != "Queued" or doc.first_agent_at:
+		from onechat.calling.mobile_admission import owns_parent
+		until=time.monotonic()+5
+		while True:
+			doc=lock(self.name)
+			if not doc or doc.status!="Queued" or doc.first_agent_at:
+				frappe.db.rollback()
+				return False
+			if not owns_parent(self.name,locking=True):
+				break
+			# Release the call row before waking the agent-lock-first worker.
 			frappe.db.rollback()
-			return False
+			if time.monotonic()>=until:return False
+			from onechat.calling.mobile_runtime import wake
+			wake(self.name)
+			time.sleep(.25)
 		doc.status = "IVR"
 		doc.assign_on_connect = 0
 		doc.queue_team = None

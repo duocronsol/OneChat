@@ -110,7 +110,7 @@ func (p PromptSource) Load(ctx context.Context,prompt string)([][]byte,error){
 
 func (s *Session) startPrompt(source PromptSource,prompt string) error{
  s.mu.Lock()
- if s.mobile!=nil||s.closed||s.caller==nil||s.agent!=nil||s.playState=="playing"{s.mu.Unlock();return errors.New("prompt unavailable")}
+ if s.mobileBound()||s.closed||s.caller==nil||s.agent!=nil||s.playState=="playing"{s.mu.Unlock();return errors.New("prompt unavailable")}
  ctx,cancel:=context.WithCancel(context.Background())
  s.playCancel=cancel;s.playState="playing";s.playGeneration++;generation:=s.playGeneration
  s.mu.Unlock()

@@ -9,6 +9,7 @@
 
       <AppDialogs />
       <ActiveOutboundCall v-if="!embedded && session.user.name !== 'Guest' && session.user.voice_enabled" />
+      <ActiveHandsetCall v-if="!embedded && session.user.name !== 'Guest' && session.user.voice_enabled" />
       <ActiveVoiceCall v-if="!embedded && session.user.name !== 'Guest' && session.user.voice_enabled" />
       <IncomingCallNotice v-if="!embedded && session.user.name !== 'Guest' && session.user.voice_enabled" />
       <template v-if="!embedded && session.user.is_admin">
@@ -34,6 +35,7 @@ import { assistantStatus } from '@/data/assistant'
 import { translate as __ } from '@/translation'
 import AnnouncementPopup from '@/components/Common/AnnouncementPopup.vue'
 import AssistantLauncher from '@/components/Common/AssistantLauncher.vue'
+import ActiveHandsetCall from '@/components/Common/ActiveHandsetCall.vue'
 import ActiveVoiceCall from '@/components/Common/ActiveVoiceCall.vue'
 import ActiveOutboundCall from '@/components/Common/ActiveOutboundCall.vue'
 import IncomingCallNotice from '@/components/Common/IncomingCallNotice.vue'

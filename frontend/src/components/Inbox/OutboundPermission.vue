@@ -62,6 +62,7 @@ import { Badge, Button, ErrorMessage, FormControl, call } from 'frappe-ui'
 import ResponsiveDialog from '@/components/Common/ResponsiveDialog.vue'
 import { translate as __ } from '@/translation'
 import { useOutboundCall } from '@/composables/useOutboundCall'
+import {useHandsetCall} from '@/composables/useHandsetCall'
 import { useVoiceCall } from '@/composables/useVoiceCall'
 import { useMixedCall } from '@/composables/useMixedCall'
 import { useInternalCall } from '@/composables/useInternalCall'
@@ -71,7 +72,8 @@ const open=ref(false),loading=ref(false),result=ref(null),error=ref('')
 let generation=0
 const dialing=ref(false),outbound=useOutboundCall(),sending=ref(false),notice=ref('')
 const inbound=useVoiceCall(),mixed=useMixedCall(),internal=useInternalCall()
-const localCallBusy=computed(()=>!!(inbound.active.value||inbound.background.value||inbound.busy.value||outbound.active.value||outbound.busy.value||internal.active.value||internal.busy.value||mixed.switching.value))
+const handset=useHandsetCall()
+const localCallBusy=computed(()=>!!(handset.active.value||inbound.active.value||inbound.background.value||inbound.busy.value||outbound.active.value||outbound.busy.value||internal.active.value||internal.busy.value||mixed.switching.value))
 const holdDialReady=computed(()=>mixed.canHoldDial(props.contact,result.value))
 const fallbackTeam=ref(''),selectedTemplate=ref(''),invitation=ref(null),recipient=ref(''),ttl=ref('30'),inviteMode=ref('native'),inviting=ref(false)
 const inviteBody=ref(__('Please tap the button below to speak with our team.'))

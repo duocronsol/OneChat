@@ -61,7 +61,7 @@ def accept_change(value, waba_id, raw, header):
 	calls=calls if isinstance(calls,list) else []
 	if value.get("statuses") or any(isinstance(row,dict) and row.get("direction")=="BUSINESS_INITIATED" for row in calls):
 		from onechat.calling.outbound_attempts import record_change
-		record_change(account.name,phone,value)
+		record_change(account.name,phone,value,verified_business_id=str(waba_id))
 	inbound={**value,"calls":[row for row in calls if isinstance(row,dict) and row.get("direction")!="BUSINESS_INITIATED"]}
 	for event in normalize({"field": "calls", "value": inbound}, phone):
 		if event.direction != "USER_INITIATED":

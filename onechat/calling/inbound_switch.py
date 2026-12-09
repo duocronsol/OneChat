@@ -38,6 +38,8 @@ def active(user):
     return frappe.db.sql("select name from `tabOneChat Voice Call` where agent=%s and status in ('Connected','Held') order by name for update",(user,))
 
 def other_conflict(user,exclude,now,exclude_outbound=None):
+    from onechat.calling.mobile_admission import busy
+    if busy(user,locking=True):return True
     if frappe.db.sql("""select name from `tabOneChat Voice Call`
         where reservation_owner=%s and reservation_until>%s and status in ('Ringing','Queued')
         and (answer_deadline is null or answer_deadline>%s) and name!=%s for update""",(user,now,now,exclude)):

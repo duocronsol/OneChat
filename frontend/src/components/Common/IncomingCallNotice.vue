@@ -21,6 +21,7 @@ import { computed, onMounted, onBeforeUnmount, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { Button, ErrorMessage, call } from 'frappe-ui'
 import QueueRedirectDialog from '@/components/Common/QueueRedirectDialog.vue'
+import {useHandsetCall} from '@/composables/useHandsetCall'
 import { useVoiceCall } from '@/composables/useVoiceCall'
 import { useOutboundCall } from '@/composables/useOutboundCall'
 import { useMixedCall } from '@/composables/useMixedCall'
@@ -41,7 +42,8 @@ const mixed=useMixedCall()
 function canHoldAnswer(row){return !mixed.switching.value&&(canHoldInbound(row)||mixed.canHoldAnswer(row))}
 function holdAndAnswer(row){return mixed.canHoldAnswer(row)?mixed.holdAndAnswer(row):holdInbound(row)}
 const internal=useInternalCall(),outbound=useOutboundCall()
-const localBusy=computed(()=>!!(active.value||busy.value||internal.active.value||internal.busy.value||outbound.active.value||outbound.busy.value))
+const handset=useHandsetCall()
+const localBusy=computed(()=>!!(handset.active.value||active.value||busy.value||internal.active.value||internal.busy.value||outbound.active.value||outbound.busy.value))
 const waiting=computed(()=>waitingOnly(incoming.value,localBusy.value))
 let alive = true
 let loading = false,lastOk=0
@@ -76,13 +78,14 @@ async function refresh() {
   try {
     const result = await call('onechat.calling.agent.calls')
     if (alive) {
+      handset.acceptSnapshot(result.handset_calls)
       const rows = result.enabled ? waitingCalls(result.rows) : []
       queueRows.value=rows
       count.value = rows.length
       if (incoming.value?.name !== rows[0]?.name) error.value = ''
       const next=rows[0]||null;lastOk=Date.now();if(!sameSnapshot(incoming.value,next))incoming.value=next
     }
-  } catch(e) { if (alive&&(accessFailure(e)||Date.now()-lastOk>12000)) { count.value = 0; incoming.value = null;queueRows.value=[] } }
+  } catch(e) { handset.unavailable();if (alive&&(accessFailure(e)||Date.now()-lastOk>12000)) { count.value = 0; incoming.value = null;queueRows.value=[] } }
   finally { loading = false }
 }
 async function accept() {
