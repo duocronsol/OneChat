@@ -46,6 +46,7 @@ type Server struct {
  MobilePilot bool
  HandoffPilot bool
  InternalPilot bool
+ AttendedPilot bool
  mu sync.Mutex
  sessions map[sessionKey]*Session
  // Recently closed IDs prevent stale connect retries resurrecting a call.
@@ -57,7 +58,7 @@ func (s *Server) Sweep(now time.Time) {
  s.mu.Lock()
  for k,v:=range s.ended {if !v.After(now){delete(s.ended,k)}}
  for k,v:=range s.sessions {
-  v.mu.Lock();expiredPeers=append(expiredPeers,v.expireMobileLocked(now)...);expired:=now.Sub(v.created)>2*time.Hour || (v.agent==nil && (v.mobile==nil||v.mobile.active!="whatsapp") && now.Sub(v.last)>3*time.Minute) || (v.caller==nil && now.Sub(v.last)>time.Minute);v.mu.Unlock()
+  v.mu.Lock();expiredPeers=append(expiredPeers,v.expireMobileLocked(now)...);expiredPeers=append(expiredPeers,v.expireAttendedLocked(now));expired:=now.Sub(v.created)>2*time.Hour || (v.agent==nil && (v.mobile==nil||v.mobile.active!="whatsapp") && now.Sub(v.last)>3*time.Minute) || (v.caller==nil && now.Sub(v.last)>time.Minute);v.mu.Unlock()
   if expired {v.mu.Lock();v.closed=true;v.mu.Unlock();delete(s.sessions,k);s.ended[k]=now.Add(10*time.Minute);closing=append(closing,v)}
  }
  s.mu.Unlock()
@@ -72,7 +73,7 @@ func (s *Server) Close() {
 // capacity slot for its entire parent lifetime.
 func (s *Server) usedLocked()int {
  used:=len(s.sessions)
- for _,v:=range s.sessions{v.mu.Lock();if v.mobileBound(){used++};v.mu.Unlock()}
+ for _,v:=range s.sessions{v.mu.Lock();if v.mobileBound(){used++};if v.attendedBound(){used++};v.mu.Unlock()}
  return used
 }
 func (s *Server) bindMobile(r Request)error{
@@ -123,9 +124,10 @@ func (s *Server) ServeHTTP(w http.ResponseWriter,r *http.Request) {
  if req.Op=="capabilities" {
   if req.SDP!=""||req.Prompt!=""||len(req.Prompts)!=0{write(w,400,map[string]string{"error":"invalid capability check"});return}
   s.mu.Lock();used:=s.usedLocked();limit:=s.MaxSessions;s.mu.Unlock();if limit<=0{limit=16}
-  write(w,200,map[string]any{"outbound":true,"used":used,"limit":limit,"mobile_pilot":s.MobilePilot,"handoff_pilot":s.MobilePilot&&s.HandoffPilot,"internal_anchor_pilot":s.InternalPilot});return
+  write(w,200,map[string]any{"outbound":true,"used":used,"limit":limit,"mobile_pilot":s.MobilePilot,"handoff_pilot":s.MobilePilot&&s.HandoffPilot,"internal_anchor_pilot":s.InternalPilot,"attended_pilot":s.AttendedPilot});return
  }
  if req.Account=="onechat-internal" || strings.HasPrefix(req.Op,"internal_"){s.serveInternal(w,r,req);return}
+ if strings.HasPrefix(req.Op,"attended_"){s.serveAttended(w,r,req);return}
  if strings.HasPrefix(req.Op,"handoff_"){s.serveHandoff(w,r,req);return}
  if req.Source!=""||req.PreviousEpoch!=""||req.PreviousRevision!=0{write(w,400,map[string]string{"error":"unexpected handoff scope"});return}
  if req.Op=="mobile_probe" {
@@ -160,7 +162,7 @@ func (s *Server) ServeHTTP(w http.ResponseWriter,r *http.Request) {
  }
  v,err:=s.get(req,req.Op=="caller_offer"||req.Op=="outbound_offer")
  if err!=nil{write(w,409,map[string]string{"error":"session unavailable"});return}
- v.mu.Lock();mobileBound:=v.mobileBound();v.mu.Unlock()
+ v.mu.Lock();mobileBound:=v.mobileBound()||v.attendedBound();v.mu.Unlock()
  if mobileBound && (req.Op=="hold"||req.Op=="resume"||req.Op=="detach_agent"||req.Op=="play"||req.Op=="outbound_enable"){
   write(w,409,map[string]string{"error":"mobile race control required"});return
  }

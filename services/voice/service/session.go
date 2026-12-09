@@ -36,6 +36,8 @@ type Session struct {
  callerSeq,agentSeq,mobileSeq rewriter
  mobile *mobileRace
  handoffEpochs map[string]bool
+ attended *attendedTransfer
+ attendedEpochs map[string]bool
 }
 
 // Rewrite each outgoing RTP stream continuously across track changes.
@@ -82,6 +84,7 @@ func (s *Session) attachRole(peer *media.Peer, role string) {
    }
    s.mu.Lock()
    if s.closed {s.mu.Unlock();return}
+   if role=="system"&&s.attendedBound()&&s.attended.peer==peer {s.mu.Unlock();continue}
    if (fromCaller && s.caller!=peer)||(role=="system"&&s.agent!=peer)||(role=="whatsapp"&&(s.mobile==nil||s.mobile.peer!=peer)) {s.mu.Unlock();return}
    if fromCaller && strings.EqualFold(mime,"audio/telephone-event") {
     if digit,ok:=decoder.Decode(pkt.SSRC,pkt.Timestamp,pkt.Payload);ok && !s.mobileBound() && s.agent==nil && len(s.digits)<32 {s.digits=append(s.digits,digit)}
@@ -144,17 +147,18 @@ func (s *Session) answerScoped(ctx context.Context,cfg media.Config,role,offer s
 func (s *Session) close() {
  s.mu.Lock()
  s.closed=true;s.stopHoldLocked();s.stopPromptLocked(); a,b:=s.caller,s.agent;s.caller=nil;s.agent=nil;s.digits=nil
+ var attended *media.Peer;if s.attended!=nil{attended=s.attended.peer;s.attended.peer=nil}
  var mobile *media.Peer;if s.mobile!=nil{mobile=s.mobile.peer;s.mobile.peer=nil;s.mobile.active="";s.mobile.closing=true}
  s.mu.Unlock()
- if a!=nil {a.Close()};if b!=nil {b.Close()};if mobile!=nil{mobile.Close()}
+ if a!=nil {a.Close()};if b!=nil {b.Close()};if mobile!=nil{mobile.Close()};if attended!=nil{attended.Close()}
 }
 func (s *Session) detachAgent() {
- s.mu.Lock();if s.mobileBound(){s.mu.Unlock();return};s.stopHoldLocked();s.held=s.outbound;p:=s.agent;s.agent=nil;s.agentAnswer="";s.last=time.Now();s.callerSeq.reset=true;s.agentSeq=rewriter{};s.mu.Unlock()
+ s.mu.Lock();if s.mobileBound()||s.attendedBound(){s.mu.Unlock();return};s.stopHoldLocked();s.held=s.outbound;p:=s.agent;s.agent=nil;s.agentAnswer="";s.last=time.Now();s.callerSeq.reset=true;s.agentSeq=rewriter{};s.mu.Unlock()
  if p!=nil {p.Close()}
 }
 func (s *Session) setHold(held bool, frames [][]byte) {
  s.mu.Lock();defer s.mu.Unlock()
- if s.mobileBound() || s.closed || s.held==held || (s.outbound && !held) {return}
+ if s.mobileBound() || s.attendedBound() || s.closed || s.held==held || (s.outbound && !held) {return}
  s.stopHoldLocked()
  s.callerSeq.reset=true;s.agentSeq.reset=true;s.held=held
  if held && s.caller!=nil && s.agent!=nil && len(frames)>0 {s.startHoldLocked(frames)}

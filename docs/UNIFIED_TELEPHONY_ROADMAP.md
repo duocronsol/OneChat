@@ -333,3 +333,12 @@ All remain off by default. Local signed RTP and race tests, isolated schema and
 database tests including actual inbound reserve/answer/swap, and frontend build
 passed. Incoming internal waiting on an occupied agent, attended transfer and
 conference remain distinct work; real-device/Meta qualification is outstanding.
+
+TEL-33 draft: private, signed, bounded attended-transfer media primitive.
+A held inbound customer stays connected to the original media session while
+a candidate receiving browser negotiates in isolation. Exact epoch and
+effect commit switches RTP atomically; cancellation and expiry preserve the
+source. No production launcher activation. This is not yet a complete
+attended-transfer feature: the durable Frappe consultation/authorization
+coordinator, target consent, browser workflow, recovery and live UAT are
+still required. Conference mixing and participant orchestration remain open.

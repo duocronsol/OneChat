@@ -17,7 +17,7 @@ const maxHandoffs = 8
 func (s *Session) beginHandoff(r Request, source, previousEpoch string, previousRevision int) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if !validMobileBind(r, time.Now().Unix()) || s.closed || s.outbound || s.held || !connected(s.caller) {
+	if !validMobileBind(r, time.Now().Unix()) || s.closed || s.outbound || s.attendedBound() || s.held || !connected(s.caller) {
 		return errMobile
 	}
 	if source != "system" && source != "whatsapp" {
