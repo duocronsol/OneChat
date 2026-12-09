@@ -20,6 +20,7 @@ export_python_type_annotations = True
 onechat_integrations = [
 	"onechat.integrations.erpnext.spec",
 	"onechat.integrations.helpdesk.spec",
+	"onechat.integrations.order_desk_preview.spec",
 	"onechat.integrations.frappe_crm.spec",
 	"onechat.integrations.extras.payments_spec",
 	"onechat.integrations.extras.assistant_spec",
