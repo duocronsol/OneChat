@@ -33,7 +33,7 @@ def run():
         name=e.key(a,account)
         frappe.db.set_value(e.DOCTYPE,name,{"state":"Verified","verified_at":now_datetime(),"proof_business_id":waba,"revision":2})
         prefs={**p.DEFAULT,"handoff_requested":True,"default_mode":"parallel"}
-        names=[secrets.token_hex(32) for _ in range(3)]
+        names=[ledger.call_key(account,tag+str(i)) for i in range(5)]
         now=now_datetime()
         for i,parent in enumerate(names):
             insert(ledger.CALL,parent,call_key=parent,account=account,call_id=tag+str(i),phone_id=phone,peer="12025550188",contact=contact,status="Queued",prepared=1,provider_accepted=1,queue_user=a,queue_since=now,started_at=now,answer_deadline=add_to_date(now,seconds=90),queue_source="IVR")
@@ -143,6 +143,77 @@ def run():
                 assert expired.phase=="closing" and head["op"]=="close"
                 assert s.acknowledge(parent,a,state.epoch,1,rows[1]["id"],confirmed=True,authorized=True)[0]==expired
             print("Revoked consent prevents activation; expired selection supersedes pending activation PASS")
+            while rows:
+                expired,rows=s.locked(parent,a)[1:]
+                if rows:
+                    expired,rows=s.acknowledge(parent,a,expired.epoch,expired.revision,rows[0]["id"],confirmed=True)
+            # Actual runtime methods on real isolated rows, with external I/O mocked.
+            from onechat.calling import mobile_runtime as runtime,mobile_browser as browser,mobile_media as media,mobile_controls as controls
+            from onechat.calling.outbound_events import Event
+            from contextlib import ExitStack
+            token="d"*64
+            with ExitStack() as stack:
+                for obj,attr,value in ((provider,"enabled",True),(runtime,"enabled",True),(executor,"pilot_enabled",True),(executor,"available",True),(provider.readiness,"provider_check",{"can_call":True}),(media,"execute_effect",True),(media,"promote_system",True)):
+                    stack.enter_context(patch.object(obj,attr,return_value=value))
+                stack.enter_context(patch.object(frappe,"enqueue"))
+                stack.enter_context(patch.object(frappe,"publish_realtime"))
+                status=stack.enter_context(patch.object(media,"status"))
+                dispatch=stack.enter_context(patch.object(provider,"dispatch",side_effect=AssertionError("Unexpected provider dispatch")))
+                def proof_for(state,**fields):
+                    return dict(dict(epoch=state.epoch,revision=0,closing=False,active="",caller="connected",system="connected",system_answered=True,whatsapp="connected",answered=True),**fields)
+                parent=names[3]
+                state,_=s.begin(parent,a,account,4,7,**flags)
+                candidate=provider.reserve(parent,a,state.epoch)
+                assert media.session_identity(frappe.local.site,phone,parent)==tag+"3"
+                assert browser.reserve(parent,token)["seconds"]>0
+                deny(lambda:browser.reserve(parent,"e"*64))
+                status.return_value=proof_for(state)
+                assert runtime.step(parent)=="selected"
+                state=s.locked(parent,a)[1]
+                assert state.selected=="system"
+                assert runtime.step(parent)=="selected"
+                status.return_value=proof_for(state,revision=state.revision,isolated="whatsapp",whatsapp="absent")
+                assert runtime.step(parent)=="projected"
+                assert frappe.db.get_value(ledger.CALL,parent,"status")=="Connected"
+                assert runtime.step(parent)=="retired"
+                assert runtime.step(parent)=="closed"
+                assert browser.poll(parent,token)["status"]=="connected"
+                assert frappe.db.get_value(provider.DOCTYPE,candidate,"status")=="Closed"
+                dispatch.assert_not_called()
+                frappe.db.set_value(ledger.CALL,parent,"status","Completed")
+                print("Runtime real DB browser win, exclusive token, parent projection, promotion and provider cancellation PASS")
+                parent=names[4]
+                state,_=s.begin(parent,a,account,4,7,**flags)
+                candidate=provider.reserve(parent,a,state.epoch)
+                pid="wacid."+tag+"-handset"
+                frappe.db.set_value(provider.DOCTYPE,candidate,{"status":"Connecting","accepted":1,"answer_applied":1,"provider_id":pid,"provider_key":provider.provider_key(account,phone,pid)})
+                status.return_value=proof_for(state,system="absent",system_answered=False)
+                assert runtime.step(parent)=="selected"
+                state=s.locked(parent,a)[1]
+                assert state.selected=="whatsapp"
+                assert runtime.step(parent)=="selected"
+                status.return_value=proof_for(state,revision=state.revision,isolated="system",system="absent",system_answered=False)
+                assert runtime.step(parent)=="projected"
+                state=s.locked(parent,a)[1]
+                status.return_value=proof_for(state,revision=state.revision,isolated="system",system="absent",system_answered=False,active="whatsapp")
+                assert runtime.step(parent)=="active"
+                assert frappe.db.get_value(ledger.CALL,parent,"agent")==a
+                visible_rows=controls.rows(a)
+                assert len(visible_rows)==1 and visible_rows[0]["name"]==parent and visible_rows[0]["status"]=="Connected"
+                assert set(visible_rows[0])=={"name","contact","account","status","started_at"}
+                assert not controls.rows(b)
+                deny(lambda:controls.end(parent,"NO"))
+                frappe.set_user(b)
+                deny(lambda:controls.end(parent,"END"))
+                frappe.set_user(a)
+                assert controls.end(parent,"END")=={"status":"Ending"}
+                assert controls.rows(a)[0]["status"]=="Ending"
+                assert provider.route(account,phone,Event(pid,"ended","12025550101",candidate),business_id=waba)
+                assert runtime.step(parent)=="closing"
+                assert runtime.step(parent)=="released"
+                assert runtime.step(parent)=="closed"
+                assert frappe.db.get_value(ledger.CALL,parent,"status")=="Completed"
+                print("Runtime real DB handset win, parent heartbeat and exact terminal cleanup PASS")
     finally:
         frappe.set_user("Administrator");frappe.db.rollback()
     assert all(frappe.db.count(dt)==n for dt,n in counts.items())

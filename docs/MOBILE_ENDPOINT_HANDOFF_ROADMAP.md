@@ -224,3 +224,18 @@ Acceptance gates before a controlled pilot:
 P1/P2 remain: strict handset-only routing qualification, active-call
 make-before-break handoff, internal/external switching, attended transfer,
 conference, full softphone controls and operational UX.
+
+### P0 runtime closeout (2026-12-09)
+The earlier blocked integrated database test has been replaced by actual
+runtime sequences in the existing disposable DB fixture, using real ledger
+keys, exact authorization and mocked external I/O. Both browser and handset
+winner publication/cleanup passed. Provider preparation and arbitration now
+use independent queues. Register with the dry-run-first
+tools/configure_voice_queues.py --action register --mobile-workers N
+helper; this registers both mobile queues, not an activation or a process
+start. Host deployment must independently provision and verify dedicated
+consumers. Preserve the five-second IVR release allowance and actual
+signed media proof. Owner handset status/termination is available in the
+existing call list and global handset card. No personal number or provider
+identifier is exposed. All pilot gates stay off until real Meta/context
+approval, handset and load acceptance. No P1 media switch is claimed.

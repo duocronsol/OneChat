@@ -59,6 +59,10 @@ def finish(doc):
             from onechat.calling.notify import incoming
             incoming(parent)
             return
+        # The running IVR or invitation worker owns the no-answer edge.
+        # It may still be waiting for the signed media release.
+        if parent.queue_source in ("IVR","Invitation") and not parent.first_agent_at:
+            return
         parent.status="Missed"
     else:return
     parent.ended_at=now_datetime()

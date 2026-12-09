@@ -25,7 +25,7 @@ class RuntimeTests(unittest.TestCase):
         self.stack.enter_context(patch.object(rt.store,"schedule_for",return_value=schedule.Schedule.plan("parallel",100,145)))
         self.browser=self.stack.enter_context(patch.object(rt.browser,"select_ready",return_value=False))
         self.provider=self.stack.enter_context(patch.object(rt.provider,"lock",side_effect=lambda *a:(self.leg,self.doc,self.state)))
-        self.dispatch=self.stack.enter_context(patch.object(rt.provider,"dispatch",return_value="Dialing"))
+        self.dispatch=self.stack.enter_context(patch.object(rt,"enqueue_dispatch",return_value="scheduled"))
         self.select=self.stack.enter_context(patch.object(rt.provider,"select_ready",return_value=False))
         self.stage=self.stack.enter_context(patch.object(rt.store,"stage"))
     def test_browser_readiness_precedes_delayed_dispatch(self):

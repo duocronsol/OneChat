@@ -16,6 +16,7 @@ from onechat.calling.mobile_ring_schedule import Schedule
 
 DOCTYPE="OneChat Mobile Call Race"
 MAX_JSON=4096
+IVR_CLEANUP_SECONDS=5
 
 def deny():
     frappe.throw(_("Mobile call arbitration is unavailable."),frappe.PermissionError)
@@ -140,7 +141,8 @@ def begin(parent,agent,account,endpoint_revision,policy_revision,*,provider_conf
         deny()
     now=int(time.time())
     remaining=int((get_datetime(call.answer_deadline)-now_datetime()).total_seconds())
-    if remaining<1:deny()
+    remaining-=IVR_CLEANUP_SECONDS
+    if remaining<5:deny()
     from onechat.calling.mobile_readiness import scope as endpoint_scope
     value,_=endpoint_scope(agent,account,endpoint_revision)
     if not value or value[4]!=policy_revision:deny()

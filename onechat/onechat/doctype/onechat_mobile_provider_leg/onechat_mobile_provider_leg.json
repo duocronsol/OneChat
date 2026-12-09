@@ -143,7 +143,7 @@
    "read_only": 1,
    "hidden": 1,
    "no_copy": 1,
-   "options": "Reserved\nDispatching\nDialing\nRinging\nConnecting\nEnding\nUnknown\nClosed",
+   "options": "Reserved\nPreparing\nDispatching\nDialing\nRinging\nConnecting\nEnding\nUnknown\nClosed",
    "search_index": 1
   },
   {

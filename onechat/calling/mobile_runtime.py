@@ -12,6 +12,7 @@ from onechat.calling import mobile_provider as provider,mobile_race_store as sto
 from onechat.calling.signaling import SignalError
 
 QUEUE="onechat_voice_mobile"
+DISPATCH_QUEUE="onechat_voice_mobile_dispatch"
 LIMIT=64
 
 def configured():
@@ -23,7 +24,7 @@ def enabled(account=None):
 def queue_ready():
     try:
         from frappe.utils.background_jobs import get_queue,get_workers
-        return bool(get_workers(queue=get_queue(QUEUE)))
+        return all(get_workers(queue=get_queue(name)) for name in (QUEUE,DISPATCH_QUEUE))
     except Exception:return False
 
 def enqueue(name):
@@ -137,11 +138,29 @@ def step(name):
     leg,_,_=loaded
     if leg.status=="Reserved":
         if store.schedule_for(doc,state).mobile_allowed(state,int(time.time())):
-            provider.dispatch(leg.name)
+            enqueue_dispatch(leg.name)
             return "offering"
     elif leg.status=="Connecting":
         if provider.select_ready(leg.name):return "selected"
     return "offering"
+
+def enqueue_dispatch(candidate):
+    # Independent dedicated worker prevents a slow permission/ICE call
+    # from monopolizing the short arbitration loop.
+    return frappe.enqueue("onechat.calling.mobile_runtime.dispatch_job",candidate=candidate,
+        queue=DISPATCH_QUEUE,timeout=150,job_id="onechat-mobile-dispatch-"+candidate,
+        deduplicate=True,enqueue_after_commit=True)
+
+def dispatch_job(candidate):
+    from onechat.calling.mobile_race import key
+    if not key(candidate) or not enabled():return
+    try:
+        provider.dispatch(candidate)
+        parent_name=frappe.db.get_value(provider.DOCTYPE,candidate,"parent_call")
+        if parent_name:wake(parent_name)
+        frappe.db.commit()
+    except Exception:
+        frappe.db.rollback()
 
 def run(name):
     """Dedicated worker. Release locks after every durable transition."""

@@ -96,13 +96,13 @@ class LifecycleTests(unittest.TestCase):
             x.enter_context(patch.object(p.store,"schedule_for",return_value=Row(mobile_allowed=lambda *args:True)))
             x.enter_context(patch.object(p,"save"))
             x.enter_context(patch.object(p,"deadline"))
-            x.enter_context(patch.object(p.frappe,"db",Row(commit=commit)))
+            x.enter_context(patch.object(p.frappe,"db",Row(commit=commit,rollback=lambda:None)))
             x.enter_context(patch("onechat.whatsapp.accounts.graph",side_effect=send))
             self.assertEqual(p.dispatch(leg.name),"Unknown")
             self.assertEqual(leg.status,"Unknown")
             self.assertEqual(p.dispatch(leg.name),"Unknown")
             fake_graph.assert_called_once()
-            self.assertEqual(events,[("commit","Dispatching"),("fake_send","Dispatching")])
+            self.assertEqual(events,[("commit","Preparing"),("commit","Preparing"),("commit","Dispatching"),("fake_send","Dispatching")])
     def test_denied_permission_does_not_claim_or_send(self):
         from contextlib import ExitStack
         from unittest.mock import Mock
@@ -116,12 +116,32 @@ class LifecycleTests(unittest.TestCase):
             x.enter_context(patch.object(p.frappe,"local",Row(site="isolated.local")))
             x.enter_context(patch.object(p.store,"schedule_for",return_value=Row(mobile_allowed=lambda *args:True)))
             x.enter_context(patch.object(p,"save"))
-            x.enter_context(patch.object(p.frappe,"db",Row(commit=commit)))
+            x.enter_context(patch.object(p.frappe,"db",Row(commit=commit,rollback=lambda:None)))
             x.enter_context(patch("onechat.whatsapp.accounts.graph",fake_graph))
             self.assertEqual(p.dispatch(leg.name),"Closed")
             self.assertEqual(leg.failure_stage,"permission")
-            fake_graph.assert_not_called();commit.assert_not_called()
+            fake_graph.assert_not_called();commit.assert_called_once()
             p.media.bind.assert_not_called()
+    def test_browser_winner_while_permission_get_is_in_flight_never_sends(self):
+        from contextlib import ExitStack
+        from unittest.mock import Mock
+        leg,doc,state=self.fixture()
+        selected,_=state.select("system",state.system,int(p.time.time()),authenticated=True,media_ready=True,authorized=True)
+        account=Row(name="account",phone_id="123",business_id="456")
+        db=Row(commit=Mock(),rollback=Mock())
+        with ExitStack() as x:
+            for target,attr,value in [(p,"enabled",True),(p.executor,"available",True),(p,"expired",False),(p,"identity",(account,"12025550101")),(p.readiness,"provider_check",{"can_call":True})]:
+                x.enter_context(patch.object(target,attr,return_value=value))
+            x.enter_context(patch.object(p,"lock",side_effect=[(leg,doc,state),(leg,doc,selected)]))
+            x.enter_context(patch.object(p.store,"schedule_for",return_value=Row(mobile_allowed=lambda *args:True)))
+            x.enter_context(patch.object(p,"save"))
+            x.enter_context(patch.object(p.frappe,"db",db))
+            bind=x.enter_context(patch.object(p.media,"bind"))
+            send=x.enter_context(patch("onechat.whatsapp.accounts.graph"))
+            self.assertEqual(p.dispatch(leg.name),"Closed")
+            self.assertEqual(db.commit.call_count,1)
+            bind.assert_not_called();send.assert_not_called()
+
     def test_callback_scope_and_no_unbound_destination(self):
         from unittest.mock import Mock
         leg,doc,s=self.fixture()

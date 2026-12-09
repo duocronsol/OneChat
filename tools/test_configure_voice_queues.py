@@ -24,6 +24,14 @@ class TestVoiceQueueConfiguration(unittest.TestCase):
             with self.assertRaises(ValueError):q.plan(initial,"register",ivr=invalid)
         with self.assertRaises(ValueError):q.plan(initial,"enable",prepare=2)
 
+    def test_mobile_registration_is_explicit_and_preserves_existing(self):
+        self.assertNotIn("onechat_voice_mobile",q.plan({},"register")["workers"])
+        value=q.plan({},"register",mobile=3)
+        self.assertEqual(value["workers"]["onechat_voice_mobile"],{"timeout":150,"background_workers":3})
+        self.assertEqual(value["workers"]["onechat_voice_mobile_dispatch"],{"timeout":150,"background_workers":3})
+        self.assertEqual(q.plan(value,"register"),value)
+        with self.assertRaises(ValueError):q.plan({},"enable",mobile=2)
+
     def test_conflicting_queue_refused(self):
         with self.assertRaises(ValueError):
             q.plan({"workers": {"onechat_voice_prepare": {"timeout": 5}}}, "register")

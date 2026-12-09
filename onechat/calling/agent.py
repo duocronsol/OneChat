@@ -109,7 +109,11 @@ def calls(contact=None):
 		item["remaining_seconds"] = max(0, int((get_datetime(row.answer_deadline)-now).total_seconds())) if row.status in reservations.WAITING and row.answer_deadline else None
 		item["wait_seconds"] = max(0, int((now - get_datetime(row.queue_since or row.started_at)).total_seconds())) if row.status in reservations.WAITING and (row.queue_since or row.started_at) else None
 		out.append(item)
-	return {"enabled": enabled(), "rows": out}
+	result={"enabled":enabled(),"rows":out}
+	if frappe.conf.get("onechat_mobile_runtime_pilot") is True or frappe.conf.get("onechat_mobile_dedicated_workers") is True:
+		from onechat.calling.mobile_controls import rows as mobile_rows
+		result["handset_calls"]=mobile_rows(frappe.session.user)
+	return result
 
 
 def account_for(doc):
@@ -225,6 +229,8 @@ def command(name: str, op: str, device_token: str | None = None):
 	require_visible(doc)
 	if doc.agent != frappe.session.user:
 		frappe.throw(_("Only the connected agent can control this call."), frappe.PermissionError)
+	from onechat.calling.mobile_admission import require_legacy_parent
+	require_legacy_parent(name)
 	inbound_switch.check_token(doc,device_token)
 	if doc.status in FINAL:
 		return public(doc)
@@ -266,6 +272,8 @@ def heartbeat(name: str, device_token: str | None = None):
 	require_visible(doc)
 	if doc.agent != frappe.session.user:
 		frappe.throw(_("Only the connected agent can refresh this call."), frappe.PermissionError)
+	from onechat.calling.mobile_admission import require_legacy_parent
+	require_legacy_parent(name)
 	from onechat.calling.inbound_switch import check_token
 	check_token(doc,device_token)
 	if doc.status in ("Connected", "Held"):
