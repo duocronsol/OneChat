@@ -33,7 +33,7 @@ def run():
         name=e.key(a,account)
         frappe.db.set_value(e.DOCTYPE,name,{"state":"Verified","verified_at":now_datetime(),"proof_business_id":waba,"revision":2})
         prefs={**p.DEFAULT,"handoff_requested":True,"default_mode":"parallel"}
-        names=[ledger.call_key(account,tag+str(i)) for i in range(5)]
+        names=[ledger.call_key(account,tag+str(i)) for i in range(6)]
         now=now_datetime()
         for i,parent in enumerate(names):
             insert(ledger.CALL,parent,call_key=parent,account=account,call_id=tag+str(i),phone_id=phone,peer="12025550188",contact=contact,status="Queued",prepared=1,provider_accepted=1,queue_user=a,queue_since=now,started_at=now,answer_deadline=add_to_date(now,seconds=90),queue_source="IVR")
@@ -214,6 +214,26 @@ def run():
                 assert runtime.step(parent)=="closed"
                 assert frappe.db.get_value(ledger.CALL,parent,"status")=="Completed"
                 print("Runtime real DB handset win, parent heartbeat and exact terminal cleanup PASS")
+                from onechat.calling import mobile_route_policy as routing,mobile_operations as operations
+                strict_prefs={**prefs,"default_mode":"whatsapp_only","allow_system_fallback":True}
+                parent=names[5]
+                with patch.object(p,"read",return_value=(strict_prefs,8)),patch.object(routing,"enabled",return_value=True):
+                    call=frappe.get_doc(ledger.CALL,parent)
+                    decision=routing.strict(call)
+                    assert decision and not routing.legacy_allowed(call)
+                    # Preserve the fixture transaction; the helper still uses real row locks and writes.
+                    with patch.object(frappe.db,"rollback"),patch.object(frappe.db,"commit"),patch.object(provider.readiness,"provider_check",return_value={"can_call":False}):
+                        assert not runtime.start(parent)
+                    call.reload()
+                    assert routing.legacy_allowed(call)
+                    assert not frappe.db.exists(s.DOCTYPE,parent)
+                    call.queue_since=add_to_date(now,seconds=1)
+                    assert not routing.legacy_allowed(call)
+                with patch.object(operations,"workers",return_value=None),patch("onechat.calling.settings.guard"),patch.object(executor,"available",return_value=True):
+                    snapshot=operations.summary(account)
+                    assert snapshot["race_counts"]["closed"]>=2
+                    assert not snapshot["live_acceptance_confirmed"]
+                print("Runtime strict handset preflight failure releases only exact authorized browser fallback; scoped operations aggregate PASS")
     finally:
         frappe.set_user("Administrator");frappe.db.rollback()
     assert all(frappe.db.count(dt)==n for dt,n in counts.items())

@@ -239,3 +239,6 @@ signed media proof. Owner handset status/termination is available in the
 existing call list and global handset card. No personal number or provider
 identifier is exposed. All pilot gates stay off until real Meta/context
 approval, handset and load acceptance. No P1 media switch is claimed.
+
+### TEL-36 increment — strict handset-only direct offers (2026-12-09)
+The `onechat_mobile_whatsapp_only_pilot` flag is a separate default-off gate for existing direct customer routing. A provider preflight failure grants ordinary browser fallback only when the saved policy allows it and the locked queue offer still matches the original policy/endpoint revisions. An already journaled offer uses the existing race fallback after confirmed handset closure. No worker/no preflight means the existing IVR no-answer deadline remains authoritative, not an implicit browser fallback. Requires schema migration, both dedicated queues, account/provider approval and real handset qualification before enabling. Account-scoped operational counts are available in Communication Policy settings. This does not implement manual active-call handoff, attended transfer, internal media anchoring or conference mixing.
