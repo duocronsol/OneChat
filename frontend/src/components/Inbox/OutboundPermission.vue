@@ -1,5 +1,5 @@
 <template>
-  <Button variant="ghost" :size="compact?'lg':'md'" icon="lucide-phone" :label="__('Outbound calling permission')" :tooltip="__('Check outbound calling permission')" @click="show" />
+  <Button v-if="!hideTrigger" variant="ghost" :size="compact?'lg':'md'" icon="lucide-phone" :label="__('Outbound calling permission')" :tooltip="__('Check outbound calling permission')" @click="show" />
   <ResponsiveDialog v-model:open="open" :title="__('Outbound calling')" size="sm">
     <div class="flex flex-col gap-3 text-sm">
       <p>{{ title }}</p>
@@ -67,7 +67,7 @@ import { useVoiceCall } from '@/composables/useVoiceCall'
 import { useMixedCall } from '@/composables/useMixedCall'
 import { useInternalCall } from '@/composables/useInternalCall'
 import { useSocket } from '@/data/socket'
-const props=defineProps({ contact:{type:String,required:true},title:{type:String,default:''},compact:Boolean })
+const props=defineProps({ contact:{type:String,required:true},title:{type:String,default:''},compact:Boolean,hideTrigger:Boolean })
 const open=ref(false),loading=ref(false),result=ref(null),error=ref('')
 let generation=0
 const dialing=ref(false),outbound=useOutboundCall(),sending=ref(false),notice=ref('')
@@ -138,6 +138,7 @@ function invitationChanged(event){if(event?.contact?.name&&event.contact.name!==
 onMounted(()=>{socket=useSocket();socket.on('onechat_call_permission_changed',permissionChanged);socket.on('onechat_call_activity',invitationChanged);socket.on('onechat_inbox',invitationChanged)})
 onBeforeUnmount(()=>{clearTimeout(refreshTimer);socket?.off('onechat_call_permission_changed',permissionChanged);socket?.off('onechat_call_activity',invitationChanged);socket?.off('onechat_inbox',invitationChanged);reset()})
 function show(){open.value=true;check()}
+defineExpose({show})
 async function check(){
   if(loading.value||sending.value||dialing.value||!open.value)return
   const current=++generation,contact=props.contact

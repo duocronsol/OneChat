@@ -99,3 +99,6 @@ phonebook during either transport, and sanitized busy detail added. The
 Busy gate still blocks ordinary second dialing and peer identity remains
 participant scoped. No multi-leg media capability implied. Visual UAT and
 real hold-and-answer/swap/transfer/conference remain open.
+
+### Global workspace and cross-transport analytics (2026-12-09)
+Existing call controllers now render in a single docked workspace with shared directory and queue shortcuts. Exact typed IDs prevent double counting the same inbound parent during a handset race. Phonebook WhatsApp contact dialing reuses the permission and invitation dialog. The new on-demand bounded analytics panel summarizes authorized finished inbound, outbound and internal calls independent of the 50-row history page. Label the 500-source-row-per-transport limit explicitly. Internal participant/history-cutoff and hidden account checks passed in a disposable DB. Real browser layout and media interaction acceptance still required; unsupported handoff, conference and attended-transfer controls remain unavailable.

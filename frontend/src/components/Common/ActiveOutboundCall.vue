@@ -1,5 +1,5 @@
 <template>
-  <section v-if="active || error" class="fixed left-3 right-3 z-40 flex flex-col gap-2 rounded-6 border border-outline-gray-2 bg-surface-base p-3 shadow-lg sm:w-[360px]" :class="incomingPresent ? 'top-20 bottom-auto sm:top-auto sm:bottom-6 sm:left-6 sm:right-auto' : 'bottom-[calc(5rem+env(safe-area-inset-bottom))] sm:bottom-6 sm:left-auto sm:right-6'" :aria-label="__('Outgoing WhatsApp call')">
+  <section v-if="active || error" class="onechat-docked-call fixed left-3 right-3 z-40 flex flex-col gap-2 rounded-6 border border-outline-gray-2 bg-surface-base p-3 shadow-lg sm:w-[360px]" :class="incomingPresent ? 'top-20 bottom-auto sm:top-auto sm:bottom-6 sm:left-6 sm:right-auto' : 'bottom-[calc(5rem+env(safe-area-inset-bottom))] sm:bottom-6 sm:left-auto sm:right-6'" :aria-label="__('Outgoing WhatsApp call')">
     <div class="flex items-center gap-2">
       <span class="lucide-phone-outgoing size-5 text-ink-green-3" aria-hidden="true"/>
       <div class="min-w-0 flex-1">

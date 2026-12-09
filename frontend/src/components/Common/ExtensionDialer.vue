@@ -41,8 +41,8 @@
             </div>
             <p v-else-if="number.length===4&&!loading" class="mt-2 text-xs text-ink-gray-5">{{ __('No matching extension') }}</p>
           </div>
-          <Button class="mt-4 w-full !h-10 !rounded-6" variant="solid" theme="green" icon-left="lucide-phone" :label="__('Call')" :disabled="!canDial" :loading="internal.busy.value" @click="dial" />
-          <p class="mt-2 text-center text-xs text-ink-gray-5">{{ selectedExternal?__('Outbound external calling is not enabled.'):target&&presenceMessage(target)?__(presenceMessage(target)):internal.checking.value?__('Checking calling availability…'):__(readinessLabel(internal.reason.value)) }}</p>
+          <Button class="mt-4 w-full !h-10 !rounded-6" variant="solid" theme="green" icon-left="lucide-phone" :label="selectedExternal?__('Check permission / call'):__('Call')" :disabled="!canDial" :loading="internal.busy.value" @click="dial" />
+          <p class="mt-2 text-center text-xs text-ink-gray-5">{{ selectedExternal?__(selectedExternal.channel==='WhatsApp'?'Check calling permission before placing a call.':'Calling is not supported for this channel.'):target&&presenceMessage(target)?__(presenceMessage(target)):internal.checking.value?__('Checking calling availability…'):__(readinessLabel(internal.reason.value)) }}</p>
           <Button v-if="!selectedExternal&&!internal.enabled.value" class="mt-1 w-full" variant="ghost" size="sm" icon-left="lucide-refresh-cw" :label="__('Recheck internal calling')" :loading="internal.checking.value" @click="internal.status()" />
           <Button v-if="selectedExternal||(collaborationReady&&target&&!target.self)" class="mt-2 w-full" variant="subtle" icon-left="lucide-message-circle" :label="__('Open conversation')" :loading="opening" @click="openConversation" />
         </section>
@@ -89,9 +89,11 @@
       <span class="lucide-phone size-4" aria-hidden="true"/>{{ __('Softphone') }}<span v-if="number" class="tabular-nums text-ink-gray-5">{{ number }}</span><span class="lucide-chevron-up size-4" aria-hidden="true"/>
     </button>
   </Teleport>
+  <OutboundPermission v-if="selectedExternal?.channel==='WhatsApp'" ref="permissionDialog" :contact="selectedExternal.name" :title="selectedExternal.label" hide-trigger/>
 </template>
 <script setup>
-import {computed,ref,watch,onMounted,onBeforeUnmount} from 'vue'
+import {computed,ref,watch,onMounted,onBeforeUnmount,nextTick} from 'vue'
+import OutboundPermission from '@/components/Inbox/OutboundPermission.vue'
 import {useRouter} from 'vue-router'
 import {useInternalCall} from '@/composables/useInternalCall'
 import {useHandsetCall} from '@/composables/useHandsetCall'
@@ -119,8 +121,9 @@ const dndBusy=ref(false)
 let presenceTimer,socket
 function refreshPresence(){if(open.value&&!minimized.value&&mode.value==='Internal'&&document.visibilityState==='visible')void load(true)}
 const target=computed(()=>exactExtension(rows.value,number.value))
-const canDial=computed(()=>internal.enabled.value&&!internal.busy.value&&!inCall.value&&!selectedExternal.value&&canCallAgent(target.value))
-async function dial(){if(!canDial.value)return;await internal.start(target.value.extension);if(internal.active.value){close();router.push({name:'InternalConversations',params:{thread:internal.active.value.thread}})}else error.value=internal.error.value}
+const permissionDialog=ref(null)
+const canDial=computed(()=>!inCall.value&&(selectedExternal.value?selectedExternal.value.channel==='WhatsApp':internal.enabled.value&&!internal.busy.value&&canCallAgent(target.value)))
+async function dial(){if(!canDial.value)return;if(selectedExternal.value){await nextTick();permissionDialog.value?.show();return}await internal.start(target.value.extension);if(internal.active.value){close();router.push({name:'InternalConversations',params:{thread:internal.active.value.thread}})}else error.value=internal.error.value}
 const internalRows=computed(()=>rows.value.filter(r=>r.extension&&[r.name,r.extension].some(v=>String(v||'').toLowerCase().includes(query.value.trim().toLowerCase()))))
 let generation=0,extGeneration=0,timer,loadingRequest=null,lastDirectoryOk=0
 async function load(silent=false){

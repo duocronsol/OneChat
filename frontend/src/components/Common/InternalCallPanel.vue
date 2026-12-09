@@ -6,7 +6,9 @@
       <Button theme="green" variant="solid" :label="__('Answer')" :loading="busy" @click="accept"/>
       <Button theme="red" variant="subtle" :label="__('Decline')" :disabled="busy" @click="reject"/>
     </section>
-    <section v-if="active" class="fixed bottom-4 right-4 z-[60] w-[min(330px,calc(100vw-2rem))] rounded-xl border bg-surface-base p-3 shadow-xl" :aria-label="__('Internal voice call')">
+  </Teleport>
+  <Teleport to="body" :disabled="docked">
+    <section v-if="active" class="onechat-docked-call fixed bottom-4 right-4 z-[60] w-[min(330px,calc(100vw-2rem))] rounded-xl border bg-surface-base p-3 shadow-xl" :aria-label="__('Internal voice call')">
       <div class="flex items-center gap-2"><span class="lucide-phone-call size-5 text-ink-green-3"/><div class="min-w-0 flex-1"><p class="truncate text-sm font-medium">{{ active.peer_name }}</p><p class="text-xs text-ink-gray-5">{{ held ? __('On hold') : __(active.status) }}<span v-if="active.status==='Connected'"> · {{ elapsedLabel(elapsed) }}</span></p></div><Button variant="ghost" :icon="expanded?'lucide-minus':'lucide-chevron-up'" :label="expanded?__('Minimize'):__('Expand')" @click="expanded=!expanded"/></div>
       <ErrorMessage :message="error"/>
       <p v-if="held" class="mt-2 text-sm text-ink-gray-6" role="status">{{ selfHeld && active.peer_held ? __('Both agents have paused this call.') : selfHeld ? __('You have paused this call.') : __('The other agent has paused this call.') }}</p>
@@ -52,6 +54,7 @@ import {useSocket} from '@/data/socket'
 import {ringIncoming} from '@/data/notifications'
 import {elapsedLabel,selectAudioOutput} from '@/utils/internalMediaControls'
 import {translate as __} from '@/translation'
+defineProps({docked:Boolean})
 const router=useRouter(),api=useInternalCall(),ui=useUI()
 const {incoming,active,busy,muted,remote,error,accept,reject,end,toggleMute,microphones,microphone,speakers,quality,switching,mediaError,elapsed,toggleHold,holdBusy,holdError,holdIntent,held,selfHeld}=api
 const audio=ref(null),expanded=ref(true),playbackBlocked=ref(false)

@@ -43,6 +43,7 @@
     </div>
     <QueueRedirectDialog v-model:open="redirectOpen" :row="redirectRow" @redirected="load()"/>
     <InternalDirectory v-if="!embedded" />
+    <CallAnalyticsPanel v-if="!embedded"/>
     <VoiceHistoryPanel />
   </div>
 </template>
@@ -52,6 +53,7 @@ import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { Badge, Button, ErrorMessage, FormControl, call } from 'frappe-ui'
 import QueueRedirectDialog from '@/components/Common/QueueRedirectDialog.vue'
+import CallAnalyticsPanel from '@/components/Inbox/CallAnalyticsPanel.vue'
 import VoiceHistoryPanel from '@/components/Inbox/VoiceHistoryPanel.vue'
 import InternalDirectory from '@/components/Inbox/InternalDirectory.vue'
 import { useSocket } from '@/data/socket'

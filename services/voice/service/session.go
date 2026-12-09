@@ -35,6 +35,7 @@ type Session struct {
  created,last time.Time
  callerSeq,agentSeq,mobileSeq rewriter
  mobile *mobileRace
+ handoffEpochs map[string]bool
 }
 
 // Rewrite each outgoing RTP stream continuously across track changes.
@@ -111,7 +112,7 @@ func (s *Session) answerScoped(ctx context.Context,cfg media.Config,role,offer s
  if s.closed {s.mu.Unlock();return "",errors.New("closed session")}
  if role=="agent" {
   if m:=s.mobile;s.mobileBound() {
-   if request==nil||request.Epoch!=m.epoch||request.Endpoint!="system"||request.Candidate!=m.system||request.Revision!=0||m.revision!=0||m.closing||m.isolated=="system"||time.Now().Unix()>=m.expires {s.mu.Unlock();return "",errMobile}
+   if (m.handoff && m.active=="system") || request==nil||request.Epoch!=m.epoch||request.Endpoint!="system"||request.Candidate!=m.system||request.Revision!=0||m.revision!=0||m.closing||m.isolated=="system"||time.Now().Unix()>=m.expires {s.mu.Unlock();return "",errMobile}
   } else if request!=nil{s.mu.Unlock();return "",errMobile}
  }
  if role=="caller" && s.outbound {s.mu.Unlock();return "",errors.New("outbound session")}
