@@ -1,5 +1,5 @@
 <template>
-  <section v-if="active || busy || background" class="fixed bottom-[calc(5rem+env(safe-area-inset-bottom))] left-3 right-3 z-40 flex flex-col gap-2 rounded-6 border border-outline-gray-2 bg-surface-base p-3 shadow-lg sm:bottom-6 sm:left-auto sm:right-6 sm:w-[360px]" aria-label="WhatsApp call">
+  <section v-if="active || busy || background" class="onechat-docked-call fixed bottom-[calc(5rem+env(safe-area-inset-bottom))] left-3 right-3 z-40 flex flex-col gap-2 rounded-6 border border-outline-gray-2 bg-surface-base p-3 shadow-lg sm:bottom-6 sm:left-auto sm:right-6 sm:w-[360px]" aria-label="WhatsApp call">
     <div class="flex items-center gap-2">
       <span class="lucide-phone-call size-5 text-ink-green-3" aria-hidden="true" />
       <div class="min-w-0 flex-1">

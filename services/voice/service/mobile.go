@@ -31,6 +31,9 @@ type mobileRace struct {
 	lastEffect                 string
 	closedSystem, closedMobile bool
 	released, promoted         bool
+	handoff                    bool
+	previousEpoch              string
+	previousRevision           int
 }
 
 func validMobileBind(r Request, now int64) bool {
@@ -67,7 +70,7 @@ func (m *mobileRace) matches(r Request) bool {
 func (s *Session) mobileOffer(ctx context.Context, cfg media.Config, r Request) (string, error) {
 	s.mu.Lock()
 	m := s.mobile
-	if s.closed || m == nil || !m.matches(r) || m.closing || m.revision != 0 || r.Revision != 0 || time.Now().Unix() >= m.expires || m.isolated == "whatsapp" {
+	if s.closed || m == nil || (m.handoff && m.active == "whatsapp") || !m.matches(r) || m.closing || m.revision != 0 || r.Revision != 0 || time.Now().Unix() >= m.expires || m.isolated == "whatsapp" {
 		s.mu.Unlock()
 		return "", errMobile
 	}
@@ -106,7 +109,7 @@ func (s *Session) mobileAnswer(r Request) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	m := s.mobile
-	if s.closed || m == nil || !m.matches(r) || m.closing || m.revision != 0 || r.Revision != 0 || time.Now().Unix() >= m.expires || m.peer == nil || m.offer == "" {
+	if s.closed || m == nil || (m.handoff && m.active == "whatsapp") || !m.matches(r) || m.closing || m.revision != 0 || r.Revision != 0 || time.Now().Unix() >= m.expires || m.peer == nil || m.offer == "" {
 		return errMobile
 	}
 	hash := sha256.Sum256([]byte(r.SDP))
@@ -146,7 +149,7 @@ func connected(p *media.Peer) bool {
 func (s *Session) mobileEffect(r Request) error {
 	s.mu.Lock()
 	m := s.mobile
-	if s.closed || m == nil || r.Epoch != m.epoch || m.candidate(r.Endpoint) == "" || r.Candidate != m.candidate(r.Endpoint) || r.Revision < 1 || r.Revision > 2147483646 ||
+	if s.closed || m == nil || m.handoff || r.Epoch != m.epoch || m.candidate(r.Endpoint) == "" || r.Candidate != m.candidate(r.Endpoint) || r.Revision < 1 || r.Revision > 2147483646 ||
 		r.Effect != mobileEffectID(m.epoch, r.Revision, r.Action, r.Endpoint, r.Candidate) {
 		s.mu.Unlock()
 		return errMobile
@@ -258,7 +261,7 @@ func (s *Session) promoteMobileSystem(r Request) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	m := s.mobile
-	if s.closed || m == nil || m.released || m.closing || m.active != "system" || m.peer != nil || m.isolated != "whatsapp" ||
+	if s.closed || m == nil || m.handoff || m.released || m.closing || m.active != "system" || m.peer != nil || m.isolated != "whatsapp" ||
 		r.Epoch != m.epoch || r.Revision != m.revision || r.Endpoint != "system" || r.Candidate != m.system ||
 		r.Action != "promote" || r.Effect != mobileEffectID(m.epoch, m.revision, "promote", "system", m.system) {
 		return errMobile
@@ -317,6 +320,9 @@ func (s *Session) mobileStatus(r Request) (mobileStatus, error) {
 // Caller owns the session mutex; close peers outside it.
 func (s *Session) expireMobileLocked(now time.Time) []*media.Peer {
 	m := s.mobile
+	if m != nil && m.handoff {
+		return s.expireHandoffLocked(now)
+	}
 	if m == nil || m.active != "" || m.closing || now.Unix() < m.expires {
 		return nil
 	}
