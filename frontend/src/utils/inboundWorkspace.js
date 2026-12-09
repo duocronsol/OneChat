@@ -38,8 +38,8 @@ export function createInboundWorkspace({ref,computed,createLeg,claimMedia,joinMe
   const promote=()=>{if(!current().active.value&&!current().busy.value&&other().active.value)select(1-foreground.value)}
   const active=computed(()=>current().active.value),background=computed(()=>other().active.value)
   const busy=computed(()=>switching.value||legs.some(leg=>leg.busy.value))
-  const fields=['state','muted','remote','pending','pendingDeadline','holdBlocked','holdError','holdIntent']
-  const projected=Object.fromEntries(fields.map(key=>[key,computed(()=>current()[key].value)]))
+  const fields=['moving','state','muted','remote','pending','pendingDeadline','holdBlocked','holdError','holdIntent']
+  const projected=Object.fromEntries(fields.map(key=>[key,computed(()=>current()[key]?.value)]))
   async function answer(row){
     if(active.value||background.value||busy.value)return false
     return current().answer(row)
@@ -109,5 +109,5 @@ export function createInboundWorkspace({ref,computed,createLeg,claimMedia,joinMe
   function cancelPending(){if(!current().active.value){current().release();promote()}}
   function release(){++operation;switching.value=false;for(const leg of legs)leg.release();select(0)}
   return {active,background,busy,switching,...projected,answer,answerAfterOutbound,heldSource,canHoldAnswer,holdAndAnswer,swap,endHeld,
-    control,transfer,heartbeat,cancelPending,release,toggleMute:()=>current().toggleMute()}
+    control,transfer,heartbeat,cancelPending,release,moveHandset:()=>!switching.value&&!background.value&&soleOwner(globalClaim)?current().moveHandset():false,cancelMove:()=>current().cancelMove(),toggleMute:()=>current().toggleMute()}
 }

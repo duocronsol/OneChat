@@ -98,6 +98,9 @@ def step(name):
     if not agent:return "missing"
     doc,state,rows=store.locked(name,agent)
     current=parent.exact_parent(doc)
+    if getattr(doc,"move_json",None):
+        from onechat.calling.mobile_move import step as move_step
+        return move_step(doc,state,current)
     if getattr(doc,"return_json",None):
         from onechat.calling.mobile_return import step as return_step
         return return_step(doc,state,current)

@@ -10,12 +10,14 @@ const API = 'onechat.calling.agent'
 const LEASE_API = 'onechat.calling.reservations'
 const MOBILE_API = 'onechat.calling.mobile_browser'
 const RETURN_API = 'onechat.calling.mobile_return'
+const MOVE_API = 'onechat.calling.mobile_move'
 
 function createVoiceCall(shared,slot) {
   const active = ref(null)
   const busy = ref(false)
   const state = ref('idle')
   const muted = ref(false)
+  const moving=ref(false)
   const remote = shallowRef(null)
   const pending = ref(null)
   const pendingDeadline = ref(0)
@@ -54,6 +56,7 @@ function createVoiceCall(shared,slot) {
     muted.value = false
     busy.value = false
     state.value = 'idle'
+    moving.value=false
   }
 
   async function answer(row,heldName=null) {
@@ -212,6 +215,30 @@ function createVoiceCall(shared,slot) {
     } catch(e){if(id===attempt){holdIntent.value='resume';holdError.value='Transfer not confirmed. Audio paused.'}throw e}
     finally { if (id === attempt) busy.value = false }
   }
+  async function moveHandset(){
+    if(busy.value||moving.value||!active.value?.can_move_handset||active.value.status!=='Connected'||holdBlocked.value)return false
+    const id=attempt,name=active.value.name,token=mediaClaim?.token
+    if(!token)return false
+    busy.value=true;moving.value=true
+    try{
+      const result=await call(MOVE_API+'.start',{name,device_token:token})
+      const deadline=Date.now()+Math.min(60,Number(result.seconds||45)+10)*1000
+      while(id===attempt&&Date.now()<deadline){
+        const response=await call(MOVE_API+'.poll',{name,device_token:token})
+        if(id!==attempt)return false
+        if(response.status==='handset'){release();return true}
+        if(response.status==='browser')return false
+        if(response.status==='ended'){release();return false}
+        await new Promise(resolve=>setTimeout(resolve,500))
+      }
+      return false
+    }finally{if(id===attempt){moving.value=false;busy.value=false}}
+  }
+  async function cancelMove(){
+    if(!moving.value||!active.value||!mediaClaim?.token)return false
+    await call(MOVE_API+'.cancel',{name:active.value.name,device_token:mediaClaim.token})
+    return true
+  }
   async function heartbeat() {
     if (!active.value || busy.value) return
     const id = attempt,epoch=mutation
@@ -222,7 +249,7 @@ function createVoiceCall(shared,slot) {
     if (!['Connected', 'Held'].includes(result.status)) release()
     else {active.value=result;applyGate()}
   }
-  return { active, busy, state, muted, remote, pending, pendingDeadline, holdBlocked, holdError, holdIntent, answer, toggleMute, control, transfer, heartbeat, release,applyGate }
+  return { active, busy, state, muted, moving, moveHandset, cancelMove, remote, pending, pendingDeadline, holdBlocked, holdError, holdIntent, answer, toggleMute, control, transfer, heartbeat, release,applyGate }
 }
 
 let instance

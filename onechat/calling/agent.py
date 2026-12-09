@@ -35,7 +35,11 @@ def require_visible(doc):
 
 
 def public(doc):
-	return {k: doc.get(k) for k in ("name", "contact", "account", "status", "agent", "started_at", "ended_at", "prepared", "queue_team", "queue_user", "queue_since", "answer_deadline", "queue_source", "handoff_count", "transfer_count", "last_handoff_at")}
+	result={k: doc.get(k) for k in ("name", "contact", "account", "status", "agent", "started_at", "ended_at", "prepared", "queue_team", "queue_user", "queue_since", "answer_deadline", "queue_source", "handoff_count", "transfer_count", "last_handoff_at")}
+	if frappe.conf.get("onechat_mobile_active_move_pilot") is True:
+		from onechat.calling.mobile_move import capability
+		result["can_move_handset"]=capability(doc,frappe.session.user)
+	return result
 
 
 @frappe.whitelist()
@@ -278,7 +282,13 @@ def heartbeat(name: str, device_token: str | None = None):
 	if doc.agent != frappe.session.user:
 		frappe.throw(_("Only the connected agent can refresh this call."), frappe.PermissionError)
 	from onechat.calling.mobile_admission import require_legacy_parent
-	require_legacy_parent(name)
+	moving=False
+	if frappe.conf.get("onechat_mobile_active_move_pilot") is True:
+		from onechat.calling import mobile_move
+		move=frappe.db.get_value("OneChat Mobile Call Race",name,["move_json","browser_digest","agent"],as_dict=True) if mobile_move.schema() else None
+		from onechat.calling.internal_signal_policy import matches
+		moving=bool(move and move.move_json and move.agent==frappe.session.user and doc.agent_device_digest==move.browser_digest and matches(move.browser_digest,device_token))
+	if not moving:require_legacy_parent(name)
 	from onechat.calling.inbound_switch import check_token
 	check_token(doc,device_token)
 	if doc.status in ("Connected", "Held"):
