@@ -51,6 +51,9 @@ def expired(doc):
     return not doc.deadline or get_datetime(doc.deadline)<=now_datetime()
 
 def scope(doc,state):
+    if getattr(doc,"move_json",None):
+        from onechat.calling.mobile_move import scope as move_scope
+        return move_scope(doc,state)
     if not enabled(doc.account):store.deny()
     parent=store.scope(doc.name,doc.agent,doc.account,doc.endpoint_revision,doc.policy_revision)
     value,_=readiness.scope(doc.agent,doc.account,doc.endpoint_revision)
@@ -71,11 +74,14 @@ def matches(leg,doc,state):
 def lock(candidate):
     if not ready() or not race.key(candidate):return None
     # Discover the immutable parent/agent, then lock in shared order.
-    locator=frappe.db.get_value(DOCTYPE,candidate,["parent_call","agent"],as_dict=True)
+    locator=frappe.db.get_value(DOCTYPE,candidate,["parent_call","agent","status","terminate_confirmed"],as_dict=True)
     if not locator:return None
+    if locator.status=="Closed" and locator.terminate_confirmed and frappe.db.get_value(store.DOCTYPE,locator.parent_call,"agent")!=locator.agent:return None
     doc,state,rows=store.locked(locator.parent_call,locator.agent)
     leg=frappe.get_doc(DOCTYPE,candidate,for_update=True)
-    if not matches(leg,doc,state):store.deny()
+    if not matches(leg,doc,state):
+        if leg.status=="Closed" and leg.terminate_confirmed:return None
+        store.deny()
     return leg,doc,state
 
 def outbound_collision(candidate,account=None,call_id=None):
@@ -129,6 +135,9 @@ def bind_provider(leg,call_id):
     return True
 
 def dispatchable(doc,state,leg):
+    if getattr(doc,"move_json",None):
+        from onechat.calling.mobile_move import dispatchable as move_dispatchable
+        return move_dispatchable(doc,state,leg)
     return (state.phase=="offering" and "whatsapp" not in state.declined and not expired(leg)
         and store.schedule_for(doc,state).mobile_allowed(state,int(time.time())) and enabled(doc.account))
 
@@ -173,10 +182,14 @@ def dispatch(candidate):
         if current!=number:store.deny()
         # Bind while the exact live parent is locked. Close cannot race
         # a late bind after signed absence has been acknowledged.
-        if media.bind(frappe.local.site,leg.phone_id,doc.name,state).get("ok") is not True:
-            raise SignalError("Binding failed")
+        moving=bool(getattr(doc,"move_json",None))
+        if moving:
+            from onechat.calling import mobile_move
+            bound=mobile_move.bind(doc,state)
+        else:bound=media.bind(frappe.local.site,leg.phone_id,doc.name,state)
+        if bound.get("ok") is not True:raise SignalError("Binding failed")
         frappe.db.commit()
-        offer=media.negotiate(frappe.local.site,leg.phone_id,doc.name,state,"whatsapp").get("sdp")
+        offer=(mobile_move.negotiate(doc,state) if moving else media.negotiate(frappe.local.site,leg.phone_id,doc.name,state,"whatsapp")).get("sdp")
         payload=contract.connect_payload(number,offer,leg.name)
         if readiness.provider_check(account,number).get("can_call") is not True:
             return abandon_preparation(candidate,"permission")
@@ -206,11 +219,11 @@ def dispatch(candidate):
         return leg.status if loaded else "Unknown"
     loaded=lock(candidate)
     if not loaded:return "Unknown"
-    leg,_,state=loaded
+    leg,doc,state=loaded
     if not bind_provider(leg,pid):
         close_intent(leg,"provider_identity_conflict");return leg.status
     if leg.status=="Dispatching":
-        if int(time.time())>=state.expires or state.phase!="offering":close_intent(leg,"offer_expired");return leg.status
+        if int(time.time())>=state.expires or (state.phase!="offering" and not getattr(doc,"move_json",None)):close_intent(leg,"offer_expired");return leg.status
         leg.status="Dialing"
     save(leg)
     return leg.status
@@ -226,6 +239,9 @@ def route(account,phone,event,*,business_id=None):
     named=event.correlation if race.key(event.correlation) and frappe.db.exists(DOCTYPE,event.correlation) else None
     if not known and not named:return False
     if known and event.correlation and known!=event.correlation:return True
+    # Historical terminal identities consume late callbacks, without
+    # touching the current parent epoch or claiming a different leg.
+    if frappe.db.exists(DOCTYPE,{"name":known or named,"status":"Closed","terminate_confirmed":1}):return True
     loaded=lock(known or named)
     if not loaded:return True
     leg,doc,state=loaded
@@ -238,11 +254,14 @@ def route(account,phone,event,*,business_id=None):
     if not bind_provider(leg,event.call_id):return True
     if event.kind in ("ended","failed","rejected"):
         leg.terminate_confirmed=1;leg.status="Closed";save(leg)
-        if state.phase in ("selected","active") and state.selected=="whatsapp":
+        if state.phase in ("selected","active") and state.selected=="whatsapp" and not getattr(doc,"return_json",None):
             store.stage(doc.name,doc.agent,state.epoch,state.revision,"close")
         from onechat.calling.mobile_runtime import wake
         wake(doc.name)
         return True
+    if getattr(doc,"move_json",None):
+        from onechat.calling.mobile_move import route_candidate
+        return route_candidate(leg,doc,state,event)
     if leg.status in CLEANUP:save(leg);return True
     # Late duplicate status callbacks after selection are not a new
     # candidate and must not terminate an already chosen mobile leg.
@@ -288,6 +307,7 @@ def cleanup(candidate):
     loaded=lock(candidate)
     if not loaded:return "missing"
     leg,doc,state=loaded
+    if leg.status=="Closed":return leg.status
     if state is not None and state.phase in ("selected","active") and state.selected=="whatsapp":
         store.stage(doc.name,doc.agent,state.epoch,state.revision,"close")
         close_intent(leg,"cancelled")

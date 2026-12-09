@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"regexp"
+	"strings"
 	"time"
 
 	"github.com/duocronsol/OneChat/services/voice/media"
@@ -70,7 +71,7 @@ func (m *mobileRace) matches(r Request) bool {
 func (s *Session) mobileOffer(ctx context.Context, cfg media.Config, r Request) (string, error) {
 	s.mu.Lock()
 	m := s.mobile
-	if s.closed || m == nil || (m.handoff && m.active == "whatsapp") || !m.matches(r) || m.closing || m.revision != 0 || r.Revision != 0 || time.Now().Unix() >= m.expires || m.isolated == "whatsapp" {
+	if s.closed || m == nil || (m.handoff && m.active == "whatsapp") || (r.Op != "" && m.handoff != strings.HasPrefix(r.Op, "handoff_")) || !m.matches(r) || m.closing || m.revision != 0 || r.Revision != 0 || time.Now().Unix() >= m.expires || m.isolated == "whatsapp" {
 		s.mu.Unlock()
 		return "", errMobile
 	}
@@ -109,7 +110,7 @@ func (s *Session) mobileAnswer(r Request) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	m := s.mobile
-	if s.closed || m == nil || (m.handoff && m.active == "whatsapp") || !m.matches(r) || m.closing || m.revision != 0 || r.Revision != 0 || time.Now().Unix() >= m.expires || m.peer == nil || m.offer == "" {
+	if s.closed || m == nil || (m.handoff && m.active == "whatsapp") || (r.Op != "" && m.handoff != strings.HasPrefix(r.Op, "handoff_")) || !m.matches(r) || m.closing || m.revision != 0 || r.Revision != 0 || time.Now().Unix() >= m.expires || m.peer == nil || m.offer == "" {
 		return errMobile
 	}
 	hash := sha256.Sum256([]byte(r.SDP))
@@ -281,6 +282,7 @@ func (s *Session) promoteMobileSystem(r Request) error {
 }
 
 type mobileStatus struct {
+	Handoff        bool   `json:"handoff"`
 	Released       bool   `json:"released"`
 	Promoted       bool   `json:"promoted"`
 	Caller         string `json:"caller"`
@@ -303,7 +305,7 @@ func (s *Session) mobileStatus(r Request) (mobileStatus, error) {
 	if s.closed || m == nil || m.epoch != r.Epoch {
 		return mobileStatus{}, errMobile
 	}
-	result := mobileStatus{Released: m.released, Promoted: m.promoted, Caller: "absent", SystemAnswered: s.agentAnswer != "", Epoch: m.epoch, Revision: m.revision, Isolated: m.isolated, Active: m.active, Closing: m.closing, System: "absent", Whatsapp: "absent", Answered: m.answered, LastEffect: m.lastEffect}
+	result := mobileStatus{Handoff: m.handoff, Released: m.released, Promoted: m.promoted, Caller: "absent", SystemAnswered: s.agentAnswer != "", Epoch: m.epoch, Revision: m.revision, Isolated: m.isolated, Active: m.active, Closing: m.closing, System: "absent", Whatsapp: "absent", Answered: m.answered, LastEffect: m.lastEffect}
 	if s.caller != nil {
 		result.Caller = s.caller.Connection.ConnectionState().String()
 	}

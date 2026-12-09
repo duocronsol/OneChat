@@ -112,7 +112,7 @@ func (s *Session) answerScoped(ctx context.Context,cfg media.Config,role,offer s
  if s.closed {s.mu.Unlock();return "",errors.New("closed session")}
  if role=="agent" {
   if m:=s.mobile;s.mobileBound() {
-   if (m.handoff && m.active=="system") || request==nil||request.Epoch!=m.epoch||request.Endpoint!="system"||request.Candidate!=m.system||request.Revision!=0||m.revision!=0||m.closing||m.isolated=="system"||time.Now().Unix()>=m.expires {s.mu.Unlock();return "",errMobile}
+   if (m.handoff && m.active=="system") || request==nil||(request.Op!=""&&m.handoff!=strings.HasPrefix(request.Op,"handoff_"))||request.Epoch!=m.epoch||request.Endpoint!="system"||request.Candidate!=m.system||request.Revision!=0||m.revision!=0||m.closing||m.isolated=="system"||time.Now().Unix()>=m.expires {s.mu.Unlock();return "",errMobile}
   } else if request!=nil{s.mu.Unlock();return "",errMobile}
  }
  if role=="caller" && s.outbound {s.mu.Unlock();return "",errors.New("outbound session")}
@@ -168,10 +168,13 @@ type Status struct {
  Playback string `json:"playback"`
  Outbound bool `json:"outbound"`
  OutboundAnswered bool `json:"outbound_answered"`
+ HandoffOriginEpoch string `json:"handoff_origin_epoch"`
+ HandoffOriginRevision int `json:"handoff_origin_revision"`
 }
 func (s *Session) status() Status {
  s.mu.Lock();defer s.mu.Unlock()
  r:=Status{Caller:"absent",Agent:"absent",CallerICE:"absent",AgentICE:"absent",Held:s.held,Playback:s.playState,Outbound:s.outbound,OutboundAnswered:s.outboundAnswered}
+ if s.mobile!=nil && !s.mobileBound() {r.HandoffOriginEpoch=s.mobile.epoch;r.HandoffOriginRevision=s.mobile.revision}
  if s.caller!=nil {r.Caller=s.caller.Connection.ConnectionState().String();r.CallerICE=s.caller.Connection.ICEConnectionState().String()}
  if s.agent!=nil {r.Agent=s.agent.Connection.ConnectionState().String();r.AgentICE=s.agent.Connection.ICEConnectionState().String()}
  return r

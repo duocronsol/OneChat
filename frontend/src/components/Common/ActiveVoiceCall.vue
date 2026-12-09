@@ -34,6 +34,8 @@
     </div>
     <template v-if="active && expanded">
       <Button variant="subtle" size="sm" :label="__('Open conversation')" @click="router.push({ name: 'Inbox', params: { contact: active.contact } })" />
+      <Button v-if="active.can_move_handset && !moving" variant="subtle" size="sm" :label="__('Move to WhatsApp handset')" :disabled="busy || !!background || !!outbound.active.value || holdBlocked || active.status!=='Connected'" @click="moveToHandset"/>
+      <div v-if="moving" class="rounded-4 bg-surface-gray-2 p-2 text-xs"><p>{{ __('Preparing your handset. The browser call stays connected until the new endpoint is confirmed.') }}</p><Button size="sm" variant="ghost" :label="__('Cancel move')" @click="cancelHandsetMove"/></div>
       <Button variant="subtle" size="sm" :label="__('Transfer')" :disabled="busy || mixed.switching.value || !!outbound.active.value" @click="openTransfer" />
       <div v-if="transferOpen" class="flex flex-col gap-2">
         <FormControl v-model="target" type="select" :options="options" :label="__('Transfer to agent or team')" />
@@ -55,7 +57,7 @@ import { useMixedCall } from '@/composables/useMixedCall'
 import { errorMessage } from '@/utils/format'
 import { translate as __ } from '@/translation'
 const router = useRouter(),ui=useUI()
-const { active, busy, state, muted, remote, pending, pendingDeadline, holdBlocked, holdError, holdIntent, background,swap,endHeld,cancelPending,toggleMute, control, transfer, heartbeat, release } = useVoiceCall()
+const { active, busy, state, muted, moving, moveHandset, cancelMove, remote, pending, pendingDeadline, holdBlocked, holdError, holdIntent, background,swap,endHeld,cancelPending,toggleMute, control, transfer, heartbeat, release } = useVoiceCall()
 const outbound=useOutboundCall(),mixed=useMixedCall()
 const audio = ref(null)
 const expanded = ref(true)
@@ -96,6 +98,8 @@ async function run(op) {
   error.value = ''
   try { await control(op) } catch (err) { error.value = errorMessage(err) }
 }
+async function moveToHandset(){error.value="";try{await moveHandset()}catch(e){error.value=errorMessage(e)}}
+async function cancelHandsetMove(){try{await cancelMove()}catch(e){error.value=errorMessage(e)}}
 async function runSwap(){error.value='';try{if(!await swap())error.value=__('Switch could not be confirmed. Resume a held call explicitly.')}catch(e){error.value=errorMessage(e)}}
 async function runEndHeld(){error.value='';try{await endHeld()}catch(e){error.value=errorMessage(e)}}
 async function openTransfer() {

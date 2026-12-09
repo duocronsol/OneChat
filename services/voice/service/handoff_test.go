@@ -2,6 +2,8 @@ package service
 
 import (
 	"context"
+	"errors"
+	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -14,8 +16,43 @@ import (
 func TestActiveHandoffMedia(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 55*time.Second)
 	defer cancel()
-	s := &Session{created: time.Now(), last: time.Now()}
-	defer s.close()
+	server := &Server{Site: "test.local", Auth: Authenticator{Secret: testSecret}, MaxSessions: 2, MobilePilot: true, HandoffPilot: true}
+	defer server.Close()
+	base := Request{Site: server.Site, Account: "123", Call: "active-parent"}
+	s, err := server.get(base, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	counter := 0
+	send := func(r Request) (int, map[string]any) {
+		counter++
+		r.Site = base.Site
+		r.Account = base.Account
+		r.Call = base.Call
+		return signed(t, server, r, fmt.Sprintf("handoff-%d", counter))
+	}
+	begin := func(r Request, source, previous string, rev int) error {
+		r.Op = "handoff_bind"
+		r.Source = source
+		r.PreviousEpoch = previous
+		r.PreviousRevision = rev
+		if code, _ := send(r); code != 200 {
+			return errors.New("signed bind rejected")
+		}
+		return nil
+	}
+	finish := func(r Request) error {
+		r.Op = "handoff_finish"
+		// The test's effect helper carries the binding fields; the signed
+		// protocol accepts only the exact effect identity.
+		r.System = ""
+		r.Whatsapp = ""
+		r.Expires = 0
+		if code, _ := send(r); code != 200 {
+			return errors.New("signed effect rejected")
+		}
+		return nil
+	}
 	newPeer := func(label string) (*media.Peer, chan byte) {
 		p, err := media.NewPeer(media.Config{}, label)
 		if err != nil {
@@ -44,7 +81,22 @@ func TestActiveHandoffMedia(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		answer, err := s.answerScoped(ctx, media.Config{}, role, offer, req)
+		var answer string
+		if req == nil {
+			answer, err = s.answerScoped(ctx, media.Config{}, role, offer, nil)
+		} else {
+			r := *req
+			r.Op = "handoff_browser_offer"
+			r.SDP = offer
+			r.System = ""
+			r.Whatsapp = ""
+			r.Expires = 0
+			code, res := send(r)
+			if code != 200 {
+				t.Fatalf("browser offer rejected: %d", code)
+			}
+			answer = res["sdp"].(string)
+		}
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -140,41 +192,66 @@ func TestActiveHandoffMedia(t *testing.T) {
 		return r
 	}
 	first := bind("a", "b", "c")
-	if err := s.beginHandoff(first, "system", "", 0); err != nil {
+	server.HandoffPilot = false
+	if begin(first, "system", "", 0) == nil {
+		t.Fatal("disabled pilot admitted")
+	}
+	server.HandoffPilot = true
+	server.MaxSessions = 1
+	if begin(first, "system", "", 0) == nil {
+		t.Fatal("capacity bypass")
+	}
+	server.MaxSessions = 2
+	if err := begin(first, "system", "", 0); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.finishHandoff(effect(first, "whatsapp", "handoff_commit")); err == nil {
+	if err := finish(effect(first, "whatsapp", "handoff_commit")); err == nil {
 		t.Fatal("early activation")
 	}
 	handset, hr := newPeer("handset")
-	offer, err := s.mobileOffer(ctx, media.Config{}, candidate(first, "whatsapp"))
-	if err != nil {
-		t.Fatal(err)
+	offerRequest := candidate(first, "whatsapp")
+	offerRequest.Op = "handoff_mobile_offer"
+	offerRequest.System = ""
+	offerRequest.Whatsapp = ""
+	offerRequest.Expires = 0
+	legacy := offerRequest
+	legacy.Op = "mobile_offer"
+	if code, _ := send(legacy); code != 409 {
+		t.Fatal("legacy negotiation bypass")
 	}
+	code, result := send(offerRequest)
+	if code != 200 {
+		t.Fatal("signed mobile offer rejected", code)
+	}
+	offer := result["sdp"].(string)
 	answer, err := handset.Answer(ctx, offer)
 	if err != nil {
 		t.Fatal(err)
 	}
 	req := candidate(first, "whatsapp")
 	req.SDP = answer
-	if err = s.mobileAnswer(req); err != nil {
-		t.Fatal(err)
+	req.Op = "handoff_mobile_answer"
+	req.System = ""
+	req.Whatsapp = ""
+	req.Expires = 0
+	if code, _ := send(req); code != 200 {
+		t.Fatal("signed mobile answer rejected", code)
 	}
 	wait(handset)
 	phase(20, []*media.Peer{caller, browser, handset}, []chan byte{cr, br, hr}, []int{1, 0, -1})
 	commit := effect(first, "whatsapp", "handoff_commit")
-	if err = s.finishHandoff(commit); err != nil {
+	if err = finish(commit); err != nil {
 		t.Fatal(err)
 	}
-	if err = s.finishHandoff(commit); err != nil {
+	if err = finish(commit); err != nil {
 		t.Fatal("idempotent commit", err)
 	}
 	phase(30, []*media.Peer{caller, nil, handset}, []chan byte{cr, br, hr}, []int{2, -1, 0})
 	second := bind("d", "e", "f")
-	if err = s.beginHandoff(second, "whatsapp", first.Epoch, 1); err != nil {
+	if err = begin(second, "whatsapp", first.Epoch, 1); err != nil {
 		t.Fatal(err)
 	}
-	if err = s.finishHandoff(commit); err == nil {
+	if err = finish(commit); err == nil {
 		t.Fatal("stale prior epoch")
 	}
 	newBrowser, nr := newPeer("new-browser")
@@ -182,24 +259,49 @@ func TestActiveHandoffMedia(t *testing.T) {
 	connectBrowser(newBrowser, "agent", &req)
 	wait(newBrowser)
 	phase(40, []*media.Peer{caller, newBrowser, handset}, []chan byte{cr, nr, hr}, []int{2, -1, 0})
-	if err = s.finishHandoff(effect(second, "system", "handoff_abort")); err != nil {
+	if err = finish(effect(second, "system", "handoff_abort")); err != nil {
 		t.Fatal(err)
 	}
 	phase(50, []*media.Peer{caller, nil, handset}, []chan byte{cr, nr, hr}, []int{2, -1, 0})
 	third := bind("1", "2", "3")
-	if err = s.beginHandoff(third, "whatsapp", second.Epoch, 1); err != nil {
+	if err = begin(third, "whatsapp", second.Epoch, 1); err != nil {
 		t.Fatal(err)
 	}
 	finalBrowser, fr := newPeer("return-browser")
 	req = candidate(third, "system")
 	connectBrowser(finalBrowser, "agent", &req)
 	wait(finalBrowser)
-	if err = s.finishHandoff(effect(third, "system", "handoff_commit")); err != nil {
+	if err = finish(effect(third, "system", "handoff_commit")); err != nil {
 		t.Fatal(err)
 	}
 	phase(60, []*media.Peer{caller, finalBrowser, nil}, []chan byte{cr, fr, hr}, []int{1, 0, -1})
+	// Promotion releases the extra capacity slot but retains a fenced
+	// media origin. A later active move must use exactly that origin.
+	promote := candidate(third, "system")
+	promote.Op = "mobile_promote"
+	promote.Revision = 1
+	promote.Action = "promote"
+	promote.Effect = mobileEffectID(third.Epoch, 1, "promote", "system", third.System)
+	promote.System = ""
+	promote.Whatsapp = ""
+	promote.Expires = 0
+	if code, _ := send(promote); code != 200 {
+		t.Fatal("promotion failed", code)
+	}
+	code, origin := send(Request{Op: "status"})
+	if code != 200 || origin["handoff_origin_epoch"] != third.Epoch || origin["handoff_origin_revision"] != float64(1) {
+		t.Fatal("missing origin", origin)
+	}
 	fourth := bind("4", "5", "6")
-	if err = s.beginHandoff(fourth, "system", third.Epoch, 1); err != nil {
+	if begin(fourth, "system", second.Epoch, 1) == nil {
+		t.Fatal("stale promoted origin")
+	}
+	server.MaxSessions = 1
+	if begin(fourth, "system", third.Epoch, 1) == nil {
+		t.Fatal("promotion capacity bypass")
+	}
+	server.MaxSessions = 2
+	if err = begin(fourth, "system", third.Epoch, 1); err != nil {
 		t.Fatal(err)
 	}
 	s.mu.Lock()
@@ -211,7 +313,7 @@ func TestActiveHandoffMedia(t *testing.T) {
 		}
 	}
 	phase(70, []*media.Peer{caller, finalBrowser}, []chan byte{cr, fr}, []int{1, 0})
-	if err = s.finishHandoff(effect(fourth, "whatsapp", "handoff_commit")); err == nil {
+	if err = finish(effect(fourth, "whatsapp", "handoff_commit")); err == nil {
 		t.Fatal("expired handoff committed")
 	}
 }

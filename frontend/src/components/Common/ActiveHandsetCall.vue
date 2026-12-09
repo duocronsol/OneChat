@@ -13,7 +13,9 @@
     <div class="flex flex-wrap gap-2">
       <Button size="sm" icon-left="lucide-book-user" :label="__('Phonebook')" @click="ui.dialerDialog=!ui.dialerDialog"/>
       <Button v-if="active.contact&&expanded" size="sm" :label="__('Conversation')" @click="router.push({name:'Inbox',params:{contact:active.contact}})"/>
-      <Button v-if="active.status!=='Ending'" size="sm" theme="red" variant="solid" :label="__('End call')" :loading="ending" @click="confirm=true"/>
+      <Button v-if="active.can_return && !active.returning" size="sm" :label="__('Move to browser')" :loading="returning" :disabled="stale || returning" @click="takeBack"/>
+      <Badge v-if="active.returning" :label="__('Preparing browser handoff')"/>
+      <Button v-if="active.status!=='Ending'" :disabled="active.returning || returning" size="sm" theme="red" variant="solid" :label="__('End call')" :loading="ending" @click="confirm=true"/>
       <Badge v-else :label="__('Ending — awaiting confirmation')"/>
     </div>
     <div v-if="confirm" class="space-y-2 border-t pt-2">
@@ -27,11 +29,14 @@ import {ref,watch} from 'vue'
 import {Button,Badge,ErrorMessage} from 'frappe-ui'
 import {useRouter} from 'vue-router'
 import {useUI} from '@/stores/ui'
+import {useVoiceCall} from '@/composables/useVoiceCall'
 import {useHandsetCall} from '@/composables/useHandsetCall'
 import {translate as __} from '@/translation'
 import {errorMessage} from '@/utils/format'
 const router=useRouter(),ui=useUI(),{active,stale,ending,end}=useHandsetCall()
-const expanded=ref(true),confirm=ref(false),error=ref('')
+const expanded=ref(true),confirm=ref(false),error=ref(''),returning=ref(false)
+const voice=useVoiceCall()
+async function takeBack(){if(!active.value?.can_return||returning.value)return;returning.value=true;error.value='';try{await voice.answer({...active.value,can_answer:true,handoff_return:true})}catch(e){error.value=errorMessage(e)}finally{returning.value=false}}
 watch(()=>active.value?.name,()=>{expanded.value=true;confirm.value=false;error.value=''})
 async function hangup(){const name=active.value?.name;if(!name)return;try{if(await end(name))confirm.value=false}catch(e){error.value=errorMessage(e)}}
 </script>

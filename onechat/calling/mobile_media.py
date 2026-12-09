@@ -10,6 +10,12 @@ from onechat.calling import mobile_race as race
 from onechat.collaboration.keys import digest
 
 FIELDS={
+    "handoff_bind":{"epoch","system","whatsapp","expires","source","previous_epoch","previous_revision"},
+    "handoff_status":{"epoch"},
+    "handoff_browser_offer":{"epoch","endpoint","candidate","revision"},
+    "handoff_mobile_offer":{"epoch","endpoint","candidate","revision"},
+    "handoff_mobile_answer":{"epoch","endpoint","candidate","revision"},
+    "handoff_finish":{"epoch","endpoint","candidate","revision","action","effect"},
     "mobile_bind":{"epoch","system","whatsapp","expires"},
     "mobile_browser_offer":{"epoch","endpoint","candidate","revision"},
     "mobile_offer":{"epoch","endpoint","candidate","revision"},
@@ -26,6 +32,9 @@ def validate_fields(op,value):
         raise SignalError("Invalid private mobile media fields.")
     for field in ("epoch","system","whatsapp","candidate"):
         if field in value and not race.key(value[field]):raise SignalError("Invalid mobile candidate.")
+    if op=="handoff_bind":
+        if value["source"] not in race.ENDPOINTS or (value["previous_epoch"]!="" and not race.key(value["previous_epoch"])) or type(value["previous_revision"]) is not int or not 0<=value["previous_revision"]<=2147483646 or (not value["previous_epoch"] and value["previous_revision"]!=0):
+            raise SignalError("Invalid previous media identity.")
     if "revision" in value and (type(value["revision"]) is not int or not 0<=value["revision"]<=2147483646):
         raise SignalError("Invalid media revision.")
     if "expires" in value and (type(value["expires"]) is not int or value["expires"]<=0):
@@ -33,16 +42,17 @@ def validate_fields(op,value):
     if "endpoint" in value and value["endpoint"] not in race.ENDPOINTS:
         raise SignalError("Invalid mobile endpoint.")
     if "effect" in value:
-        if value["action"] not in ("isolate","activate","close","promote") or not isinstance(value["effect"],str) or not EFFECT_ID.fullmatch(value["effect"]):
+        if value["action"] not in (("handoff_commit","handoff_abort") if op=="handoff_finish" else ("isolate","activate","close","promote")) or not isinstance(value["effect"],str) or not EFFECT_ID.fullmatch(value["effect"]):
             raise SignalError("Invalid mobile effect.")
         expected=digest("mobile-effect:v1",value["epoch"],value["revision"],value["action"],value["endpoint"],value["candidate"])
         if value["effect"]!=expected or value["revision"]<1:raise SignalError("Invalid mobile effect.")
+    if op=="handoff_finish" and value["revision"]!=1:raise SignalError("Invalid handoff revision.")
     if op=="mobile_promote" and (value["action"]!="promote" or value["endpoint"]!="system"):raise SignalError("Invalid mobile promotion.")
     if op=="mobile_effect" and value["action"]=="promote":raise SignalError("Invalid journal effect.")
-    if op in ("mobile_offer","mobile_answer","mobile_browser_offer"):
-        expected="system" if op=="mobile_browser_offer" else "whatsapp"
+    if op in ("mobile_offer","mobile_answer","mobile_browser_offer","handoff_mobile_offer","handoff_mobile_answer","handoff_browser_offer"):
+        expected="system" if op in ("mobile_browser_offer","handoff_browser_offer") else "whatsapp"
         if value["endpoint"]!=expected or value["revision"]!=0:raise SignalError("Invalid mobile negotiation.")
-    if op=="mobile_bind" and len({value["epoch"],value["system"],value["whatsapp"]})!=3:
+    if op in ("mobile_bind","handoff_bind") and len({value["epoch"],value["system"],value["whatsapp"]})!=3:
         raise SignalError("Invalid mobile race identity.")
     return dict(value)
 
