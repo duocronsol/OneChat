@@ -30,6 +30,9 @@ type Request struct {
  Candidate string `json:"candidate,omitempty"`
  Effect string `json:"effect,omitempty"`
  Action string `json:"action,omitempty"`
+ Source string `json:"source,omitempty"`
+ PreviousEpoch string `json:"previous_epoch,omitempty"`
+ PreviousRevision int `json:"previous_revision,omitempty"`
 }
 type sessionKey struct{site,account,call string}
 type Server struct {
@@ -41,6 +44,7 @@ type Server struct {
  MaxSessions int
  // Not exposed by the production launcher; test-only until acceptance.
  MobilePilot bool
+ HandoffPilot bool
  mu sync.Mutex
  sessions map[sessionKey]*Session
  // Recently closed IDs prevent stale connect retries resurrecting a call.
@@ -67,7 +71,6 @@ func (s *Server) Close() {
 // capacity slot for its entire parent lifetime.
 func (s *Server) usedLocked()int {
  used:=len(s.sessions)
- if !s.MobilePilot{return used}
  for _,v:=range s.sessions{v.mu.Lock();if v.mobileBound(){used++};v.mu.Unlock()}
  return used
 }
@@ -119,8 +122,10 @@ func (s *Server) ServeHTTP(w http.ResponseWriter,r *http.Request) {
  if req.Op=="capabilities" {
   if req.SDP!=""||req.Prompt!=""||len(req.Prompts)!=0{write(w,400,map[string]string{"error":"invalid capability check"});return}
   s.mu.Lock();used:=s.usedLocked();limit:=s.MaxSessions;s.mu.Unlock();if limit<=0{limit=16}
-  write(w,200,map[string]any{"outbound":true,"used":used,"limit":limit,"mobile_pilot":s.MobilePilot});return
+  write(w,200,map[string]any{"outbound":true,"used":used,"limit":limit,"mobile_pilot":s.MobilePilot,"handoff_pilot":s.MobilePilot&&s.HandoffPilot});return
  }
+ if strings.HasPrefix(req.Op,"handoff_"){s.serveHandoff(w,r,req);return}
+ if req.Source!=""||req.PreviousEpoch!=""||req.PreviousRevision!=0{write(w,400,map[string]string{"error":"unexpected handoff scope"});return}
  if req.Op=="mobile_probe" {
   if !mobileKey.MatchString(req.Epoch)||req.SDP!=""||req.Prompt!=""||len(req.Prompts)!=0||req.Endpoint!=""||req.Candidate!=""||req.Action!=""||req.Effect!=""||req.System!=""||req.Whatsapp!=""||req.Expires!=0||req.Revision!=0 {write(w,400,map[string]string{"error":"invalid probe"});return}
   s.mu.Lock();v:=s.sessions[sessionKey{req.Site,req.Account,req.Call}]

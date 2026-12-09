@@ -19,7 +19,8 @@
   "effects_json",
   "lease_digest",
   "schedule_json",
-  "browser_digest"
+  "browser_digest",
+  "return_json"
  ],
  "fields": [
   {
@@ -143,6 +144,14 @@
    "fieldtype": "Data",
    "read_only": 1,
    "hidden": 1,
+   "no_copy": 1
+  },
+  {
+   "fieldname": "return_json",
+   "label": "Private active return journal",
+   "fieldtype": "Long Text",
+   "hidden": 1,
+   "read_only": 1,
    "no_copy": 1
   }
  ],

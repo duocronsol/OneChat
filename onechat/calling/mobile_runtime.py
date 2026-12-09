@@ -98,6 +98,9 @@ def step(name):
     if not agent:return "missing"
     doc,state,rows=store.locked(name,agent)
     current=parent.exact_parent(doc)
+    if getattr(doc,"return_json",None):
+        from onechat.calling.mobile_return import step as return_step
+        return return_step(doc,state,current)
     if state.phase=="closed":
         leg=provider.lock(state.whatsapp)
         if leg and leg[0].status!="Closed":

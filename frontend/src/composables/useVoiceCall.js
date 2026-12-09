@@ -9,6 +9,7 @@ import {awaitMobileCandidate} from '../utils/mobileCandidate.js'
 const API = 'onechat.calling.agent'
 const LEASE_API = 'onechat.calling.reservations'
 const MOBILE_API = 'onechat.calling.mobile_browser'
+const RETURN_API = 'onechat.calling.mobile_return'
 
 function createVoiceCall(shared,slot) {
   const active = ref(null)
@@ -24,7 +25,7 @@ function createVoiceCall(shared,slot) {
   let attempt = 0
 
   function cancelLease(item) {
-    if (item?.token) return (item.mobile?call(MOBILE_API+'.cancel',{name:item.name,device_token:item.token}):call(LEASE_API + '.cancel', { name: item.name, token: item.token })).catch(() => {})
+    if (item?.token) return (item.mobile?call((item.returning?RETURN_API:MOBILE_API)+'.cancel',{name:item.name,device_token:item.token}):call(LEASE_API + '.cancel', { name: item.name, token: item.token })).catch(() => {})
     return Promise.resolve()
   }
 
@@ -61,7 +62,9 @@ function createVoiceCall(shared,slot) {
     mediaClaim=shared.claim(slot,heldName)
     if(!mediaClaim)throw new Error('Finish your current call first.')
     const id = ++attempt,deviceToken=mediaClaim.token
-    const mobile=row?.mobile_offer===true&&!heldName
+    const returning=row?.handoff_return===true&&!heldName
+    const mobile=(returning||row?.mobile_offer===true)&&!heldName
+    const mobileAPI=returning?RETURN_API:MOBILE_API
     const heldArgs=heldName?{held_name:typeof heldName==='object'?heldName.name:heldName,held_transport:typeof heldName==='object'?'outbound':'inbound'}:{}
     let claimed = ''
     busy.value = true
@@ -70,16 +73,16 @@ function createVoiceCall(shared,slot) {
     controller = new AbortController()
     const signal = controller.signal
     try {
-      const reserved = mobile?{...(await call(MOBILE_API+'.reserve',{name:row.name,device_token:deviceToken})),required:true,token:deviceToken}:await call(LEASE_API + '.reserve', { name: row.name, ...heldArgs,...(heldName?{device_token:deviceToken}:{}) })
+      const reserved = mobile?{...(await call(mobileAPI+'.reserve',{name:row.name,device_token:deviceToken})),required:true,token:deviceToken}:await call(LEASE_API + '.reserve', { name: row.name, ...heldArgs,...(heldName?{device_token:deviceToken}:{}) })
       if (id !== attempt) {
-        await cancelLease({ name: row.name, token: reserved.token,mobile })
+        await cancelLease({ name: row.name, token: reserved.token,mobile,returning })
         return
       }
       if (reserved.required && (!reserved.token || reserved.seconds <= 0)) {
-        await cancelLease({ name: row.name, token: reserved.token,mobile })
+        await cancelLease({ name: row.name, token: reserved.token,mobile,returning })
         throw new Error('Call reservation expired.')
       }
-      lease = reserved.required ? { name: row.name, token: reserved.token,mobile } : null
+      lease = reserved.required ? { name: row.name, token: reserved.token,mobile,returning } : null
       const seconds = reserved.required ? Math.min(45, reserved.seconds) : 45
       pendingDeadline.value = Date.now() + seconds * 1000
       pendingTimer = setTimeout(() => { if (id === attempt && !active.value) release() }, seconds * 1000)
@@ -120,12 +123,12 @@ function createVoiceCall(shared,slot) {
       if (id !== attempt) return
       if(mobile){
         state.value='connecting'
-        const response=await call(MOBILE_API+'.offer',{name:row.name,device_token:deviceToken,sdp:peer.localDescription.sdp})
+        const response=await call(mobileAPI+'.offer',{name:row.name,device_token:deviceToken,sdp:peer.localDescription.sdp})
         if(id!==attempt)return false
         if(!response?.sdp)throw new Error('No remote media answer')
         await peer.setRemoteDescription({type:'answer',sdp:response.sdp})
         const connected=await awaitMobileCandidate({
-          poll:()=>call(MOBILE_API+'.poll',{name:row.name,device_token:deviceToken}),
+          poll:()=>call(mobileAPI+'.poll',{name:row.name,device_token:deviceToken}),
           alive:()=>id===attempt&&!signal.aborted,
           deadline:pendingDeadline.value
         })

@@ -238,7 +238,7 @@ def route(account,phone,event,*,business_id=None):
     if not bind_provider(leg,event.call_id):return True
     if event.kind in ("ended","failed","rejected"):
         leg.terminate_confirmed=1;leg.status="Closed";save(leg)
-        if state.phase in ("selected","active") and state.selected=="whatsapp":
+        if state.phase in ("selected","active") and state.selected=="whatsapp" and not getattr(doc,"return_json",None):
             store.stage(doc.name,doc.agent,state.epoch,state.revision,"close")
         from onechat.calling.mobile_runtime import wake
         wake(doc.name)
