@@ -2092,3 +2092,16 @@ Both full ordinary and Opus-tagged Go regression suites and focused
 race-instrumented conference suite passed. A log-summary shell command
 failed after the tests because of its multi-file tail syntax; all three
 individual test logs report success.
+
+### Qualified internal calling defaults — 2026-12-10
+Four internal feature activation keys changed to default-on with
+explicit opt-out. The two corresponding Go launcher switches also
+default on; existing true/false semantics retained as rollback.
+Schema and signed capability checks gate availability; ordinary
+unpaired calls preserve compatibility fallback and paired calls
+fail closed. No relaxation of provider, identity, media or capacity
+checks. 681 Python tests (53 suites), full Go tests and candidate
+binary build, disposable MariaDB internal waiting and attended
+transfer workflow regressions passed; all fixture writes rolled back.
+Actual logged-in browser and live provider/device acceptance remain
+pending. Conference and handset-provider prerequisites remain separate.
