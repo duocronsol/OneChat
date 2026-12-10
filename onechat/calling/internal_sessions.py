@@ -99,12 +99,17 @@ def create(caller, extension, nonce, held_kind=None, held_name=None, token=None)
     if frappe.db.get_value(extensions.DOCTYPE,callee,"internal_dnd",for_update=True):
         frappe.throw(_("Agent is not accepting internal calls (Do Not Disturb)."))
     now = now_datetime()
+    waiting=None
     if held_kind is not None or held_name is not None:
         from onechat.calling import internal_pair
         internal_pair.external_source(caller,held_kind,held_name,token)
         if not _capacity(callee,now):frappe.throw(_("Agent is busy."))
-    elif not all(_capacity(u, now) for u in (caller, callee)):
+    elif not _capacity(caller,now):
         frappe.throw(_("Agent is busy."))
+    elif not _capacity(callee,now):
+        from onechat.calling.internal_waiting import source
+        waiting=source(callee)
+        if not waiting:frappe.throw(_("Agent is busy."))
     from onechat.collaboration import threads, activity
     thread = threads.get_or_create_dm(caller, callee)
     doc = frappe.get_doc({"doctype": DOCTYPE, "session_key": key, "thread": thread,
@@ -115,6 +120,9 @@ def create(caller, extension, nonce, held_kind=None, held_name=None, token=None)
     if internal_anchor.configured():
         if not internal_anchor.available():frappe.throw(_("Internal media service is unavailable."))
         doc.anchored=1
+    if waiting:
+        if not doc.anchored:_deny()
+        doc.waiting_kind,doc.waiting_source=waiting[:2]
     doc.insert(ignore_permissions=True)
     activity.project_call(doc)
     return public(doc)
