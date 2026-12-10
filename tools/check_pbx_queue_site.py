@@ -26,7 +26,7 @@ def run():
         contact=insert("OneChat Contact",tag+"-contact",contact_name=tag,channel="WhatsApp",whatsapp_account=account,disable=0)
         team=insert("OneChat Team",tag+"-team",team_name=tag)
         insert("OneChat Team Member",tag+"-member",parent=team,parenttype="OneChat Team",parentfield="members",idx=1,user=c)
-        frappe.local.onechat_visibility_mode=visibility.ALL
+        frappe.local.onechat_visibility_mode=visibility.OWN
         frappe.local.onechat_account_teams={}
         now=now_datetime()
         deadline=add_to_date(now,seconds=110)
@@ -34,6 +34,13 @@ def run():
         with patch("onechat.calling.notify.incoming") as notify,patch.object(frappe,"publish_realtime"):
             frappe.set_user(a)
             assert agent.visible(frappe.get_doc(ledger.CALL,name))
+            assert not visibility.can_see(contact,a)
+            assert not agent.public(frappe.get_doc(ledger.CALL,name))["contact"]
+            from onechat.calling import history
+            deny(lambda:history.journey(name))
+            from onechat.inbox import conversations
+            deny(lambda:conversations.messages(contact))
+            assert not agent.visible(frappe.get_doc(ledger.CALL,name),b)
             assert b in [r["user"] for r in q.choices(name)["agents"]]
             assert any(r["name"]==name and r["can_redirect"] for r in agent.calls()["rows"])
             assert q.redirect(name,"agent",b)=={"ok":True}
@@ -52,6 +59,8 @@ def run():
             assert notify.call_count==2
             frappe.set_user(c)
             assert agent.visible(doc) and reservations.eligible_for_transfer(doc,c)
+            assert not agent.public(doc)["contact"]
+            assert not visibility.can_see(contact,c)
             deny(lambda:q.redirect(name,"agent",a))
             print("Real queue ACL, agent and team redirect, deadline/audit, stale claimant denial PASS")
             frappe.set_user("Administrator")
@@ -106,7 +115,7 @@ def run():
             from hashlib import sha256
             frappe.set_user("Administrator")
             frappe.db.set_value("OneChat Account",account,{"phone_id":"123456789","url":"https://graph.facebook.com"})
-            frappe.db.set_value("OneChat Contact",other_contact,"wa_number","15550001235")
+            frappe.db.set_value("OneChat Contact",other_contact,{"wa_number":"15550001235","assigned_to":b})
             frappe.set_user(b)
             cache=frappe.cache()
             throttle=cache.make_key("onechat:outbound-check:"+sha256((b+"\n"+other_contact).encode()).hexdigest())

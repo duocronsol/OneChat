@@ -9,20 +9,21 @@ from onechat.calling import mobile_race_store as store,mobile_provider as provid
 
 def projection(doc,state,current,user,now):
     from onechat.calling.agent import visible,public
+    from onechat.calling.route_access import chat_access
     if not current or doc.agent!=user or current.agent!=user or current.account!=doc.account or str(current.phone_id)!=doc.phone_id or current.call_id!=doc.media_call_id:
         return None
     if current.status!="Connected" or not visible(current,user):return None
     # No optimistic connected state after a failed health refresh.
     if state.phase=="active" and state.active=="whatsapp":
         fresh=bool(current.agent_seen_at and 0<=(now-get_datetime(current.agent_seen_at)).total_seconds()<90)
-        result={"name":current.name,"contact":current.contact,"account":current.account,
+        result={"name":current.name,"contact":current.contact if chat_access(current,user) else None,"account":current.account,
             "status":"Connected" if fresh else "Unconfirmed","started_at":current.first_agent_at or current.started_at}
         if frappe.conf.get("onechat_mobile_active_return_pilot") is True:
             from onechat.calling.mobile_return import eligible,pending
             result.update(can_return=eligible(doc,state,current,user),returning=pending(doc))
         return result
     if state.phase=="closing" and not current.agent_device_digest:
-        return {"name":current.name,"contact":current.contact,"account":current.account,
+        return {"name":current.name,"contact":current.contact if chat_access(current,user) else None,"account":current.account,
             "status":"Ending","started_at":current.first_agent_at or current.started_at}
     return None
 

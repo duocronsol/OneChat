@@ -461,3 +461,12 @@ uses contact visibility; directed or team call routes to non-owners must
 be qualified under the new strict policy without widening customer history
 access. For unassigned contacts use automatic assignment or supervisor
 assignment. Customer Portal Raven replacement is deferred to its own roadmap.
+
+### Explicit inbound routing without customer chat access
+Direct and team IVR routes, inbound transfer/redirect and accepted live
+call control have an independent scoped authorization path. No contact
+ownership is changed unless an existing explicit assign-on-connect action
+succeeds. Non-owners see a generic routed call and cannot open customer
+history. Assignment-only notification policy remains in force for chats.
+Outbound transfer to a non-owner requires separate qualification; no
+change to outbound preflight permission or provider consent.

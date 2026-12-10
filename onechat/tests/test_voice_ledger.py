@@ -53,9 +53,9 @@ class TestVoiceLedger(TestCase):
 		with patch.object(agent.accounts, "can_use", return_value=False), patch.object(agent.visibility, "can_see") as see:
 			self.assertFalse(agent.visible(doc))
 			see.assert_not_called()
-		with patch.object(agent.accounts, "can_use", return_value=True), patch.object(agent.visibility, "can_see", return_value=True), patch.object(agent, "can_read", return_value=False):
+		with patch.object(agent.accounts, "can_use", return_value=True), patch.object(agent.visibility, "can_see", return_value=True), patch("onechat.workspace.session.can_read", return_value=False):
 			self.assertFalse(agent.visible(doc))
-		with patch.object(agent.accounts, "can_use", return_value=True), patch.object(agent.visibility, "can_see", return_value=True), patch.object(agent, "can_read", return_value=True):
+		with patch.object(agent.accounts, "can_use", return_value=True), patch.object(agent.visibility, "can_see", return_value=True), patch("onechat.workspace.session.can_read", return_value=True):
 			self.assertTrue(agent.visible(doc))
 
 	def test_unowned_call_cannot_be_controlled(self):

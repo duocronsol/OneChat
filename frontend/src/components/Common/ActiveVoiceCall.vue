@@ -3,7 +3,7 @@
     <div class="flex items-center gap-2">
       <span class="lucide-phone-call size-5 text-ink-green-3" aria-hidden="true" />
       <div class="min-w-0 flex-1">
-        <p class="truncate text-sm font-medium">{{ active?.contact || pending?.contact || __('Connecting call') }}</p>
+        <p class="truncate text-sm font-medium">{{ active?.contact || pending?.contact || (active?__('Routed WhatsApp call'):__('Connecting call')) }}</p>
         <p class="text-xs text-ink-gray-5">{{ holdBlocked ? __('Audio paused — awaiting confirmation') : active ? __(active.status) : __('Connecting') }} · {{ __(state) }} <span v-if="active">· {{ elapsed }}</span></p>
       </div>
       <Button variant="ghost" :icon="expanded ? 'lucide-chevron-down' : 'lucide-chevron-up'" :label="expanded ? __('Minimize') : __('Expand')" @click="expanded = !expanded" />
@@ -18,7 +18,7 @@
       <Button v-if="state !== 'connecting'" size="sm" variant="subtle" :label="__('Cancel connection')" @click="cancelPending" />
     </div>
     <div v-if="background" class="rounded-4 border border-outline-gray-2 bg-surface-gray-1 p-2">
-      <div class="flex items-center gap-2"><span class="lucide-pause size-4 text-ink-gray-6"/><div class="min-w-0 flex-1"><p class="truncate text-sm font-medium">{{ background.contact }}</p><p class="text-xs text-ink-gray-5">{{ __(background.status) }} · {{ __('Second call') }}</p></div></div>
+      <div class="flex items-center gap-2"><span class="lucide-pause size-4 text-ink-gray-6"/><div class="min-w-0 flex-1"><p class="truncate text-sm font-medium">{{ background.contact || __('Routed WhatsApp call') }}</p><p class="text-xs text-ink-gray-5">{{ __(background.status) }} · {{ __('Second call') }}</p></div></div>
       <div class="mt-2 flex gap-2">
         <Button size="sm" :label="__('Switch calls')" :disabled="busy || !active || background.status!=='Held'" @click="runSwap"/>
         <Button size="sm" theme="red" variant="subtle" :label="__('End held call')" :disabled="busy" @click="runEndHeld"/>
@@ -33,7 +33,7 @@
       <Button size="sm" theme="red" variant="solid" icon-left="lucide-phone-off" :label="__('End')" :loading="busy" @click="run('hangup')" />
     </div>
     <template v-if="active && expanded">
-      <Button variant="subtle" size="sm" :label="__('Open conversation')" @click="router.push({ name: 'Inbox', params: { contact: active.contact } })" />
+      <Button v-if="active.contact" variant="subtle" size="sm" :label="__('Open conversation')" @click="router.push({ name: 'Inbox', params: { contact: active.contact } })" />
       <Button v-if="active.can_move_handset && !moving" variant="subtle" size="sm" :label="__('Move to WhatsApp handset')" :disabled="busy || !!background || !!outbound.active.value || holdBlocked || active.status!=='Connected'" @click="moveToHandset"/>
       <div v-if="moving" class="rounded-4 bg-surface-gray-2 p-2 text-xs"><p>{{ __('Preparing your handset. The browser call stays connected until the new endpoint is confirmed.') }}</p><Button size="sm" variant="ghost" :label="__('Cancel move')" @click="cancelHandsetMove"/></div>
       <div v-if="attendedPending" class="rounded-4 bg-surface-gray-2 p-2 text-xs">

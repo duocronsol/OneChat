@@ -15,18 +15,8 @@ def guard():
 
 
 def visible(doc, user=None):
-	team = getattr(doc, "queue_team", None)
-	from onechat.calling.direct_agent import target_matches
-	if not target_matches(doc, user or frappe.session.user):
-		return False
-	if user is None:
-		# Keep the normal session path, including existing Frappe permission hooks.
-		return bool(doc.contact and accounts.can_use(doc.account)
-			and (not team or team in visibility.teams_of(frappe.session.user))
-			and visibility.can_see(doc.contact) and can_read("OneChat Contact", doc.contact))
-	return bool(doc.contact and accounts.can_use(doc.account, user)
-		and (not team or team in visibility.teams_of(user))
-		and visibility.can_see(doc.contact, user) and can_read("OneChat Contact", doc.contact, user))
+	from onechat.calling.route_access import visible as route_visible
+	return route_visible(doc,user or frappe.session.user)
 
 
 def require_visible(doc):
@@ -36,6 +26,10 @@ def require_visible(doc):
 
 def public(doc):
 	result={k: doc.get(k) for k in ("name", "contact", "account", "status", "agent", "started_at", "ended_at", "prepared", "queue_team", "queue_user", "queue_since", "answer_deadline", "queue_source", "handoff_count", "transfer_count", "last_handoff_at")}
+	from onechat.calling.route_access import chat_access
+	result["conversation_access"] = chat_access(doc,frappe.session.user)
+	if not result["conversation_access"]:
+		result["contact"] = None
 	if frappe.conf.get("onechat_mobile_active_move_pilot") is True:
 		from onechat.calling.mobile_move import capability
 		result["can_move_handset"]=capability(doc,frappe.session.user)
@@ -313,11 +307,16 @@ def heartbeat(name: str, device_token: str | None = None):
 	return public(doc)
 
 
+def route_destination(doc,user):
+	from onechat.calling.route_access import destination_allowed
+	return destination_allowed(doc,user)
+
+
 def has_transfer_target(doc, team):
 	from onechat.workspace.session import can_use_app
 	members = frappe.get_all("OneChat Team Member", filters={"parenttype": "OneChat Team", "parent": team}, pluck="user")
 	return any(user != frappe.session.user and can_use_app(user) and accounts.can_use(doc.account, user)
-		and visibility.can_see(doc.contact, user) and can_read("OneChat Contact", doc.contact, user)
+		and route_destination(doc,user)
 		for user in members)
 
 
@@ -362,7 +361,7 @@ def transfer(name: str, team: str = None, target_user: str = None, device_token:
 		if not team_allowed(doc.account, team):
 			frappe.throw(_("Team is unavailable."))
 		if not has_transfer_target(doc, team):
-			frappe.throw(_("No other authorized agent in this team can access the conversation."))
+			frappe.throw(_("No other authorized agent in this team can receive the call."))
 	control(doc, "detach_agent")
 	doc.last_transfer_agent = doc.agent
 	doc.assign_on_connect = 0
@@ -383,7 +382,7 @@ def individual_transfer_allowed(doc,user):
     from onechat.calling.direct_agent import registered
     return bool(isinstance(user,str) and 0<len(user)<=140 and user!=doc.agent
         and registered(user,doc.account) and reservations.available_agent(user)
-        and visibility.can_see(doc.contact,user) and can_read("OneChat Contact",doc.contact,user))
+        and route_destination(doc,user))
 
 
 @frappe.whitelist()

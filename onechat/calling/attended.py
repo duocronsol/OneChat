@@ -93,8 +93,8 @@ def lock_parties(name,actor=None):
     return doc,op
 
 def target_allowed(doc,op):
-    from onechat.calling.agent import individual_transfer_allowed,visible
-    return individual_transfer_allowed(doc,op.target) and visible(doc,op.target)
+    from onechat.calling.agent import individual_transfer_allowed
+    return individual_transfer_allowed(doc,op.target)
 
 def consult(doc,op,*,held=False,admitting=True):
     from onechat.calling.agent import visible

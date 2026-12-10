@@ -107,7 +107,7 @@ class TestIVRStaging(TestCase):
 		doc = MagicMock()
 		doc.agent, doc.status, doc.account, doc.contact = "agent", "Held", "account", "C1"
 		doc.agent_device_digest = None
-		with patch.object(agent, "guard"), patch.object(agent, "lock", return_value=doc), patch.object(agent, "require_visible"), patch.object(agent.frappe, "session", SimpleNamespace(user="agent")), patch.object(agent, "account_enabled", return_value=True), patch.object(ivr, "team_allowed", return_value=True), patch.object(agent.frappe, "get_all", return_value=["next-agent"]), patch("onechat.workspace.session.can_use_app", return_value=True), patch.object(agent.accounts, "can_use", return_value=True), patch.object(agent.visibility, "can_see", return_value=True), patch.object(agent, "can_read", return_value=True), patch.object(agent, "control") as control, patch("onechat.calling.notify.incoming") as incoming:
+		with patch.object(agent, "guard"), patch.object(agent, "lock", return_value=doc), patch.object(agent, "require_visible"), patch.object(agent.frappe, "session", SimpleNamespace(user="agent")), patch.object(agent, "account_enabled", return_value=True), patch.object(ivr, "team_allowed", return_value=True), patch.object(agent.frappe, "get_all", return_value=["next-agent"]), patch("onechat.workspace.session.can_use_app", return_value=True), patch.object(agent.accounts, "can_use", return_value=True), patch.object(agent.visibility, "can_see", return_value=True), patch.object(agent, "route_destination", return_value=True), patch.object(agent, "control") as control, patch("onechat.calling.notify.incoming") as incoming:
 			agent.transfer("call", "Billing")
 			control.assert_called_once_with(doc, "detach_agent")
 			self.assertIsNone(doc.agent)

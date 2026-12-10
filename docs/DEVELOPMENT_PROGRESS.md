@@ -2182,3 +2182,20 @@ all fixtures rolled back.
 Future: Customer Portal Raven-to-OneChat migration is separately tracked
 in customer-portal PR #180. Do not replace Raven before staged customer
 identity, ticket/thread membership, history and attachment migration tests.
+
+### Explicit inbound call routing under strict chat assignment
+Separate live voice route authorization from customer chat/history access.
+An eligible registered agent within the account scope can accept an
+unexpired direct/team IVR offer, receive a blind or attended inbound
+transfer, or redirect an exclusive queue offer. The connected owner retains
+call controls even if the chat is assigned elsewhere. Call projections
+redact contact IDs when chat access is absent, and history/journey APIs
+continue requiring chat permission. Existing customer message alert and
+inbox rules are unchanged; routed voice alerts are not chat alerts.
+Direct invitation sending remains chat-authorized; destinations may be
+eligible call recipients. Automatic IVR assignment remains opt-in,
+non-overwriting and dependent on confirmed connection and role/team scope.
+Validation: 688 Python tests, strict Own-mode disposable PBX queue workflow,
+inbound and outbound attended-transfer regression fixtures passed.
+Outbound initiation and outbound transfer scope are not widened by this
+change. Real provider/device acceptance is still required.

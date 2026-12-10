@@ -12,7 +12,7 @@
     </div>
     <div v-if="enabled" class="flex flex-col gap-2">
       <h2 class="text-base font-medium text-ink-gray-9">{{ __('Incoming calls') }}</h2>
-      <p class="text-sm text-ink-gray-5">{{ __('Staging calls and IVR team queues. Only authorized conversations are shown.') }}</p>
+      <p class="text-sm text-ink-gray-5">{{ __('Staging calls and IVR team queues. Explicitly routed calls are shown without exposing private customer chats.') }}</p>
       <div class="grid grid-cols-2 gap-2 sm:grid-cols-4">
         <div v-for="metric in queueMetrics" :key="metric.label" class="rounded-4 border border-outline-gray-2 p-3">
           <p class="text-xs text-ink-gray-5">{{ __(metric.label) }}</p>
@@ -28,7 +28,7 @@
       <div v-for="row in filteredRows" :key="row.name" class="flex flex-wrap items-center gap-3 rounded-6 border border-outline-gray-2 p-3">
         <span class="flex size-9 shrink-0 items-center justify-center rounded-4 bg-surface-gray-2 text-ink-gray-7"><span class="lucide-phone-incoming size-5" aria-hidden="true" /></span>
         <div class="min-w-0 flex-1">
-          <p class="truncate text-sm font-medium text-ink-gray-9">{{ row.contact }}</p>
+          <p class="truncate text-sm font-medium text-ink-gray-9">{{ row.contact || __('Routed WhatsApp call') }}</p>
           <p class="text-xs text-ink-gray-5">{{ row.account }}{{ row.queue_team ? ' · ' + row.queue_team : '' }} · {{ formatDateTime(row.started_at) }}</p>
           <p v-if="row.wait_seconds != null" class="text-xs text-ink-gray-5">{{ __('Waiting') }} {{ duration(row.wait_seconds) }} <span v-if="row.remaining_seconds != null">· {{ __('Offer expires in') }} {{ duration(row.remaining_seconds) }}</span> <span v-if="row.queue_source === 'Transfer'">· {{ __('Transferred call') }}</span></p>
         </div>
@@ -38,7 +38,7 @@
         <Button v-if="['Ringing', 'Queued'].includes(row.status)" theme="green" variant="solid" icon-left="lucide-phone" :label="answerLabel(row)" :disabled="!row.can_answer || localBusy" @click="accept(row)" />
         <Button v-if="canHoldAnswer(row)" theme="green" variant="solid" size="sm" :label="__('Hold and answer')" @click="acceptSecond(row)" />
         <Button v-if="row.can_redirect" variant="subtle" icon-left="lucide-arrow-right-left" :label="__('Redirect')" @click="openRedirect(row)" />
-        <Button variant="ghost" :label="__('Conversation')" :disabled="busy" @click="router.push({ name: 'Inbox', params: { contact: row.contact } })" />
+        <Button v-if="row.contact" variant="ghost" :label="__('Conversation')" :disabled="busy" @click="router.push({ name: 'Inbox', params: { contact: row.contact } })" />
       </div>
     </div>
     <QueueRedirectDialog v-model:open="redirectOpen" :row="redirectRow" @redirected="load()"/>
