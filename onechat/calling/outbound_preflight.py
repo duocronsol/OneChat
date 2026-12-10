@@ -13,6 +13,10 @@ def scope(account_name,contact_name,*,user=None):
     if not (account_enabled(account_name) and registered(user,account_name)
         and visibility.can_see(contact_name,user) and can_read("OneChat Contact",contact_name,user)):
         frappe.throw("Call permission is unavailable.",frappe.PermissionError)
+    return destination_scope(account_name,contact_name)
+
+def destination_scope(account_name,contact_name):
+    """Private immutable provider destination check, not a user grant."""
     contact=frappe.get_doc("OneChat Contact",contact_name)
     if contact.channel!="WhatsApp" or contact.disable or contact.whatsapp_account!=account_name:
         frappe.throw("Call permission is unavailable.",frappe.PermissionError)

@@ -32,8 +32,8 @@ def run():
         for u in (a,b,c):extensions.assign(u)
         extension=frappe.db.get_value(extensions.DOCTYPE,b,"extension")
         account=insert("OneChat Account",tag,account_name=tag,status="Active",channel="WhatsApp",phone_id=phone,business_id="333333333333333",display_phone_number="+12025550199",url="https://graph.facebook.com",version="v23.0",voice_enabled=1,voice_outbound=1)
-        contact=insert("OneChat Contact",tag+"-contact",contact_name="Fixture",channel="WhatsApp",whatsapp_account=account,wa_number="12025550188",disable=0)
-        frappe.local.onechat_visibility_mode=visibility.ALL;frappe.local.onechat_account_teams={}
+        contact=insert("OneChat Contact",tag+"-contact",contact_name="Fixture",channel="WhatsApp",whatsapp_account=account,wa_number="12025550188",disable=0,assigned_to=a)
+        frappe.local.onechat_visibility_mode=visibility.OWN;frappe.local.onechat_account_teams={}
         parent=secrets.token_hex(16)
         provider_id="provider-"+tag
         insert(out.DOCTYPE,parent,attempt_key=parent,account=account,provider_id=provider_id,provider_key=out.key_for(account,provider_id),phone_id=phone,destination="12025550188",contact=contact,status="Held",provider_accepted=1,answer_applied=1,agent=a,deadline=add_to_date(now_datetime(),seconds=45),device_digest=claim_digest(token),connected_at=now_datetime())
@@ -125,6 +125,12 @@ def run():
             attended.recover(parent)
             result=attended.poll(parent,peer_token)
             assert result["status"]=="connected" and result["call"]["media_ready"] is True
+            assert result["call"]["contact"] is None and not result["call"]["conversation_access"]
+            assert not visibility.can_see(contact,b)
+            from onechat.calling import outbound_preflight,outbound_history
+            deny(lambda:outbound_preflight.scope(account,contact))
+            assert not outbound_history.visible(frappe.get_doc(out.DOCTYPE,parent))
+            assert frappe.db.get_value("OneChat Contact",contact,"assigned_to")==a
             assert frappe.db.get_value(out.DOCTYPE,parent,"device_digest")==claim_digest(peer_token)
             assert frappe.db.get_value(calls.DOCTYPE,name,"status")=="Completed"
             assert frappe.db.get_value(out.DOCTYPE,parent,"agent")==b
@@ -134,6 +140,12 @@ def run():
             assert not attended.busy(b)
             frappe.set_user(a);deny(lambda:out.hangup(parent,token))
             frappe.set_user(b);assert out.status(parent,peer_token)["status"]=="Connected"
+            # A transferred owner may operate the established leg, but
+            # cannot originate an additional provider call to this contact.
+            assert out.command(parent,peer_token,"hold")["status"]=="Held"
+            # Exact destination and account are revalidated on every heartbeat.
+            frappe.db.set_value("OneChat Contact",contact,"disable",1)
+            assert out.status(parent,peer_token)["status"]=="Closing"
             print("Outbound attended consultation, explicit consent, decline, unbound abort, connected media commit, exact target ownership and stale source denial PASS")
     finally:
         frappe.set_user("Administrator");frappe.db.rollback()

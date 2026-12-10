@@ -2199,3 +2199,15 @@ Validation: 688 Python tests, strict Own-mode disposable PBX queue workflow,
 inbound and outbound attended-transfer regression fixtures passed.
 Outbound initiation and outbound transfer scope are not widened by this
 change. Real provider/device acceptance is still required.
+
+### Outbound attended transfers to non-owners (2026-12-10)
+An explicitly consented attended transfer may preserve an accepted outbound
+WhatsApp provider leg for a registered, account-qualified agent who cannot
+read the customer conversation. The durable transferred owner and exact
+device retain live control; account, original provider identity and exact
+destination are revalidated. New outbound calls, permission requests and
+history remain subject to existing contact visibility; public call metadata
+redacts the inaccessible contact and the conversation button is hidden.
+No provider redial or ownership reassignment. Disposable Own-mode database
+workflow passed (decline, abort, commit, stale device denial, non-owner
+heartbeat/hold, new-dial denial, history denial and disabled-contact closure).

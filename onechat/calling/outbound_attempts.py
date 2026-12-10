@@ -49,6 +49,9 @@ def owned(name,token):
 def public(doc,media_ready=False):
     result={"name":doc.name,"contact":doc.contact,"account":doc.account,"status":doc.status,"deadline":doc.deadline,
         "connected_at":doc.connected_at,"failure_stage":doc.failure_stage,"media_ready":bool(media_ready)}
+    from onechat.calling.route_access import chat_access
+    result["conversation_access"]=chat_access(doc,frappe.session.user)
+    if not result["conversation_access"]:result["contact"]=None
     if doc.status in ("Connected","Held"):
         from onechat.calling import outbound_attended as transfer
         result["attended_phase"]=getattr(doc,"attended_phase",None)
@@ -60,11 +63,31 @@ def save(doc):
     invalidate(doc,doc.get_doc_before_save())
 def deadline(doc,seconds):doc.deadline=add_to_date(now_datetime(),seconds=seconds)
 def expired(doc):return not doc.deadline or get_datetime(doc.deadline)<=now_datetime()
+def accepted_route(doc):
+    """Only a previously committed, provider-bound handoff is a live grant.
+    This is private ledger state, never supplied by an RPC caller.
+    """
+    return bool(doc.status in ("Connected","Held") and doc.provider_accepted
+        and doc.answer_applied and doc.provider_id and not doc.media_closed
+        and int(getattr(doc,"transfer_count",0) or 0)>0 and doc.agent and doc.device_digest)
+
+
+def live_destination(doc,user):
+    from onechat.calling.route_access import destination_allowed
+    if not enabled(doc.account) or not destination_allowed(doc,user):deny()
+    account,number=preflight.destination_scope(doc.account,doc.contact)
+    if str(account.phone_id)!=doc.phone_id or number!=doc.destination:deny()
+    return account
+
+
 def check_scope(doc):
     if not enabled(doc.account):deny()
+    if accepted_route(doc) and doc.agent==frappe.session.user:
+        return live_destination(doc,doc.agent)
     account,number=preflight.scope(doc.account,doc.contact)
     if str(account.phone_id)!=doc.phone_id or number!=doc.destination:deny()
     return account
+
 def close_local(doc):
     if doc.media_closed:return
     try:

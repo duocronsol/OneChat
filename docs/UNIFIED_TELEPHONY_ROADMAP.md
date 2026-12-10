@@ -470,3 +470,10 @@ succeeds. Non-owners see a generic routed call and cannot open customer
 history. Assignment-only notification policy remains in force for chats.
 Outbound transfer to a non-owner requires separate qualification; no
 change to outbound preflight permission or provider consent.
+
+### Outbound transfer to a non-owner
+An accepted provider-bound outbound call may be transferred to an eligible
+registered agent without granting customer chat or new-dial permission.
+A completed handoff retains exact-device live authority, with ongoing
+account and immutable destination checks. Real provider acceptance remains
+separate from database and signed-media tests.
