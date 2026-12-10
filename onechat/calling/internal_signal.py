@@ -41,6 +41,7 @@ def projection(doc,user):
     if getattr(doc,"anchored",0):result["anchored"]=True
     if getattr(doc,"waiting_source",None) and doc.status=="Ringing":
         result["waiting"]=True
+        result["waiting_kind"]=doc.waiting_kind
         result["remaining_seconds"]=max(0,int((get_datetime(doc.deadline)-now_datetime()).total_seconds())) if doc.deadline else 0
     return result
 
@@ -134,6 +135,7 @@ def status():
     from onechat.calling import internal_pair,internal_anchor,attended
     if result.get("enabled") and internal_pair.enabled() and internal_anchor.available():
         result["internal_pair_ready"]=True
+        result["internal_second_ready"]=True
         result["attended_ready"]=bool(attended.enabled() and attended.available())
         from onechat.calling import outbound_attended
         result["outbound_attended_ready"]=bool(outbound_attended.enabled() and outbound_attended.available())

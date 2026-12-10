@@ -63,7 +63,7 @@
             <div v-if="mode==='Internal'&&conferenceSelecting" class="space-y-2 rounded-md bg-surface-gray-2 p-2">
               <p class="text-xs text-ink-gray-6">{{ __('Select two or three agents. A private group will be created for the conference history.') }}</p>
               <div class="flex flex-wrap gap-1"><Button v-for="u in conferenceSelected" :key="u" size="sm" variant="subtle" icon-right="lucide-x" :label="rows.find(r=>r.user===u)?.name||u" @click="selectConference(u)"/></div>
-              <Button class="w-full" theme="green" variant="solid" icon-left="lucide-phone" :label="__('Start conference')" :disabled="conferenceSelected.length<2||conferenceSelected.some(u=>!canCallAgent(rows.find(r=>r.user===u)))" :loading="conference.busy.value" @click="startConference"/>
+              <Button class="w-full" theme="green" variant="solid" icon-left="lucide-phone" :label="__('Start conference')" :disabled="conferenceSelected.length<2||conferenceSelected.some(u=>!canConferenceAgent(rows.find(r=>r.user===u)))" :loading="conference.busy.value" @click="startConference"/>
             </div>
             <p v-if="mode==='Internal'&&conference.active.value?.host" class="text-xs text-ink-gray-6">{{ __('Invite available members of this conference conversation.') }}</p>
             <FormControl v-model="query" type="search" :placeholder="mode==='Internal'?__('Name or extension'):__('Name or number')" maxlength="100"/>
@@ -71,13 +71,13 @@
             <div class="min-h-32 max-h-[min(360px,50dvh)] overflow-auto">
               <template v-if="mode==='Internal'">
                 <div v-for="row in internalRows" :key="row.user" class="flex items-center gap-2 rounded-6 p-2 hover:bg-surface-gray-2">
-                  <button type="button" class="flex min-w-0 flex-1 items-center gap-2 text-left" :disabled="inCall||row.self||(conferenceSelecting&&!canCallAgent(row))" @click="conferenceSelecting?selectConference(row.user):selectInternal(row)">
+                  <button type="button" class="flex min-w-0 flex-1 items-center gap-2 text-left" :disabled="inCall||row.self||(conferenceSelecting&&!canConferenceAgent(row))" @click="conferenceSelecting?selectConference(row.user):selectInternal(row)">
                     <Avatar :label="row.name" size="md"/>
                     <div class="min-w-0 flex-1"><p class="truncate text-sm font-medium">{{ row.name }} <span v-if="row.self">({{ __('You') }})</span></p><p class="flex items-center gap-1 text-xs text-ink-gray-5"><span class="size-1.5 rounded-full" :class="callPresence(row)==='Available'?'bg-surface-green-5':callPresence(row)==='Busy'?'bg-red-500':'bg-surface-gray-5'" />{{ __(presenceDetail(row)) }} · {{ row.extension }}</p><p v-if="participantLabel(row,internal.active.value)" class="truncate text-xs text-ink-gray-6">{{ __(participantLabel(row,internal.active.value)) }}</p></div>
                   </button>
-                  <Button v-if="conferenceSelecting&&!inCall" variant="ghost" :icon="conferenceSelected.includes(row.user)?'lucide-check-square':'lucide-square'" :label="__('Select conference participant')" :aria-pressed="conferenceSelected.includes(row.user)" :disabled="row.self||!canCallAgent(row)||(!conferenceSelected.includes(row.user)&&conferenceSelected.length>=3)" @click="selectConference(row.user)"/>
-                  <Button v-else-if="conference.active.value?.host&&conferenceRoster.includes(row.user)" variant="ghost" icon="lucide-user-plus" :label="__('Invite to conference')" :disabled="conference.busy.value||!canCallAgent(row)" @click="inviteConference(row.user)"/>
-                  <Button v-else-if="!inCall || internal.canStartAfterExternal()" variant="ghost" icon="lucide-phone" :label="inCall?__('Hold and call agent'):internal.enabled.value?__('Call agent'):__('Select extension to dial')" :disabled="row.self||!canCallAgent(row)" :tooltip="__(presenceMessage(row)||'Call agent')" @click="dialAgent(row)" />
+                  <Button v-if="conferenceSelecting&&!inCall" variant="ghost" :icon="conferenceSelected.includes(row.user)?'lucide-check-square':'lucide-square'" :label="__('Select conference participant')" :aria-pressed="conferenceSelected.includes(row.user)" :disabled="row.self||!canConferenceAgent(row)||(!conferenceSelected.includes(row.user)&&conferenceSelected.length>=3)" @click="selectConference(row.user)"/>
+                  <Button v-else-if="conference.active.value?.host&&conferenceRoster.includes(row.user)" variant="ghost" icon="lucide-user-plus" :label="__('Invite to conference')" :disabled="conference.busy.value||!canConferenceAgent(row)" @click="inviteConference(row.user)"/>
+                  <Button v-else-if="!inCall || internal.canStartAfterExternal() || internal.canStartAfterInternal()" variant="ghost" icon="lucide-phone" :label="inCall?__('Hold and call agent'):internal.enabled.value?__('Call agent'):__('Select extension to dial')" :disabled="row.self||!canCallAgent(row)||(inCall&&row.call_presence!=='Available')" :tooltip="__(presenceMessage(row)||'Call agent')" @click="dialAgent(row)" />
                 </div>
                 <p v-if="!internalRows.length&&!loading" class="p-3 text-sm text-ink-gray-5">{{ __('No matching agents') }}</p>
               </template>
@@ -87,7 +87,7 @@
                     <Avatar :label="row.label" size="md"/>
                     <div class="min-w-0 flex-1"><p class="truncate text-sm font-medium">{{ row.label }}</p><p class="truncate text-xs text-ink-gray-5">{{ row.number||row.username||__('No phone number') }} · {{ row.channel }}</p></div>
                   </button>
-                  <Button v-if="!inCall || (internal.active.value?.anchored && internal.pairReady.value)" variant="ghost" icon="lucide-phone" :label="__('Select contact to dial')" @click="dialExternal(row)" />
+                  <Button v-if="!inCall || internal.canPair()" variant="ghost" icon="lucide-phone" :label="__('Select contact to dial')" @click="dialExternal(row)" />
                 </div>
                 <p v-if="!externalRows.length&&!externalBusy" class="p-3 text-sm text-ink-gray-5">{{ __('No matching contacts') }}</p>
                 <Button v-if="externalNext!==null" class="w-full" variant="ghost" :label="__('Load more')" :loading="externalBusy" @click="loadExternal(true)" />
@@ -130,7 +130,8 @@ const externalRows=ref([]),externalNext=ref(null),externalBusy=ref(false),extern
 const handset=useHandsetCall(),conference=useConferenceCall()
 const conferenceSelecting=ref(false),conferenceSelected=ref([]),conferenceRoster=ref([])
 function toggleConferenceMode(){conferenceSelecting.value=!conferenceSelecting.value;conferenceSelected.value=[];error.value=''}
-function selectConference(user){conferenceSelected.value=toggleConferenceSelection(conferenceSelected.value,user,canCallAgent(rows.value.find(r=>r.user===user)))}
+function canConferenceAgent(row){return canCallAgent(row)&&callPresence(row)==='Available'}
+function selectConference(user){conferenceSelected.value=toggleConferenceSelection(conferenceSelected.value,user,canConferenceAgent(rows.value.find(r=>r.user===user)))}
 async function startConference(){
  if(inCall.value||conferenceSelected.value.length<2)return
  if(await conference.startFromDirectory([...conferenceSelected.value])){
@@ -185,9 +186,9 @@ async function loadExternal(more=false){
   finally{if(g===extGeneration)externalBusy.value=false}
 }
 function refreshBook(){if(mode.value==='Internal')load();else{++extGeneration;externalBusy.value=false;loadExternal()}}
-async function dialAgent(row){if(inCall.value&&internal.canStartAfterExternal()&&canCallAgent(row)){if(await internal.startAfterExternal(String(row.extension)))close();else error.value=internal.error.value;return}selectInternal(row);if(internal.enabled.value&&canDial.value)dial()}
+async function dialAgent(row){if(inCall.value&&internal.canStartAfterInternal()&&row.call_presence==='Available'){if(await internal.startAfterInternal(String(row.extension)))close();else error.value=internal.error.value||'Second call was not confirmed.';return}if(inCall.value&&internal.canStartAfterExternal()&&canCallAgent(row)){if(await internal.startAfterExternal(String(row.extension)))close();else error.value=internal.error.value;return}selectInternal(row);if(internal.enabled.value&&canDial.value)dial()}
 function selectInternal(row){if(row.self||inCall.value)return;selectedExternal.value=null;number.value=String(row.extension);if(window.innerWidth<768)book.value=false}
-async function dialExternal(row){if(inCall.value&&internal.active.value?.anchored&&internal.pairReady.value){selectedExternal.value=row;await nextTick();permissionDialog.value?.show();return}selectExternal(row)}
+async function dialExternal(row){if(inCall.value&&internal.canPair()){selectedExternal.value=row;await nextTick();permissionDialog.value?.show();return}selectExternal(row)}
 function selectExternal(row){if(inCall.value)return;selectedExternal.value=row;number.value='';if(window.innerWidth<768)book.value=false}
 async function openConversation(){
   if(opening.value)return

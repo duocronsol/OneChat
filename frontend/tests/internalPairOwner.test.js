@@ -17,3 +17,11 @@ test('external to internal join retains independent ownership',()=>{
  assert.equal(m.claim('whatsapp'),null)
  m.release(b);assert.ok(m.claim('whatsapp'))
 })
+test('explicit internal consultation joins exact owner and prevents third leg',()=>{
+ const m=createMediaOwner(),a=m.claim('internal')
+ assert.equal(m.joinInternal({kind:'internal'}),null)
+ const b=m.joinInternal(a);assert.equal(b.kind,'internal')
+ assert.equal(m.joinInternal(a),null);assert.equal(m.join(b,'whatsapp'),null)
+ m.release(a);assert.ok(m.owns(b));assert.equal(m.claim('internal'),null)
+ m.release(b);assert.equal(m.count(),0)
+})
