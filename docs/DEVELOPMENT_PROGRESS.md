@@ -2063,3 +2063,16 @@ Default-off internal waiting gate, with the existing anchored internal and cross
 
 ### TEL-33 — attended transfer application workflow (2026-12-10)
 Private durable transfer intent on the inbound call, exact source and receiving consultation device claims, ordered party locks, target contact/team authorization and explicit target consent. The source holds the customer and establishes an anchored internal consultation; Transfer to consulting agent asks the other agent to accept. Target holds consultation, prepares a muted candidate using the existing browser controller, and exact signed connected proof stages commit. Confirmed commit transfers ledger ownership and retires the consultation. Decline/cancel preserves held source; uncertain effects remain reserved and reconcile against signed status or exact unbound proof; recovery keeps the target reserved even if admission is disabled. The recovery scheduler enqueues bounded deduplicated jobs. A revoked recipient after ambiguous commit fails closed instead of restoring detached source. Independent default-off site and sidecar gates; no provider dispatch. Five focused recovery/identity tests, isolated MariaDB workflow (simulated provider/media), existing regression suite, frontend build and actual local signed media tests qualify development, not live Meta/browser UAT. Scope: inbound WhatsApp browser to an authorized consulting agent; outbound/internal-only transfer and conferencing remain open.
+
+### TEL-16 — bounded mix-minus PCM core (2026-12-10)
+A standalone Go media primitive provides independent per-listener audio
+frames for up to four seats, self-audio exclusion, safe 32-bit mixing,
+independent mute and bilateral hold, missing-frame silence, seat
+revocation, room isolation and monotonic ticks. No stored speech, new
+dependency, HTTP route or existing media behavior change. Focused normal
+and race tests passed (four tests); isolated four-seat PCM benchmark
+approximately 47 microseconds per 20 ms frame on Pilot (excludes codecs,
+RTP, network and scheduling; not a production capacity measurement).
+Codec integration, jitter/egress fencing, actual multiparty media, durable
+participant orchestration and consent, browser UI and live qualification
+remain pending. Conference is not a user-visible feature yet.

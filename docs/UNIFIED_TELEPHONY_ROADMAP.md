@@ -355,3 +355,22 @@ claims and authorization, isolated media offer, signed commit, decline/abort
 and recovery. Requires onechat_attended_transfer_pilot, existing internal
 anchor/cross-transport gates and ONECHAT_VOICE_ATTENDED_PILOT. Default off.
 Outbound and internal-only transfer, conference, and live UAT remain pending.
+
+### TEL-16 conference PCM foundation — 2026-12-10
+A private, codec-independent 48 kHz/20 ms mono mix-minus core supports up
+to four explicitly admitted in-process seats. Each listener receives only
+the other eligible microphones; mute affects contribution, bilateral hold
+excludes both directions, missing input is silence, and removed/foreign
+seats or repeated ticks fail closed. No network route, browser control,
+recording, persistent speech or production configuration is added.
+
+Next acceptance gates: choose and pin a managed Opus decoder/encoder
+with a supported deployment profile; validate 20 ms PCM framing,
+resampling/stereo downmix, jitter/reorder/PLC and continuous RTP timing;
+fence already-produced audio at egress after revocation; run actual
+three/four-peer WebRTC audio and capacity tests before exposing a signed
+room protocol. Then implement durable account/roster/consent/device
+authorization and moderation, leave/end recovery and global controls.
+External customer participation additionally requires appropriate
+consent/disclosure and independent provider/real-device qualification.
+The current two-party bridge and attended transfer are unchanged.
