@@ -39,9 +39,11 @@ def public(doc):
 	if frappe.conf.get("onechat_mobile_active_move_pilot") is True:
 		from onechat.calling.mobile_move import capability
 		result["can_move_handset"]=capability(doc,frappe.session.user)
-	if frappe.conf.get("onechat_attended_transfer_pilot") is True and doc.get("agent")==frappe.session.user:
-		result["attended_enabled"]=True
-		result["attended_phase"]=doc.get("attended_phase")
+	if doc.get("agent")==frappe.session.user and doc.get("status") in ("Connected","Held"):
+		from onechat.calling import attended
+		if attended.enabled() and attended.available():
+			result["attended_enabled"]=True
+			result["attended_phase"]=doc.get("attended_phase")
 	return result
 
 
@@ -106,7 +108,7 @@ def calls(contact=None):
 				active_out=frappe.get_all(DOCTYPE,filters={"agent":frappe.session.user,"status":["in",list(LIVE)]},fields=["account","contact","status"],limit_page_length=2)
 				if len(active_out)==1 and active_out[0].status in ("Connected","Held"):mixed_source=active_out[0]
 			item["can_hold_outbound_answer"]=bool(mixed_source and mixed_source.account==row.account and mixed_source.contact!=row.contact)
-		if item["waiting_for_you"] and frappe.conf.get("onechat_internal_external_switch_pilot") is True:
+		if item["waiting_for_you"]:
 			from onechat.calling.internal_pair import advisory
 			item["can_hold_internal_answer"]=advisory(frappe.session.user,row.account)
 		if frappe.conf.get("onechat_mobile_runtime_pilot") is True:

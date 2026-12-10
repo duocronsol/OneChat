@@ -43,7 +43,8 @@ def schema():
     return frappe.db.table_exists(ledger.CALL) and frappe.db.has_column(ledger.CALL,FIELD)
 
 def enabled():
-    return frappe.conf.get(GATE) is True and schema() and pair.enabled()
+    from onechat.calling.qualified_features import released
+    return released(GATE) and schema() and pair.enabled()
 
 def available():
     from onechat.calling.client import request_voice

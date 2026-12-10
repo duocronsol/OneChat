@@ -16,6 +16,9 @@ import (
  "github.com/duocronsol/OneChat/services/voice/service"
  "github.com/pion/webrtc/v4"
 )
+// Locally qualified capabilities need no hidden environment switch.
+// An explicit 0 or any unknown value disables the capability.
+func releasedCapability(value string) bool {return value==""||value=="1"}
 func main(){
  site,secret:=os.Getenv("ONECHAT_VOICE_SITE"),os.Getenv("ONECHAT_VOICE_SECRET")
  if site==""||len(secret)<32{log.Fatal("site and minimum 32-byte secret required")}
@@ -34,7 +37,7 @@ func main(){
  holdFrames,err:=service.LoadHoldAsset(os.Getenv("ONECHAT_VOICE_HOLD_ASSET"));if err!=nil{log.Fatal("invalid hold music asset")}
  limit:=16
  if raw:=os.Getenv("ONECHAT_VOICE_MAX_SESSIONS");raw!=""{n,e:=strconv.Atoi(raw);if e!=nil||n<1||n>128{log.Fatal("invalid media session limit")};limit=n}
- s:=&service.Server{HoldFrames:holdFrames,Site:site,Auth:service.Authenticator{Secret:[]byte(secret)},Config:cfg,Prompts:service.PromptSource{Directory:os.Getenv("ONECHAT_VOICE_PROMPT_DIR"),TTS:os.Getenv("ONECHAT_VOICE_TTS"),FFmpeg:os.Getenv("ONECHAT_VOICE_FFMPEG")},MaxSessions:limit,MobilePilot:os.Getenv("ONECHAT_VOICE_MOBILE_PILOT")=="1",HandoffPilot:os.Getenv("ONECHAT_VOICE_HANDOFF_PILOT")=="1",InternalPilot:os.Getenv("ONECHAT_VOICE_INTERNAL_ANCHOR_PILOT")=="1",AttendedPilot:os.Getenv("ONECHAT_VOICE_ATTENDED_PILOT")=="1"}
+ s:=&service.Server{HoldFrames:holdFrames,Site:site,Auth:service.Authenticator{Secret:[]byte(secret)},Config:cfg,Prompts:service.PromptSource{Directory:os.Getenv("ONECHAT_VOICE_PROMPT_DIR"),TTS:os.Getenv("ONECHAT_VOICE_TTS"),FFmpeg:os.Getenv("ONECHAT_VOICE_FFMPEG")},MaxSessions:limit,MobilePilot:os.Getenv("ONECHAT_VOICE_MOBILE_PILOT")=="1",HandoffPilot:os.Getenv("ONECHAT_VOICE_HANDOFF_PILOT")=="1",InternalPilot:releasedCapability(os.Getenv("ONECHAT_VOICE_INTERNAL_ANCHOR_PILOT")),AttendedPilot:releasedCapability(os.Getenv("ONECHAT_VOICE_ATTENDED_PILOT"))}
  httpServer:=&http.Server{Addr:addr,Handler:s,ReadHeaderTimeout:3*time.Second,ReadTimeout:5*time.Second,WriteTimeout:20*time.Second,IdleTimeout:30*time.Second,MaxHeaderBytes:8192}
  ctx,stop:=signal.NotifyContext(context.Background(),os.Interrupt,syscall.SIGTERM);defer stop()
  go func(){ticker:=time.NewTicker(time.Second*5);defer ticker.Stop();for{select{case <-ctx.Done():return;case now:=<-ticker.C:s.Sweep(now)}}}()

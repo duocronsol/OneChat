@@ -2,7 +2,7 @@
 
 All admissions and resumes hold the authenticated agent's User row before
 locking call rows. No P2P internal hold, browser assertion or cached
-capability grants a second call. Default-off and never a third leg.
+capability grants a second call. Readiness-gated and never a third leg.
 """
 import hmac
 from datetime import timedelta
@@ -14,7 +14,8 @@ from onechat.calling.signaling import SignalError
 GATE="onechat_internal_external_switch_pilot"
 
 def enabled(account=None):
-    if frappe.conf.get(GATE) is not True or not anchor.configured():return False
+    from onechat.calling.qualified_features import released
+    if not released(GATE) or not anchor.configured():return False
     if account is not None:
         from onechat.calling.ledger import account_enabled
         return account_enabled(account)

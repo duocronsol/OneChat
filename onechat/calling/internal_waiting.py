@@ -9,7 +9,8 @@ from onechat.calling import internal_pair as pair,internal_sessions as calls,inb
 GATE="onechat_internal_waiting_pilot"
 
 def enabled():
-    return frappe.conf.get(GATE) is True and pair.enabled() and frappe.db.has_column(calls.DOCTYPE,"waiting_source")
+    from onechat.calling.qualified_features import released
+    return released(GATE) and pair.enabled() and frappe.db.has_column(calls.DOCTYPE,"waiting_source")
 
 def source(user,exclude=None):
     from onechat.calling import ledger,mixed_switch as mixed,outbound_attempts as out
