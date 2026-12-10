@@ -39,6 +39,9 @@ def projection(doc,user):
     from onechat.calling.hold_policy import projection as hold_projection
     result.update(hold_projection(doc,role))
     if getattr(doc,"anchored",0):result["anchored"]=True
+    if getattr(doc,"waiting_source",None) and doc.status=="Ringing":
+        result["waiting"]=True
+        result["remaining_seconds"]=max(0,int((get_datetime(doc.deadline)-now_datetime()).total_seconds())) if doc.deadline else 0
     return result
 
 def call_sequence(doc):
@@ -161,10 +164,13 @@ def incoming():
     return {"rows":result}
 
 @frappe.whitelist(methods=["POST"])
-def action(name:str,token:str,op:str):
+def action(name:str,token:str,op:str,held_kind=None,held_name=None):
     user=actor()
     if op not in ("accept","reject","cancel","hangup"):
         calls._deny()
+    if op=="accept":
+        from onechat.calling.reservations import lock_user
+        lock_user(user)
     doc,role=locked(name,user)
     if doc.status in state.FINAL:
         return projection(doc,user)
@@ -174,6 +180,9 @@ def action(name:str,token:str,op:str):
         return projection(doc,user)
     if op in ("accept","reject") and (role!="callee" or doc.status!="Ringing"):
         calls._deny()
+    if op=="accept" and (getattr(doc,"waiting_source",None) or held_kind is not None or held_name is not None):
+        from onechat.calling.internal_waiting import validate
+        validate(doc,user,token,held_kind,held_name)
     claim(doc,role,token,create=op in ("accept","reject"))
     calls._apply(doc,op,role)
     if doc.status in state.FINAL:

@@ -342,3 +342,9 @@ source. No production launcher activation. This is not yet a complete
 attended-transfer feature: the durable Frappe consultation/authorization
 coordinator, target consent, browser workflow, recovery and live UAT are
 still required. Conference mixing and participant orchestration remain open.
+
+TEL-09 internal waiting increment: one directed internal offer over a sole
+eligible external browser call; explicit hold-and-answer, exact source/device,
+DND recheck, timeout and decline. Independently gated by
+onechat_internal_waiting_pilot plus the anchored/cross-transport gates.
+Internal-on-internal and handset-only waiting remain outside this increment.

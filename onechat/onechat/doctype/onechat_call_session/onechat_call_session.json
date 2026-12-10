@@ -27,7 +27,9 @@
   "caller_held",
   "callee_held",
   "hold_revision",
-  "anchored"
+  "anchored",
+  "waiting_kind",
+  "waiting_source"
  ],
  "fields": [
   {
@@ -171,6 +173,22 @@
    "read_only": 1,
    "no_copy": 1,
    "default": "0"
+  },
+  {
+   "fieldname": "waiting_kind",
+   "label": "Waiting Kind",
+   "fieldtype": "Data",
+   "hidden": 1,
+   "read_only": 1,
+   "no_copy": 1
+  },
+  {
+   "fieldname": "waiting_source",
+   "label": "Waiting Source",
+   "fieldtype": "Data",
+   "hidden": 1,
+   "read_only": 1,
+   "no_copy": 1
   }
  ],
  "permissions": [],

@@ -2057,3 +2057,6 @@ Confirmed closed provider legs are retained under their unique candidate/provide
   provider/sidecar responses. Actual local WebRTC signed RTP hold/isolation and
   race tests passed; production frontend build passed. No live account traffic
   or production configuration changes.
+
+### TEL-09 — directed internal waiting over a sole external browser call
+Default-off internal waiting gate, with the existing anchored internal and cross-transport gates. An idle caller may ring an occupied recipient with exactly one eligible established inbound/outbound browser leg. One bounded offer at a time; current DND and available status rechecked at answer. Durable exact source identity, no third call, no replacement leg, exact device and signed held-media proof before connection. Idle answer allowed if original ended and no replacement/lease exists. Directory hint, incoming notification and countdown, explicit Hold and answer, decline and existing expiry. Failed answer leaves source held for explicit resume. Disposable DB test covers actual start/answer/swap, wrong device/source, third-call denial, decline, expiry and ended-source answer with fixture rollback. Internal-on-internal waiting and handset-only waiting are not supported by this increment; live-device acceptance remains pending.

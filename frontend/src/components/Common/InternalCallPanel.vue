@@ -2,8 +2,8 @@
   <Teleport to="body">
     <section v-if="incoming&&!active" class="fixed bottom-24 right-4 z-[56] flex max-w-[calc(100vw-2rem)] items-center gap-2 rounded-xl border bg-surface-base p-3 shadow-xl" role="status">
       <span class="lucide-phone-incoming size-5 text-ink-green-3"/>
-      <div class="min-w-0 flex-1"><p class="text-sm font-medium">{{ __('Incoming internal call') }}</p><p class="truncate text-xs text-ink-gray-6">{{ incoming.peer_name }}</p><ErrorMessage :message="error"/></div>
-      <Button theme="green" variant="solid" :label="__('Answer')" :loading="busy" @click="accept"/>
+      <div class="min-w-0 flex-1"><p class="text-sm font-medium">{{ incoming.waiting?__('Waiting internal call'):__('Incoming internal call') }}</p><p class="truncate text-xs text-ink-gray-6">{{ incoming.peer_name }}</p><p v-if="incoming.waiting" class="text-xs text-ink-gray-5">{{ __('Waiting') }} · {{ waitingSeconds }}s</p><ErrorMessage :message="error"/></div>
+      <Button theme="green" variant="solid" :label="api.canAnswerWaiting()?__('Hold and answer'):__('Answer')" :loading="busy||api.pairBusy.value" @click="api.canAnswerWaiting()?api.holdAndAccept():accept()"/>
       <Button theme="red" variant="subtle" :label="__('Decline')" :disabled="busy" @click="reject"/>
     </section>
   </Teleport>
@@ -58,6 +58,9 @@ import {translate as __} from '@/translation'
 defineProps({docked:Boolean})
 const router=useRouter(),api=useInternalCall(),ui=useUI()
 const {incoming,active,busy,muted,remote,error,accept,reject,end,toggleMute,microphones,microphone,speakers,quality,switching,mediaError,elapsed,toggleHold,holdBusy,holdError,holdIntent,held,selfHeld}=api
+const waitingSeconds=ref(0)
+let waitingUntil=0
+watch(()=>[incoming.value?.name,incoming.value?.remaining_seconds],()=>{waitingUntil=Date.now()+1000*(incoming.value?.remaining_seconds||0);waitingSeconds.value=Math.max(0,Math.ceil((waitingUntil-Date.now())/1000))})
 const audio=ref(null),expanded=ref(true),playbackBlocked=ref(false)
 const speaker=ref(''),outputBusy=ref(false),outputError=ref('')
 const supportsOutput=computed(()=>typeof audio.value?.setSinkId==='function')
@@ -90,6 +93,6 @@ async function playAudio(){
 watch([remote,audio],async()=>{await nextTick();playbackBlocked.value=false;if(audio.value){audio.value.srcObject=remote.value;if(remote.value)void playAudio()}})
 function devicesChanged(){void api.refreshDevices()}
 function leaving(e){if(active.value||busy.value){e.preventDefault();e.returnValue=''}}
-onMounted(async()=>{await api.status();if(!alive)return;socket=useSocket();socket.on('onechat_internal_call',refresh);socket.on('onechat_agent_access_changed',revoke);socket.on('onechat_internal_access_changed',recheck);socket.on('connect',recheck);window.addEventListener('focus',recheck);window.addEventListener('beforeunload',leaving);navigator.mediaDevices?.addEventListener?.('devicechange',devicesChanged);let n=0;timer=setInterval(()=>{if(active.value)api.tick();else if(++n%3===0)api.refresh()},1000);refresh()})
+onMounted(async()=>{await api.status();if(!alive)return;socket=useSocket();socket.on('onechat_internal_call',refresh);socket.on('onechat_agent_access_changed',revoke);socket.on('onechat_internal_access_changed',recheck);socket.on('connect',recheck);window.addEventListener('focus',recheck);window.addEventListener('beforeunload',leaving);navigator.mediaDevices?.addEventListener?.('devicechange',devicesChanged);let n=0;timer=setInterval(()=>{waitingSeconds.value=Math.max(0,Math.ceil((waitingUntil-Date.now())/1000));if(active.value)api.tick();else if(++n%3===0)api.refresh()},1000);refresh()})
 onBeforeUnmount(()=>{alive=false;clearInterval(timer);clearInterval(ring);desktop?.close();socket?.off('onechat_internal_call',refresh);socket?.off('onechat_agent_access_changed',revoke);socket?.off('onechat_internal_access_changed',recheck);socket?.off('connect',recheck);window.removeEventListener('focus',recheck);window.removeEventListener('beforeunload',leaving);navigator.mediaDevices?.removeEventListener?.('devicechange',devicesChanged);api.cleanup()})
 </script>
