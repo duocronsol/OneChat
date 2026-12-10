@@ -63,6 +63,8 @@ def lock_parties(name,actor=None):
 
 def scope_allowed(doc,user):
     try:
+        if doc.agent==user and out.accepted_route(doc):
+            return bool(out.live_destination(doc,user))
         account,number=preflight.scope(doc.account,doc.contact,user=user)
         return out.enabled(doc.account) and str(account.phone_id)==doc.phone_id and number==doc.destination
     except (SignalError,frappe.PermissionError,ValueError):
@@ -70,7 +72,12 @@ def scope_allowed(doc,user):
 
 def target_allowed(doc,op):
     from onechat.calling.agent import individual_transfer_allowed
-    return individual_transfer_allowed(doc,op.target) and scope_allowed(doc,op.target)
+    if not individual_transfer_allowed(doc,op.target):return False
+    # This does not authorize a new dial: the original accepted provider
+    # call and destination must be preserved, and consultation is consented.
+    if not (doc.status=="Held" and doc.provider_accepted and doc.answer_applied and doc.provider_id and not doc.media_closed):return False
+    try:return bool(out.live_destination(doc,op.target))
+    except (SignalError,frappe.PermissionError,ValueError):return False
 
 def consult(doc,op,*,held=False,admitting=True):
     if admitting and not enabled():sessions._deny()

@@ -23,7 +23,7 @@
     </div>
     <Button v-else-if="active?.attended_enabled&&active.status==='Held'&&internal.active.value?.anchored&&internal.active.value.status==='Connected'" variant="solid" size="sm" :label="__('Transfer to consulting agent')" @click="api.beginAttended(internal.active.value.name)"/>
     <Button v-if="!active" size="sm" :label="__('Dismiss')" @click="error='';mixed.error.value=''"/>
-    <Button v-if="active && expanded" variant="subtle" size="sm" :label="__('Open conversation')" @click="router.push({name:'Inbox',params:{contact:active.contact}})"/>
+    <Button v-if="active?.contact && expanded" variant="subtle" size="sm" :label="__('Open conversation')" @click="router.push({name:'Inbox',params:{contact:active.contact}})"/>
   </section>
 </template>
 <script setup>
