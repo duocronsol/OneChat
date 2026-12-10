@@ -2076,3 +2076,19 @@ RTP, network and scheduling; not a production capacity measurement).
 Codec integration, jitter/egress fencing, actual multiparty media, durable
 participant orchestration and consent, browser UI and live qualification
 remain pending. Conference is not a user-visible feature yet.
+
+### TEL-16 — Opus and four-peer packet qualification (2026-12-10)
+Added isolated pinned libopus build profile (Ubuntu noble amd64),
+independent per-participant encoding/decoding, explicit PLC, bounded
+RTP reordering and timestamp/SSRC validation, generation-scoped one-shot
+egress with codec-history reset on mute/hold/removal. Focused PCM and
+codec tests passed; encoded four-tone mix-minus and actual four-peer
+local WebRTC audio test passed. No host package installation, no
+HTTP or application admission route, no production conference feature.
+Remaining work: signed room ownership and transport lifecycle,
+durable application admission/consent/roster/moderation and UI,
+end-to-end network and capacity qualification.
+Both full ordinary and Opus-tagged Go regression suites and focused
+race-instrumented conference suite passed. A log-summary shell command
+failed after the tests because of its multi-file tail syntax; all three
+individual test logs report success.
