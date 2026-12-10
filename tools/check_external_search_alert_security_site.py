@@ -72,9 +72,9 @@ def run():
         assert v.recipient(contact, a) and not v.recipient(contact, b)
         with patch.object(notifications, "stored", return_value={}), patch.object(notifications, "notify") as notify, patch.object(frappe, "publish_realtime") as emit:
             told = notifications.payment_alert(tag, contact, "100", tag, [a, b])
-            assert told == [a]
-            assert notify.call_args.args[0] == a
-            assert emit.call_args.kwargs["user"] == a
+            assert told == []
+            notify.assert_not_called()
+            emit.assert_not_called()
             print("payment_alert_recipient_scope PASS")
     finally:
         frappe.set_user("Administrator")

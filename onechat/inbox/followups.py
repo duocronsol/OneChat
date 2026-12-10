@@ -28,10 +28,10 @@ def contact_title(contact):
 
 
 def alert(user, contact, kind, text, reminder=None):
-	from onechat.inbox.visibility import recipient
+	from onechat.inbox.visibility import assigned_recipient
 
-	if not recipient(contact, user):
-		return
+	if not assigned_recipient(contact, user):
+		return False
 	title = contact_title(contact)
 	subject = _("{0}: {1}").format(title, text)
 	frappe.get_doc(
@@ -50,6 +50,7 @@ def alert(user, contact, kind, text, reminder=None):
 		user=user,
 		after_commit=True,
 	)
+	return True
 
 
 @frappe.whitelist()
@@ -203,8 +204,8 @@ def run():
 			text = row.note or (
 				_("No reply yet, time to follow up") if cint(row.only_if_no_reply) else _("Time to follow up")
 			)
-			alert(row.user, row.contact, "reminder", text, row.name)
-			frappe.db.set_value(REMINDER, row.name, {"status": "Sent", "sent_at": now}, update_modified=False)
+			sent=alert(row.user, row.contact, "reminder", text, row.name)
+			frappe.db.set_value(REMINDER, row.name, {"status": "Sent" if sent else "Skipped", "sent_at": now if sent else None}, update_modified=False)
 		except Exception:
 			frappe.log_error(title=f"OneChat reminder: {row.name}")
 

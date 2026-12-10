@@ -168,8 +168,8 @@
    "non_negative": 1
   },
   {
-   "default": "Team conversations",
-   "description": "External inbox only. Managers and admins retain external oversight; private internal threads require membership.",
+   "default": "Own conversations",
+   "description": "External inbox only. Own conversations requires an explicit agent assignment. Managers and admins retain external oversight; private internal threads require membership.",
    "fieldname": "agent_visibility",
    "fieldtype": "Select",
    "label": "Agents Can See",

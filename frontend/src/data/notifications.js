@@ -22,14 +22,13 @@ export const EVENTS = [
   {
     key: 'new_chat',
     label: 'New chats in my inbox',
-    description: 'A customer starts or reopens a chat, or sends another message to an unassigned conversation',
+    description: 'A customer starts or reopens a chat assigned to you',
   },
   { key: 'my_messages', label: 'Messages in my chats', description: 'New messages in chats assigned to you' },
   { key: 'mentions', label: '@mentions', description: 'A teammate mentions you in an internal note' },
   { key: 'assigned', label: 'Chats assigned to me', description: 'Someone or a rule assigns a chat to you' },
   { key: 'reminders', label: 'Reminders and snoozes', description: 'A follow-up is due or a snoozed chat comes back' },
-  { key: 'payments', label: 'Payments received', description: 'A customer pays a request in a chat assigned to you or one you sent' },
-  { key: 'all_messages', label: 'All new messages', description: 'Every incoming message, whoever it is assigned to', admin: true },
+  { key: 'payments', label: 'Payments received', description: 'A customer pays a request in a chat assigned to you' },
 ]
 
 const SHAPES = {
@@ -235,11 +234,11 @@ export function classify(data, me = session.user.name) {
   const mine = contact.assigned_to === me
   const events = notifications.settings.events
 
+  if (!mine) return null
   if (data.assigned && mine && data.assigned_by !== me && events.assigned) return 'assigned'
   if (!incoming) return null
-  if ((data.new_chat && mine || !contact.assigned_to) && events.new_chat) return 'new_chat'
+  if (data.new_chat && events.new_chat) return 'new_chat'
   if (mine && events.my_messages) return 'my_messages'
-  if (session.user.is_admin && events.all_messages) return 'all_messages'
   return null
 }
 
@@ -280,6 +279,8 @@ export function startNotifications() {
 let replyTimer
 let replyBusy = false
 let replyPopup
+let replyEpoch=0
+export function invalidateReplyAlerts(){++replyEpoch;replyPopup?.close();replyPopup=undefined}
 export function startReplyReminders(onOpen) {
   if (replyTimer) return
   const tick = async () => {
@@ -291,9 +292,10 @@ export function startReplyReminders(onOpen) {
       return
     }
     replyBusy = true
+    const epoch=replyEpoch
     try {
       const result = await call('onechat.inbox.reply_reminders.pending')
-      if (!notifications.settings.events.unanswered_messages || inQuietHours()) return
+      if (epoch!==replyEpoch || !notifications.settings.events.unanswered_messages || inQuietHours()) return
       const rows = result.rows || []
       if (!rows.length) { replyPopup?.close(); replyPopup = undefined; return }
       if (!claim(`reply-${session.user.name}-${Math.floor(Date.now()/10000)}`)) return

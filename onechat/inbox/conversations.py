@@ -525,7 +525,7 @@ def notify_mentions(contact, users, text):
 	name = frappe.db.get_value(CONTACT, contact, "contact_name") or contact
 	excerpt = text.strip()[:160]
 	for user in users:
-		if user == frappe.session.user or not visibility.recipient(contact,user):
+		if user == frappe.session.user or not visibility.assigned_recipient(contact,user):
 			continue
 		frappe.get_doc(
 			{
