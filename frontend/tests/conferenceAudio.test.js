@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {conferenceAudioGate,conferenceTargetOptions} from '../src/utils/conferenceAudio.js'
+import {conferenceAudioGate,conferenceTargetOptions,toggleConferenceSelection} from '../src/utils/conferenceAudio.js'
 import {createMediaOwner} from '../src/utils/callMediaOwner.js'
 import {activeLegCount} from '../src/utils/activeCallWorkspace.js'
 test('conference audio is muted before consent, after hold and on uncertain state',()=>{
@@ -20,4 +20,12 @@ test('conference owns the browser microphone exclusively and counts once',()=>{
 test('conference roster excludes self and previously invited users',()=>{
  const rows=[{user:'a',self:true},{user:'b'},{user:'c'}]
  assert.deepEqual(conferenceTargetOptions(rows,[{user:'b'}]),[{user:'c'}])
+})
+
+test('phonebook conference selection is unique, eligible and bounded',()=>{
+ let s=toggleConferenceSelection([],'a',true);assert.deepEqual(s,['a'])
+ assert.deepEqual(toggleConferenceSelection(s,'b',false),['a'])
+ s=toggleConferenceSelection(s,'b',true);s=toggleConferenceSelection(s,'c',true)
+ assert.deepEqual(toggleConferenceSelection(s,'d',true),['a','b','c'])
+ assert.deepEqual(toggleConferenceSelection(s,'b',false),['a','c'])
 })

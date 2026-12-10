@@ -79,8 +79,18 @@ def save(policy,expected_revision):
 def requested_mode(value,profile):
     return resolve(Policy(enabled=value["handoff_requested"],default=value["default_mode"],allow_override=value["allow_override"],allow_manual=value["allow_manual"],fallback_seconds=value["fallback_seconds"],allow_system_fallback=value["allow_system_fallback"]),profile)
 
-def agent_readiness(profile,verified,call_requested):
+def agent_readiness(profile,verified,call_requested,account=None,user=None):
     value,_=read()
-    return dict(requested_mode=requested_mode(value,profile),effective_mode="system_only",
+    result=dict(requested_mode=requested_mode(value,profile),effective_mode="system_only",
         policy_requested=value["handoff_requested"],ownership_verified=bool(verified),
         calling_requested=bool(call_requested),provider_permission_confirmed=False,bridge_ready=False)
+    if account and user and verified and call_requested:
+        from onechat.calling import mobile_readiness
+        scope,reason=mobile_readiness.scope(user,account)
+        if scope:
+            observed=mobile_readiness.snapshot(scope)
+            result.update({k:v for k,v in observed.items() if k!="permission"})
+            result["provider_permission_confirmed"]=bool(observed.get("permission") and observed["permission"].get("can_call") is True)
+            result["permission"]=observed.get("permission")
+        else:result["reason"]=reason
+    return result

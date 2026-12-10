@@ -2135,3 +2135,17 @@ inbound and outbound signed RTP tests, tagged full Go suite and focused
 race run, both disposable MariaDB workflows with rollback, 681 existing
 Python tests plus six new focused tests, all 106 frontend tests and build
 passed. Live Meta/browser acceptance remains outstanding.
+
+### TEL-16/17 — phonebook conference entry and handset readiness
+The phonebook now selects two or three internal agents and creates an
+explicit private group with a conference history in the same transaction;
+the group/room nonce is stable and a changed roster is rejected. An active
+conference host can invite eligible existing conversation members from the
+phonebook. The four-seat limit, microphone ownership, explicit consent and
+all membership protections remain. The handset Profile and communication
+settings now derive bridge readiness, effective mode and failure reasons
+from local schema, account qualification, dedicated workers, signed media
+capability and a recent endpoint permission observation, instead of fixed
+disabled placeholders. No provider traffic or account approval changes.
+688 Python tests across 54 suites, 107 frontend tests and the isolated
+conference ledger/phonebook workflow passed, including fixture rollback.

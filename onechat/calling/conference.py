@@ -294,6 +294,25 @@ def start(thread,participants,nonce,token):
     return projection(room,doc,row,rows)
 
 @frappe.whitelist(methods=["POST"])
+def start_from_directory(participants,nonce,token):
+    """Explicit phonebook conference creates a private group in the same
+    transaction. No existing conversation is silently widened or reused."""
+    user=actor()
+    targets=invite_list(participants)
+    if len(targets)<2 or user in targets or not isinstance(nonce,str) or not keys.NONCE.fullmatch(nonce):
+        deny("Choose two or three distinct agents for a conference.")
+    claim_value(token)
+    if not media.available():deny("Conference media is unavailable.")
+    reservations.lock_user(user)
+    if any(not threads.registered(u) or not available_user(u) for u in targets):deny("A selected agent is unavailable.")
+    thread=threads.create_group(user,targets,_("Conference call"),"Group",nonce)
+    doc,ident,_member=threads.access(thread,user,lock=True)
+    expected={user,*targets}
+    if {p["user"] for p in threads.describe(doc,ident)["members"]}!=expected:
+        deny("The selected conference roster has changed.")
+    return start(thread,targets,nonce,token)
+
+@frappe.whitelist(methods=["POST"])
 def incoming():
     user=actor()
     result=[]

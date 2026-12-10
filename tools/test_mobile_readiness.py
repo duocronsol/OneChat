@@ -62,4 +62,19 @@ class MobileReadinessTest(unittest.TestCase):
             self.assertFalse(row["bridge_ready"])
             self.assertFalse(row["activation_available"])
             self.assertIsNone(row["permission"])
+    def test_effective_mode_requires_all_live_prerequisites(self):
+        local={"schema":True,"account_approved":True,"workers_ready":True,
+            "runtime_configured":True,"media_capability":True,"bridge_ready":True,
+            "whatsapp_only_ready":True,"manual_move_ready":True}
+        permission={"can_call":True}
+        for mode in ("parallel","system_first","whatsapp_only","system_only"):
+            result=m.effective_readiness(mode,permission,local)
+            self.assertEqual(result["effective_mode"],mode)
+        self.assertEqual(m.effective_readiness("parallel",None,local)["effective_mode"],"system_only")
+        for key in ("schema","account_approved","workers_ready","runtime_configured","media_capability"):
+            result=m.effective_readiness("parallel",permission,{**local,key:False,"bridge_ready":False})
+            self.assertEqual(result["effective_mode"],"system_only")
+            self.assertFalse(result["manual_move_ready"])
+        self.assertEqual(m.effective_readiness("whatsapp_only",permission,{**local,"whatsapp_only_ready":False})["effective_mode"],"system_only")
+        self.assertFalse(m.effective_readiness("parallel",{"can_call":"true"},local)["activation_available"])
 if __name__=="__main__":unittest.main()

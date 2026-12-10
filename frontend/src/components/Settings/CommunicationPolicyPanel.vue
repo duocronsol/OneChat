@@ -4,14 +4,14 @@
     <div v-if="loading" class="pt-6 text-sm text-ink-gray-5">{{ __('Loading policy…') }}</div>
     <div v-else-if="policy" class="space-y-5 pt-5">
       <div class="rounded-lg border border-outline-gray-2 p-4 space-y-4">
-        <div class="flex items-start justify-between gap-2"><div><h3 class="font-semibold">{{ __('Agent call handoff') }}</h3><p class="text-sm text-ink-gray-6">{{ __('Choose the future default for eligible agents.') }}</p></div><Badge theme="gray" :label="__('Not active')"/></div>
+        <div class="flex items-start justify-between gap-2"><div><h3 class="font-semibold">{{ __('Agent call handoff') }}</h3><p class="text-sm text-ink-gray-6">{{ __('Choose the default for qualified agents.') }}</p></div><Badge :theme="mobileHealth?.bridge_ready?'green':'gray'" :label="mobileHealth?.bridge_ready?__('Bridge ready'):__('Check readiness')"/></div>
         <Switch v-model="policy.handoff_requested" :label="__('Request mobile call handoff')" :disabled="busy"/>
         <FormControl v-model="policy.default_mode" type="select" :options="modes" :label="__('Default ringing preference')" :disabled="busy"/>
         <Switch v-model="policy.allow_override" :label="__('Allow agents to override the default')" :disabled="busy"/>
         <Switch v-model="policy.allow_manual" :label="__('Allow agents to switch devices during calls')" :disabled="busy"/>
         <FormControl v-model="policy.fallback_seconds" type="number" :label="__('System-first fallback delay (5–30 seconds)')" :disabled="busy"/>
         <Switch v-model="policy.allow_system_fallback" :label="__('Allow system fallback if WhatsApp is unavailable')" :disabled="busy"/>
-        <p class="text-xs text-ink-gray-5">{{ __('Settings are saved for future activation. Agents can check their own provider permission from Profile; the media bridge and handset acceptance are not ready. Existing system and customer calls remain unchanged.') }}</p>
+        <p class="text-xs text-ink-gray-5">{{ __('Routing requires account qualification, live local readiness and current endpoint permission. Agents can check their own permission from Profile. The operation checks below do not place calls.') }}</p>
         <div v-if="accounts.length" class="rounded-md bg-surface-gray-2 p-3 space-y-2">
           <p class="text-sm font-medium">{{ __('Mobile endpoint readiness') }}</p>
           <FormControl type="select" :label="__('Business account')" :options="accounts.map(a=>({label:a,value:a}))" v-model="mobileAccount"/>
@@ -21,6 +21,7 @@
             <div>{{ __('Verified, opted in and eligible') }}: <b>{{ mobileHealth.counts.verified_opted_in }}</b></div>
             <div>{{ __('Recent permission checks') }}: <b>{{ mobileHealth.counts.permission_observed }}</b></div>
             <div>{{ __('Recent permitted endpoints') }}: <b>{{ mobileHealth.counts.permission_allowed }}</b></div>
+            <div>{{ __('Bridge readiness') }}: <b>{{ mobileHealth.bridge_ready?__('Ready'):__('Not ready') }}</b></div>
           </div>
           <div v-if="mobileOps" class="border-t border-outline-gray-2 pt-2 space-y-1 text-xs">
             <p class="font-medium">{{ __('Calling operations') }}</p>
@@ -82,7 +83,7 @@ async function mobileSummary(){
 function apply(r){if(!alive)return;policy.value=r.policy;revision.value=r.revision;accounts.value=r.accounts||[];if(!accounts.value.includes(mobileAccount.value))mobileAccount.value=accounts.value[0]||''}
 async function load(){if(busy.value)return;loading.value=true;error.value='';notice.value='';try{apply(await call(API+'get'));await diagnostics()}catch(e){if(alive)error.value=errorMessage(e)}finally{if(alive)loading.value=false}}
 function toggle(a){const set=new Set(policy.value.mirror_accounts);set.has(a)?set.delete(a):set.add(a);policy.value.mirror_accounts=[...set]}
-async function save(){if(busy.value||!policy.value)return;busy.value=true;error.value='';notice.value='';try{apply(await call(API+'save',{policy:JSON.stringify({...policy.value,daily_limit:Number(policy.value.daily_limit),fallback_seconds:Number(policy.value.fallback_seconds)}),expected_revision:revision.value}));if(alive)notice.value=__('Policy saved. Live activation remains disabled.')}catch(e){if(alive)error.value=errorMessage(e)}finally{if(alive)busy.value=false}}
+async function save(){if(busy.value||!policy.value)return;busy.value=true;error.value='';notice.value='';try{apply(await call(API+'save',{policy:JSON.stringify({...policy.value,daily_limit:Number(policy.value.daily_limit),fallback_seconds:Number(policy.value.fallback_seconds)}),expected_revision:revision.value}));if(alive)notice.value=__('Policy saved. Routing still depends on account and endpoint readiness.')}catch(e){if(alive)error.value=errorMessage(e)}finally{if(alive)busy.value=false}}
 async function diagnostics(){try{const r=await call('onechat.collaboration.mirror_diagnostics.status');if(alive)health.value=r.rows||[]}catch(e){if(alive)error.value=errorMessage(e)}}
 async function recover(account){if(busy.value)return;busy.value=true;error.value='';try{const r=await call('onechat.collaboration.mirror_diagnostics.recover',{account});if(alive)notice.value=__('Recovered {0} abandoned attempts.').format(r.recovered);await diagnostics()}catch(e){if(alive)error.value=errorMessage(e)}finally{if(alive)busy.value=false}}
 onMounted(load)

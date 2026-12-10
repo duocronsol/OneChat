@@ -56,16 +56,28 @@
             <div class="grid grid-cols-2 gap-1 rounded-6 bg-surface-gray-2 p-1">
               <Button v-for="tab in ['Internal','External']" :key="tab" :label="__(tab)" :variant="mode===tab?'subtle':'ghost'" :aria-pressed="mode===tab" @click="mode=tab" />
             </div>
+            <div v-if="mode==='Internal'&&conference.enabled.value&&!inCall" class="flex items-center justify-between gap-2">
+              <Button size="sm" variant="subtle" icon-left="lucide-users" :label="conferenceSelecting?__('Cancel selection'):__('New conference')" @click="toggleConferenceMode"/>
+              <span v-if="conferenceSelecting" class="text-xs text-ink-gray-5">{{ conferenceSelected.length }} / 3</span>
+            </div>
+            <div v-if="mode==='Internal'&&conferenceSelecting" class="space-y-2 rounded-md bg-surface-gray-2 p-2">
+              <p class="text-xs text-ink-gray-6">{{ __('Select two or three agents. A private group will be created for the conference history.') }}</p>
+              <div class="flex flex-wrap gap-1"><Button v-for="u in conferenceSelected" :key="u" size="sm" variant="subtle" icon-right="lucide-x" :label="rows.find(r=>r.user===u)?.name||u" @click="selectConference(u)"/></div>
+              <Button class="w-full" theme="green" variant="solid" icon-left="lucide-phone" :label="__('Start conference')" :disabled="conferenceSelected.length<2||conferenceSelected.some(u=>!canCallAgent(rows.find(r=>r.user===u)))" :loading="conference.busy.value" @click="startConference"/>
+            </div>
+            <p v-if="mode==='Internal'&&conference.active.value?.host" class="text-xs text-ink-gray-6">{{ __('Invite available members of this conference conversation.') }}</p>
             <FormControl v-model="query" type="search" :placeholder="mode==='Internal'?__('Name or extension'):__('Name or number')" maxlength="100"/>
             <ErrorMessage :message="mode==='Internal'?error:externalError" />
             <div class="min-h-32 max-h-[min(360px,50dvh)] overflow-auto">
               <template v-if="mode==='Internal'">
                 <div v-for="row in internalRows" :key="row.user" class="flex items-center gap-2 rounded-6 p-2 hover:bg-surface-gray-2">
-                  <button type="button" class="flex min-w-0 flex-1 items-center gap-2 text-left" :disabled="inCall||row.self" @click="selectInternal(row)">
+                  <button type="button" class="flex min-w-0 flex-1 items-center gap-2 text-left" :disabled="inCall||row.self||(conferenceSelecting&&!canCallAgent(row))" @click="conferenceSelecting?selectConference(row.user):selectInternal(row)">
                     <Avatar :label="row.name" size="md"/>
                     <div class="min-w-0 flex-1"><p class="truncate text-sm font-medium">{{ row.name }} <span v-if="row.self">({{ __('You') }})</span></p><p class="flex items-center gap-1 text-xs text-ink-gray-5"><span class="size-1.5 rounded-full" :class="callPresence(row)==='Available'?'bg-surface-green-5':callPresence(row)==='Busy'?'bg-red-500':'bg-surface-gray-5'" />{{ __(presenceDetail(row)) }} · {{ row.extension }}</p><p v-if="participantLabel(row,internal.active.value)" class="truncate text-xs text-ink-gray-6">{{ __(participantLabel(row,internal.active.value)) }}</p></div>
                   </button>
-                  <Button v-if="!inCall || internal.canStartAfterExternal()" variant="ghost" icon="lucide-phone" :label="inCall?__('Hold and call agent'):internal.enabled.value?__('Call agent'):__('Select extension to dial')" :disabled="row.self||!canCallAgent(row)" :tooltip="__(presenceMessage(row)||'Call agent')" @click="dialAgent(row)" />
+                  <Button v-if="conferenceSelecting&&!inCall" variant="ghost" :icon="conferenceSelected.includes(row.user)?'lucide-check-square':'lucide-square'" :label="__('Select conference participant')" :aria-pressed="conferenceSelected.includes(row.user)" :disabled="row.self||!canCallAgent(row)||(!conferenceSelected.includes(row.user)&&conferenceSelected.length>=3)" @click="selectConference(row.user)"/>
+                  <Button v-else-if="conference.active.value?.host&&conferenceRoster.includes(row.user)" variant="ghost" icon="lucide-user-plus" :label="__('Invite to conference')" :disabled="conference.busy.value||!canCallAgent(row)" @click="inviteConference(row.user)"/>
+                  <Button v-else-if="!inCall || internal.canStartAfterExternal()" variant="ghost" icon="lucide-phone" :label="inCall?__('Hold and call agent'):internal.enabled.value?__('Call agent'):__('Select extension to dial')" :disabled="row.self||!canCallAgent(row)" :tooltip="__(presenceMessage(row)||'Call agent')" @click="dialAgent(row)" />
                 </div>
                 <p v-if="!internalRows.length&&!loading" class="p-3 text-sm text-ink-gray-5">{{ __('No matching agents') }}</p>
               </template>
@@ -96,6 +108,8 @@ import {computed,ref,watch,onMounted,onBeforeUnmount,nextTick} from 'vue'
 import OutboundPermission from '@/components/Inbox/OutboundPermission.vue'
 import {useRouter} from 'vue-router'
 import {useInternalCall} from '@/composables/useInternalCall'
+import {useConferenceCall} from '@/composables/useConferenceCall'
+import {toggleConferenceSelection} from '@/utils/conferenceAudio'
 import {useHandsetCall} from '@/composables/useHandsetCall'
 import {useVoiceCall} from '@/composables/useVoiceCall'
 import {useOutboundCall} from '@/composables/useOutboundCall'
@@ -113,8 +127,30 @@ const digits=['1','2','3','4','5','6','7','8','9']
 const number=ref(''), rows=ref([]), loading=ref(false), error=ref(''), minimized=ref(false),book=ref(false),mode=ref('Internal'),query=ref('')
 const collaborationReady=ref(false),opening=ref(false),selectedExternal=ref(null)
 const externalRows=ref([]),externalNext=ref(null),externalBusy=ref(false),externalError=ref('')
-const handset=useHandsetCall()
-const inCall=computed(()=>!!(handset.active.value||internal.active.value||internal.busy.value||external.active.value||external.busy.value||outbound.active.value||outbound.busy.value))
+const handset=useHandsetCall(),conference=useConferenceCall()
+const conferenceSelecting=ref(false),conferenceSelected=ref([]),conferenceRoster=ref([])
+function toggleConferenceMode(){conferenceSelecting.value=!conferenceSelecting.value;conferenceSelected.value=[];error.value=''}
+function selectConference(user){conferenceSelected.value=toggleConferenceSelection(conferenceSelected.value,user,canCallAgent(rows.value.find(r=>r.user===user)))}
+async function startConference(){
+ if(inCall.value||conferenceSelected.value.length<2)return
+ if(await conference.startFromDirectory([...conferenceSelected.value])){
+  const thread=conference.active.value?.thread;close();if(thread)router.push({name:'InternalConversations',params:{thread}})
+ }else error.value=conference.error.value
+}
+let rosterGeneration=0
+async function refreshConferenceRoster(){
+ const g=++rosterGeneration
+ if(!open.value||!conference.active.value?.host||conference.active.value.status!=='Connected'){conferenceRoster.value=[];return}
+ try{const r=await conference.roster();if(g===rosterGeneration&&open.value)conferenceRoster.value=r.map(p=>p.user)}
+ catch{if(g===rosterGeneration)conferenceRoster.value=[]}
+}
+async function inviteConference(user){
+ if(!conferenceRoster.value.includes(user))return
+ if(await conference.invite(user))await refreshConferenceRoster();else error.value=conference.error.value
+}
+watch([open,()=>conference.active.value?.name,()=>conference.active.value?.status,()=>conference.active.value?.participants.map(p=>p.user+':'+p.status).join(',')],refreshConferenceRoster)
+
+const inCall=computed(()=>!!(conference.active.value||conference.busy.value||handset.active.value||internal.active.value||internal.busy.value||external.active.value||external.busy.value||outbound.active.value||outbound.busy.value))
 const ownAgent=computed(()=>rows.value.find(r=>r.self))
 const ownExtension=computed(()=>ownAgent.value?.extension)
 const dndBusy=ref(false)
@@ -162,8 +198,9 @@ async function openConversation(){
 }
 function close(){open.value=false}
 watch([book,mode,query],()=>{++extGeneration;externalBusy.value=false;externalRows.value=[];externalNext.value=null;clearTimeout(timer);if(book.value&&mode.value==='External')timer=setTimeout(()=>loadExternal(),250)})
-watch(open,v=>{clearInterval(presenceTimer);if(v){minimized.value=false;if(inCall.value)book.value=true;load();void internal.status();presenceTimer=setInterval(refreshPresence,5000)}else{++generation;++extGeneration;loadingRequest=null;lastDirectoryOk=0;clearTimeout(timer);number.value='';selectedExternal.value=null;book.value=false;query.value='';mode.value='Internal';rows.value=[];externalRows.value=[];loading.value=false;externalBusy.value=false;minimized.value=false;error.value='';collaborationReady.value=false}})
-watch(inCall,v=>{if(v){if(open.value)book.value=true;minimized.value=false}else if(open.value){book.value=false}})
+watch(open,v=>{clearInterval(presenceTimer);if(v){minimized.value=false;if(inCall.value)book.value=true;load();void conference.status();void internal.status();presenceTimer=setInterval(refreshPresence,5000)}else{conferenceSelecting.value=false;conferenceSelected.value=[];conferenceRoster.value=[];++generation;++extGeneration;loadingRequest=null;lastDirectoryOk=0;clearTimeout(timer);number.value='';selectedExternal.value=null;book.value=false;query.value='';mode.value='Internal';rows.value=[];externalRows.value=[];loading.value=false;externalBusy.value=false;minimized.value=false;error.value='';collaborationReady.value=false}})
+watch(mode,v=>{if(v!=='Internal'){conferenceSelecting.value=false;conferenceSelected.value=[]}})
+watch(inCall,v=>{if(v){conferenceSelecting.value=false;conferenceSelected.value=[];if(open.value)book.value=true;minimized.value=false}else if(open.value){book.value=false}})
 onMounted(()=>{socket=useSocket();socket.on('onechat_internal_call',refreshPresence);socket.on('onechat_call_activity',refreshPresence);socket.on('connect',refreshPresence)})
 onBeforeUnmount(()=>{socket?.off('onechat_internal_call',refreshPresence);socket?.off('onechat_call_activity',refreshPresence);socket?.off('connect',refreshPresence);++generation;++extGeneration;clearTimeout(timer);clearInterval(presenceTimer)})
 </script>

@@ -438,3 +438,13 @@ outbound attempt. The unified call workspace exposes offer, accept/decline,
 cancel and completion. Source hangup/resume cannot race a commit. Explicit
 emergency opt-out and provider eligibility remain. Internal-only transfer
 and external conference conversion are separate.
+
+### Phonebook conference entry and truthful handset readiness
+An idle agent can select two or three eligible internal agents from the
+phonebook and start a native private-group conference. An active room host
+can invite existing authorized conversation members through the phonebook.
+The account's handset readiness is now derived from real local prerequisites
+and an expiring provider observation. Account context approval and all
+actual provider admission/ownership/consent checks remain independent.
+This does not convert an active two-party call into a conference, splice a
+WhatsApp leg into a conference, or constitute real-device provider UAT.

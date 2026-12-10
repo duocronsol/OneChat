@@ -88,7 +88,7 @@ def profile():
         if item["verified"] and (not provider or row.phone_id!=provider.phone_id or row.proof_business_id!=provider.business_id):
             item.update(verified=False,state="Pending")
         from onechat.collaboration.communication_policy import agent_readiness
-        item["calling_readiness"]=agent_readiness(item["call_preference"],item["verified"],item["call_requested"])
+        item["calling_readiness"]=agent_readiness(item["call_preference"],item["verified"],item["call_requested"],a,user)
         result.append({**item,"account_available":bool(provider)})
     return {"rows":result,"delivery_enabled":False}
 
@@ -161,5 +161,5 @@ def save_preferences(account,expected_revision,message_requested=0,call_requeste
         row.update(desired);row.revision=expected+1;row.save(ignore_permissions=True)
     result=project(row,account)
     from onechat.collaboration.communication_policy import agent_readiness
-    result["calling_readiness"]=agent_readiness(result["call_preference"],True,result["call_requested"])
+    result["calling_readiness"]=agent_readiness(result["call_preference"],True,result["call_requested"],account,user)
     return result

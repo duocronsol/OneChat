@@ -105,15 +105,63 @@ def observation(data,now):
     if isinstance(data.get("reason"),str) and data.get("reason") in REASONS:out["reason"]=data["reason"]
     return out
 
-def snapshot(scope_value):
+def local_readiness(account):
+    """Read-only local prerequisites, never provider permission or live UAT.
+    Explicit account context approval and rollback flags are not bypassed.
+    """
+    from onechat.calling import mobile_runtime as runtime, mobile_provider as provider
+    from onechat.calling import mobile_executor as executor, mobile_route_policy as routing, mobile_return, mobile_move
+    from onechat.calling.outbound_attempts import enabled as outbound_enabled
+    state={"schema":False,"account_approved":False,"workers_ready":False,
+        "runtime_configured":False,"media_capability":False,"bridge_ready":False,
+        "whatsapp_only_ready":False,"manual_move_ready":False}
+    try:
+        state["schema"]=bool(provider.ready())
+        state["account_approved"]=bool(provider.enabled(account))
+        state["workers_ready"]=bool(runtime.queue_ready())
+        state["runtime_configured"]=bool(runtime.configured())
+        if state["schema"]:
+            state["media_capability"]=bool(executor.available())
+        state["bridge_ready"]=bool(outbound_enabled(account) and all(state[k] for k in
+            ("schema","account_approved","workers_ready","runtime_configured","media_capability")))
+        if state["bridge_ready"]:
+            state["whatsapp_only_ready"]=bool(routing.enabled(account))
+            state["manual_move_ready"]=bool(mobile_move.enabled(account) and mobile_return.enabled(account) and mobile_return.available())
+    except Exception:
+        # A failed readiness probe is not permission to call.
+        state.update(bridge_ready=False,whatsapp_only_ready=False,manual_move_ready=False)
+    return state
+
+
+def effective_readiness(requested, observed, local):
+    permitted=bool(observed and observed.get("can_call") is True)
+    bridge=local.get("bridge_ready") is True
+    allowed=bridge and permitted
+    if not local.get("schema"):reason="mobile_schema_missing"
+    elif not local.get("account_approved"):reason="mobile_account_not_approved"
+    elif not local.get("workers_ready"):reason="mobile_workers_unavailable"
+    elif not local.get("runtime_configured"):reason="mobile_runtime_disabled"
+    elif not local.get("media_capability") or not bridge:reason="mobile_media_unavailable"
+    elif not permitted:reason="mobile_permission_required"
+    elif requested=="whatsapp_only" and not local.get("whatsapp_only_ready"):reason="mobile_strict_not_enabled"
+    elif requested=="system_only":reason="mobile_system_preference"
+    else:reason="ready"
+    mode=requested if allowed and (requested!="whatsapp_only" or local.get("whatsapp_only_ready") is True) else "system_only"
+    return {"bridge_ready":bridge,"activation_available":allowed,
+        "effective_mode":mode,"reason":reason,"local_readiness":local,
+        "manual_move_ready":bool(allowed and local.get("manual_move_ready") is True)}
+
+
+def snapshot(scope_value,local=None):
     row,account,_,value,rev=scope_value
     now=int(time.time())
     try:result=observation(frappe.cache().get_value(observed_key(scope_value),use_local_cache=False),now)
     except Exception:result=None
-    return {"permission":result,"permission_checked":bool(result),"bridge_ready":False,
-        "effective_mode":"system_only","activation_available":False,
-        "requested_mode":policy.requested_mode(value,row.call_preference or "inherit"),
-        "policy_requested":bool(value["handoff_requested"])}
+    requested=policy.requested_mode(value,row.call_preference or "inherit")
+    return {"permission":result,"permission_checked":bool(result),
+        "requested_mode":requested,"policy_requested":bool(value["handoff_requested"]),
+        **effective_readiness(requested,result,local if local is not None else local_readiness(account.name))}
+
 
 def blocked(reason):
     return {"permission":None,"permission_checked":False,"bridge_ready":False,
@@ -183,14 +231,15 @@ def admin_summary(account):
     require_admin()
     if not frappe.db.table_exists(e.DOCTYPE) or not e.allowed_account(account,frappe.session.user):frappe.throw(_("Business account unavailable."),frappe.PermissionError)
     rows=frappe.get_all(e.DOCTYPE,filters={"account":account},fields=["agent"],limit_page_length=LIMIT+1,order_by="name")
+    local=local_readiness(account)
     counts={"registered":0,"verified_opted_in":0,"permission_observed":0,"permission_allowed":0}
     for row in rows[:LIMIT]:
         counts["registered"]+=1
         value,_=scope(row.agent,account)
         if not value:continue
         counts["verified_opted_in"]+=1
-        observed=snapshot(value)["permission"]
+        observed=snapshot(value,local)["permission"]
         if observed:
             counts["permission_observed"]+=1
             counts["permission_allowed"]+=int(observed["can_call"])
-    return {"account":account,"counts":counts,"truncated":len(rows)>LIMIT,"bridge_ready":False,"activation_available":False}
+    return {"account":account,"counts":counts,"truncated":len(rows)>LIMIT,"bridge_ready":local["bridge_ready"],"activation_available":bool(local["bridge_ready"] and counts["permission_allowed"]),"local_readiness":local}
