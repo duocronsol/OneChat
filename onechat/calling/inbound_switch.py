@@ -37,11 +37,13 @@ def check_token(doc,token):
 def active(user):
     return frappe.db.sql("select name from `tabOneChat Voice Call` where agent=%s and status in ('Connected','Held') order by name for update",(user,))
 
-def other_conflict(user,exclude,now,exclude_outbound=None,exclude_internal=None,exclude_attended=None):
+def other_conflict(user,exclude,now,exclude_outbound=None,exclude_internal=None,exclude_attended=None,exclude_outbound_attended=None):
     from onechat.calling.mobile_admission import busy
     if busy(user,locking=True):return True
     from onechat.calling.attended import busy as attended_busy
     if attended_busy(user,exclude_attended,locking=True):return True
+    from onechat.calling.outbound_attended import busy as outbound_attended_busy
+    if outbound_attended_busy(user,exclude_outbound_attended,locking=True):return True
     from onechat.calling.conference import busy as conference_busy
     if conference_busy(user,locking=True):return True
     if frappe.db.sql("""select name from `tabOneChat Voice Call`

@@ -129,7 +129,7 @@ func (s *Server) ServeHTTP(w http.ResponseWriter,r *http.Request) {
  if req.Op=="capabilities" {
   if req.SDP!=""||req.Prompt!=""||len(req.Prompts)!=0{write(w,400,map[string]string{"error":"invalid capability check"});return}
   s.mu.Lock();used:=s.usedLocked();limit:=s.MaxSessions;s.mu.Unlock();if limit<=0{limit=16}
-  write(w,200,map[string]any{"outbound":true,"used":used,"limit":limit,"mobile_pilot":s.MobilePilot,"handoff_pilot":s.MobilePilot&&s.HandoffPilot,"internal_anchor_pilot":s.InternalPilot,"attended_pilot":s.AttendedPilot,"conference_pilot":s.ConferencePilot&&media.ConferenceCodecAvailable()});return
+  write(w,200,map[string]any{"outbound":true,"used":used,"limit":limit,"mobile_pilot":s.MobilePilot,"handoff_pilot":s.MobilePilot&&s.HandoffPilot,"internal_anchor_pilot":s.InternalPilot,"attended_pilot":s.AttendedPilot,"outbound_attended":s.AttendedPilot,"conference_pilot":s.ConferencePilot&&media.ConferenceCodecAvailable()});return
  }
  if req.Account==conferenceAccount || strings.HasPrefix(req.Op,"conference_"){s.serveConference(w,r,req);return}
  if req.Account=="onechat-internal" || strings.HasPrefix(req.Op,"internal_"){s.serveInternal(w,r,req);return}

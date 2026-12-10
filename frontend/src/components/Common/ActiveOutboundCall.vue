@@ -12,12 +12,17 @@
     <audio ref="audio" autoplay playsinline v-show="expanded && active"/>
     <div v-if="active" class="flex flex-wrap gap-2">
       <Button size="sm" :label="muted?__('Unmute'):__('Mute')" :icon-left="muted?'lucide-mic-off':'lucide-mic'" :disabled="!active.media_ready || holdBlocked" @click="toggleMute"/>
-      <Button v-if="['Connected','Held'].includes(active.status)" size="sm" :label="active.status==='Held'?__('Resume'):__('Hold')" :loading="commanding" :disabled="mixed.switching.value || (active.status==='Held' && incomingPresent && inbound.active.value?.status!=='Held')" @click="control(active.status==='Held'?'resume':'hold')" />
-      <Button v-if="mixed.canSwap()" size="sm" icon-left="lucide-arrow-right-left" :label="__('Switch calls')" @click="mixed.swap()"/>
+      <Button v-if="['Connected','Held'].includes(active.status)" size="sm" :label="active.status==='Held'?__('Resume'):__('Hold')" :loading="commanding" :disabled="attendedPending || mixed.switching.value || (active.status==='Held' && incomingPresent && inbound.active.value?.status!=='Held')" @click="control(active.status==='Held'?'resume':'hold')" />
+      <Button v-if="!attendedPending&&mixed.canSwap()" size="sm" icon-left="lucide-arrow-right-left" :label="__('Switch calls')" @click="mixed.swap()"/>
       <Button size="sm" icon-left="lucide-book-user" :label="__('Phonebook')" @click="ui.dialerDialog=!ui.dialerDialog"/>
-      <Button size="sm" theme="red" variant="solid" icon-left="lucide-phone-off" :label="__('End call')" @click="stop"/>
+      <Button :disabled="attendedPending" size="sm" theme="red" variant="solid" icon-left="lucide-phone-off" :label="__('End call')" @click="stop"/>
     </div>
-    <Button v-else size="sm" :label="__('Dismiss')" @click="error='';mixed.error.value=''"/>
+    <div v-if="active&&attendedPending" class="rounded-4 bg-surface-gray-2 p-2 text-xs">
+      <p>{{ __('Attended transfer') }} · {{ __(active.attended_phase) }}</p>
+      <Button v-if="['offered','preparing'].includes(active.attended_phase)" variant="ghost" size="sm" :label="__('Cancel transfer')" @click="api.cancelAttended()"/>
+    </div>
+    <Button v-else-if="active?.attended_enabled&&active.status==='Held'&&internal.active.value?.anchored&&internal.active.value.status==='Connected'" variant="solid" size="sm" :label="__('Transfer to consulting agent')" @click="api.beginAttended(internal.active.value.name)"/>
+    <Button v-if="!active" size="sm" :label="__('Dismiss')" @click="error='';mixed.error.value=''"/>
     <Button v-if="active && expanded" variant="subtle" size="sm" :label="__('Open conversation')" @click="router.push({name:'Inbox',params:{contact:active.contact}})"/>
   </section>
 </template>
@@ -28,9 +33,12 @@ import { useUI } from '@/stores/ui'
 import { useRouter } from 'vue-router'
 import { useOutboundCall } from '@/composables/useOutboundCall'
 import { useVoiceCall } from '@/composables/useVoiceCall'
+import { useInternalCall } from '@/composables/useInternalCall'
 import { useMixedCall } from '@/composables/useMixedCall'
 import { translate as __ } from '@/translation'
-const {active,remote,muted,error,stop,control,commanding,holdBlocked,toggleMute}=useOutboundCall(),audio=ref(null)
+const api=useOutboundCall(),internal=useInternalCall()
+const {active,remote,muted,error,stop,control,commanding,holdBlocked,toggleMute}=api,audio=ref(null)
+const attendedPending=computed(()=>['offered','preparing','commit','abort'].includes(active.value?.attended_phase))
 const inbound=useVoiceCall(),mixed=useMixedCall(),router=useRouter(),ui=useUI(),expanded=ref(true)
 watch(()=>active.value?.name,()=>{expanded.value=true})
 const incomingPresent=computed(()=>!!(inbound.active.value||inbound.pending.value))

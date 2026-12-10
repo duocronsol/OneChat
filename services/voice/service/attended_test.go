@@ -12,12 +12,17 @@ import (
 	"github.com/pion/webrtc/v4"
 )
 
-func TestSignedAttendedTransferMedia(t *testing.T) {
+func TestSignedAttendedTransferMedia(t *testing.T)         { testSignedAttendedTransferMedia(t, false) }
+func TestSignedOutboundAttendedTransferMedia(t *testing.T) { testSignedAttendedTransferMedia(t, true) }
+func testSignedAttendedTransferMedia(t *testing.T, outbound bool) {
 	ctx, cancel := context.WithTimeout(context.Background(), 40*time.Second)
 	defer cancel()
 	server := &Server{Site: "test.local", Auth: Authenticator{Secret: testSecret}, MaxSessions: 2}
 	defer server.Close()
 	base := Request{Site: server.Site, Account: "123", Call: "consult-parent"}
+	if outbound {
+		base.Call = "out-" + strings.Repeat("a", 32)
+	}
 	s, err := server.get(base, true)
 	if err != nil {
 		t.Fatal(err)
@@ -100,9 +105,26 @@ func TestSignedAttendedTransferMedia(t *testing.T) {
 	}
 	c, cr := peer("customer")
 	a, ar := peer("source")
-	offer(c, "caller", nil)
+	resumeOp := "resume"
+	if outbound {
+		// The server owns the customer offer and retains its provider leg.
+		customerOffer := require(Request{Op: "outbound_offer"}, 200)["sdp"].(string)
+		// No signed transfer before a provider answer.
+		require(Request{Op: "attended_bind", Epoch: strings.Repeat("a", 32), Candidate: strings.Repeat("b", 32), Expires: time.Now().Unix() + 60}, 409)
+		customerAnswer, e := c.Answer(ctx, customerOffer)
+		if e != nil {
+			t.Fatal(e)
+		}
+		require(Request{Op: "outbound_answer", SDP: customerAnswer}, 200)
+		resumeOp = "outbound_enable"
+	} else {
+		offer(c, "caller", nil)
+	}
 	offer(a, "agent", nil)
 	wait()
+	if outbound {
+		require(Request{Op: resumeOp}, 200)
+	}
 	var sn uint16
 	phase := func(mark byte, peers []*media.Peer, chans []chan byte, expected []int) {
 		t.Helper()
@@ -152,7 +174,7 @@ func TestSignedAttendedTransferMedia(t *testing.T) {
 	server.MaxSessions = 2
 	require(first, 200)
 	require(first, 200)
-	require(Request{Op: "resume"}, 409)
+	require(Request{Op: resumeOp}, 409)
 	require(Request{Op: "detach_agent"}, 409)
 	b, br := peer("candidate-cancel")
 	offer(b, "", &first)
@@ -170,7 +192,7 @@ func TestSignedAttendedTransferMedia(t *testing.T) {
 	require(abort, 200)
 	require(abort, 200)
 	require(finish(first, "attended_commit"), 409)
-	require(Request{Op: "resume"}, 200)
+	require(Request{Op: resumeOp}, 200)
 	phase(30, []*media.Peer{c, a, nil}, []chan byte{cr, ar, br}, []int{1, 0, -1})
 	require(Request{Op: "hold"}, 200)
 	second := bind("c", "d")
@@ -189,6 +211,11 @@ func TestSignedAttendedTransferMedia(t *testing.T) {
 	proof.Op = "attended_status"
 	proof.Expires = 0
 	status := require(proof, 200)
+	if outbound {
+		if st := require(Request{Op: "status"}, 200); st["outbound"] != true || st["outbound_answered"] != true {
+			t.Fatal(st)
+		}
+	}
 	if status["action"] != "attended_commit" || status["held"] != false || status["agent_connected"] != true || status["caller_connected"] != true {
 		t.Fatal(status)
 	}
@@ -198,6 +225,6 @@ func TestSignedAttendedTransferMedia(t *testing.T) {
 	server.Sweep(time.Now().Add(65 * time.Second))
 	require(finish(third, "attended_commit"), 409)
 	require(finish(third, "attended_abort"), 200)
-	require(Request{Op: "resume"}, 200)
+	require(Request{Op: resumeOp}, 200)
 	phase(60, []*media.Peer{c, nil, target}, []chan byte{cr, ar, tr}, []int{2, -1, 0})
 }

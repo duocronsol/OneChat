@@ -231,51 +231,58 @@ def publish(doc,op):
     doc.queue_user=None;doc.queue_team=None;doc.transfer_count=cint(doc.transfer_count)+1
     save(doc,replace(op,phase="completed"));notify(op)
 
+def terminal(doc):
+    return doc.status in ledger.FINAL
+
 def recover(name):
+    import sys
+    return recover_with(name,sys.modules[__name__])
+
+def recover_with(name, adapter, *, locked=None):
     """Worker: intents committed before media effects, exact proof after."""
-    if not schema():return
-    doc,op=lock_parties(name)
+    if not adapter.schema():return
+    doc,op=locked or adapter.lock_parties(name)
     if op.phase not in LIVE:return
-    if doc.status in ledger.FINAL:
-        save(doc,replace(op,phase="cancelled"));notify(op);return
-    try:st=call(doc,op,"attended_status")
+    if adapter.terminal(doc):
+        adapter.save(doc,replace(op,phase="cancelled"));adapter.notify(op);return
+    try:st=adapter.call(doc,op,"attended_status")
     except SignalError:st={}
     if op.phase in ("commit","abort") and proof(op,st,"attended_commit"):
         # A late success must be reconciled, not rolled back to a detached source.
-        if not can_publish(doc,op):fail_committed(doc,op)
-        else:publish(doc,op)
+        if not adapter.can_publish(doc,op):adapter.fail_committed(doc,op)
+        else:adapter.publish(doc,op)
         return
     if proof(op,st,"attended_abort"):
-        save(doc,replace(op,phase="cancelled"));notify(op);return
+        adapter.save(doc,replace(op,phase="cancelled"));adapter.notify(op);return
     if op.phase=="offered":
-        if not enabled() or int(time.time())>=op.expires:save(doc,replace(op,phase="cancelled"));notify(op)
+        if not adapter.enabled() or int(time.time())>=op.expires:adapter.save(doc,replace(op,phase="cancelled"));adapter.notify(op)
         return
     if op.phase!="abort":
-        try:consult(doc,op,held=True);valid=True
+        try:adapter.consult(doc,op,held=True);valid=True
         except (SignalError,frappe.PermissionError):valid=False
         if not valid or int(time.time())>=op.expires:
-            save(doc,replace(op,phase="abort"));return
+            adapter.save(doc,replace(op,phase="abort"));return
     if op.phase=="preparing":return
     if not st:
         # A transport timeout is never absence. Only an explicit signed
         # unbound/nonmatching proof with the original held source releases.
         if op.phase=="abort":
-            try:probe=call(doc,op,"attended_probe")
+            try:probe=adapter.call(doc,op,"attended_probe")
             except SignalError:return
             if probe.get("present") is True and probe.get("bound") is False and probe.get("matching") is False and probe.get("held") is True and probe.get("caller_connected") is True and probe.get("agent_connected") is True:
-                save(doc,replace(op,phase="cancelled"));notify(op)
+                adapter.save(doc,replace(op,phase="cancelled"));adapter.notify(op)
         return
     if st.get("epoch")!=op.epoch or st.get("candidate")!=op.candidate or st.get("revision")!=0:return
     action="attended_commit" if op.phase=="commit" else "attended_abort"
     try:
-        call(doc,op,"attended_finish",op.effect(action))
-        result=call(doc,op,"attended_status")
+        adapter.call(doc,op,"attended_finish",op.effect(action))
+        result=adapter.call(doc,op,"attended_status")
     except SignalError:return
     if proof(op,result,action):
         if action=="attended_commit":
-            if can_publish(doc,op):publish(doc,op)
-            else:fail_committed(doc,op)
-        else:save(doc,replace(op,phase="cancelled"));notify(op)
+            if adapter.can_publish(doc,op):adapter.publish(doc,op)
+            else:adapter.fail_committed(doc,op)
+        else:adapter.save(doc,replace(op,phase="cancelled"));adapter.notify(op)
 
 def sweep():
     if not schema():return

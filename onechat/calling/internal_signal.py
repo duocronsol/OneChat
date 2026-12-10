@@ -135,6 +135,8 @@ def status():
     if result.get("enabled") and internal_pair.enabled() and internal_anchor.available():
         result["internal_pair_ready"]=True
         result["attended_ready"]=bool(attended.enabled() and attended.available())
+        from onechat.calling import outbound_attended
+        result["outbound_attended_ready"]=bool(outbound_attended.enabled() and outbound_attended.available())
     return result
 
 @frappe.whitelist(methods=["POST"])
