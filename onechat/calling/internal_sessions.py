@@ -118,8 +118,13 @@ def create(caller, extension, nonce, held_kind=None, held_name=None, token=None)
         "status": "Ringing", "deadline": state.phase_deadline("Ringing", now)})
     from onechat.calling import internal_anchor
     if internal_anchor.configured():
-        if not internal_anchor.available():frappe.throw(_("Internal media service is unavailable."))
-        doc.anchored=1
+        if internal_anchor.available():
+            doc.anchored=1
+        elif held_kind is not None or held_name is not None or waiting or frappe.conf.get(internal_anchor.GATE) is True:
+            # Never use peer-to-peer for a paired/waiting call; ordinary
+            # unpaired calls may retain the existing P2P path if an older
+            # or temporarily unavailable sidecar has no anchor capability.
+            frappe.throw(_("Internal media service is unavailable."))
     if waiting:
         if not doc.anchored:_deny()
         doc.waiting_kind,doc.waiting_source=waiting[:2]

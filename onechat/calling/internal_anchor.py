@@ -1,4 +1,4 @@
-"""Signed two-peer server anchor for internal voice. Default-off.
+"""Signed two-peer server anchor for internal voice.
 
 Only existing authenticated participant endpoints invoke the sidecar.
 Server media proof, not a browser's media=1 report, confirms connection
@@ -12,7 +12,8 @@ ACCOUNT="onechat-internal"
 GATE="onechat_internal_media_anchor_pilot"
 
 def configured():
-    return frappe.conf.get(GATE) is True and frappe.db.has_column(calls.DOCTYPE,"anchored")
+    from onechat.calling.qualified_features import released
+    return released(GATE) and frappe.db.table_exists(calls.DOCTYPE) and frappe.db.has_column(calls.DOCTYPE,"anchored")
 
 def available():
     if not configured():return False

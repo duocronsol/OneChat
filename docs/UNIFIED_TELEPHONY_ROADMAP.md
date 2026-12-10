@@ -391,3 +391,17 @@ qualification remain required. No package is installed on the host.
 The development script verifies pinned Debian archive hashes. Retain the
 upstream libopus license and source notices with any future distributed
 binary, and qualify provisioning and updates before enabling conferences.
+
+### Qualified internal calling release defaults — 2026-12-10
+Internal two-peer anchoring, internal/external hold-and-switch,
+directed internal waiting and inbound attended transfer no longer
+require manually enabling the corresponding four site pilot keys or
+two sidecar environment flags. Absent keys default to enabled where
+schema, signed sidecar capability and existing authorization permit.
+Explicit false/zero (environment 0) remains an emergency opt-out.
+Ordinary unpaired internal calls may retain their original P2P path
+when an older/unavailable sidecar cannot anchor; paired and waiting
+calls never fall back to P2P. Existing user/device/team/account
+authorization, DND, exact held-media proofs and capacity limits remain.
+Handset/provider flags are not removed: dedicated arbitration and
+dispatch readiness and provider-approved endpoint scope remain separate.
