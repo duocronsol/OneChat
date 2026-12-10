@@ -1,4 +1,4 @@
-"""Exact-device two-call admission: anchored internal + one external leg.
+"""Exact-device two-call admission: anchored internal + one other browser leg.
 
 All admissions and resumes hold the authenticated agent's User row before
 locking call rows. No P2P internal hold, browser assertion or cached
@@ -48,9 +48,20 @@ def verify_internal(doc,user,token,*,admitting=True):
     except ValueError:inbound.deny()
     return verify_internal_digest(doc.name,user,claim,admitting=admitting)
 
+def internal_source(user,name,token,exclude=None,*,admitting=True):
+    """Exactly one other internal leg, confirmed held by the same device."""
+    from onechat.calling.mixed_switch import outbound_names
+    if admitting and not enabled():inbound.deny()
+    if not isinstance(name,str) or not calls.KEY.fullmatch(name) or name==exclude:inbound.deny()
+    if [n for n in names(user) if n!=exclude]!=[name] or inbound.active(user) or outbound_names(user) or inbound.other_conflict(user,"",now_datetime(),exclude_internal=name,exclude_internal_secondary=exclude):inbound.deny()
+    try:claim=device.claim_digest(token)
+    except ValueError:inbound.deny()
+    return verify_internal_digest(name,user,claim,admitting=admitting)
+
 def external_source(user,kind,name,token):
     """Internal start admission against exactly one held external leg."""
     from onechat.calling import mixed_switch as mixed,outbound_attempts as out,ledger
+    if kind=="internal":return internal_source(user,name,token)
     if kind not in ("inbound","outbound") or not isinstance(name,str) or not name or len(name)>140 or not enabled():inbound.deny()
     incoming=[row[0] for row in inbound.active(user)]
     outgoing=mixed.outbound_names(user)
@@ -105,7 +116,10 @@ def resume_outbound(doc,user,token):
 def resume_internal(doc,user,token):
     """Resume only when no external leg exists, or exact sibling is held."""
     from onechat.calling import mixed_switch as mixed,outbound_attempts as out,ledger
-    if names(user)!=[doc.name]:inbound.deny()
+    internal=names(user)
+    if len(internal)==2 and doc.name in internal:
+        return internal_source(user,next(n for n in internal if n!=doc.name),token,doc.name,admitting=False)
+    if internal!=[doc.name]:inbound.deny()
     incoming=[row[0] for row in inbound.active(user)]
     outgoing=mixed.outbound_names(user)
     if len(incoming)+len(outgoing)>1 or inbound.other_conflict(user,"",now_datetime(),exclude_outbound=outgoing[0] if outgoing else None,exclude_internal=doc.name):inbound.deny()

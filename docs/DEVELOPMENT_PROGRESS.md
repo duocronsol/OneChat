@@ -2135,3 +2135,9 @@ inbound and outbound signed RTP tests, tagged full Go suite and focused
 race run, both disposable MariaDB workflows with rollback, 681 existing
 Python tests plus six new focused tests, all 106 frontend tests and build
 passed. Live Meta/browser acceptance remains outstanding.
+
+### 2026-12-10 — Internal call waiting and second internal leg
+- Hold and dial a second idle internal agent, or receive a directed waiting offer while on a sole internal anchored call.
+- Same-device claims, signed held-media confirmation, User-row serialized admission/resume, two-leg limit, exact waiting source, no external third leg, separate browser peer instances and explicit switch controls.
+- Existing internal/external switching remains supported. Both disposable DB waiting workflows passed with mocked signed media; 687 Python and 107 frontend tests passed. Actual multi-browser audio acceptance remains pending.
+- Internal-to-internal attended transfer and conversion of existing calls to a conference remain separate work; this is the prerequisite two-leg admission, not either of those features.
