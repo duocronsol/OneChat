@@ -226,6 +226,7 @@ scheduler_events = {
 			"onechat.calling.ledger.expire_calls",
 			"onechat.calling.ledger.expire_abandoned",
 			"onechat.calling.reservations.expire",
+			"onechat.calling.conference.sweep",
 			"onechat.calling.mobile_runtime.sweep",
 			"onechat.calling.invitation_tracking.expire",
 			"onechat.calling.chat_handoff.sweep",

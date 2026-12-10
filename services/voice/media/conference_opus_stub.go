@@ -1,7 +1,6 @@
 //go:build !onechat_opus || !cgo
 
 // SPDX-License-Identifier: AGPL-3.0-only
-//
 package media
 
 import "errors"
@@ -18,3 +17,6 @@ func (*ConferenceOpus) Decode([]byte) (ConferencePCM, error) {
 	return ConferencePCM{}, ErrConferenceFrame
 }
 func (*ConferenceOpus) Encode(ConferencePCM) ([]byte, error) { return nil, ErrConferenceFrame }
+
+// ConferenceCodecAvailable reports the compiled codec profile, not production readiness.
+func ConferenceCodecAvailable() bool { return false }

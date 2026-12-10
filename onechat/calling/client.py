@@ -9,7 +9,7 @@ import requests
 from onechat.calling.signaling import MAX_BODY, SignalError, signature
 
 
-def request_voice(site, phone_id, call_id, op, sdp=None, prompt=None, prompts=None, *, mobile=None):
+def request_voice(site, phone_id, call_id, op, sdp=None, prompt=None, prompts=None, *, mobile=None, conference=None):
 	import frappe
 
 	base = str(frappe.conf.get("onechat_voice_url") or "").rstrip("/")
@@ -26,6 +26,11 @@ def request_voice(site, phone_id, call_id, op, sdp=None, prompt=None, prompts=No
 	if mobile is not None:
 		from onechat.calling.mobile_media import validate_fields
 		payload.update(validate_fields(op,mobile))
+	if conference is not None:
+		if mobile is not None:
+			raise SignalError("Invalid mixed media scope.")
+		from onechat.calling.conference_media import validate_fields
+		payload.update(validate_fields(op, conference))
 	if sdp is not None:
 		payload["sdp"] = sdp
 	if prompt is not None:

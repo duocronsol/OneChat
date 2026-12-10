@@ -46,7 +46,11 @@ type ConferenceOutput struct {
 func NewConferenceRoom() *ConferenceRoom {
 	return &ConferenceRoom{mixer: NewConferenceMixer(), streams: make(map[ConferenceSeat]*conferenceStream)}
 }
-func (r *ConferenceRoom) Join() (ConferenceSeat, error) {
+func (r *ConferenceRoom) Join() (ConferenceSeat, error) { return r.join(false) }
+
+// JoinHeld allocates an isolated candidate without resetting existing audio.
+func (r *ConferenceRoom) JoinHeld() (ConferenceSeat, error) { return r.join(true) }
+func (r *ConferenceRoom) join(held bool) (ConferenceSeat, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	if r.closed {
@@ -64,7 +68,14 @@ func (r *ConferenceRoom) Join() (ConferenceSeat, error) {
 		c.Close()
 		return ConferenceSeat{}, e
 	}
-	r.streams[s] = &conferenceStream{codec: c, packets: make(map[uint16]conferencePacket)}
+	if held {
+		if e := r.mixer.SetState(s, false, true); e != nil {
+			c.Close()
+			_ = r.mixer.Leave(s)
+			return ConferenceSeat{}, e
+		}
+	}
+	r.streams[s] = &conferenceStream{codec: c, held: held, packets: make(map[uint16]conferencePacket)}
 	r.revision++
 	return s, nil
 }

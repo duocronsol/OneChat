@@ -32,6 +32,7 @@
         </Dropdown>
         <Button v-if="detail" icon="lucide-users" variant="ghost" :label="__('Members')" @click="showMembers" />
         <Button v-if="detail?.kind==='DM'" icon="lucide-phone" variant="ghost" :disabled="!internalCall.enabled.value||internalCall.busy.value||dialPending||!!internalCall.active.value" :label="internalCall.enabled.value?__('Call agent'):__(readinessLabel(internalCall.reason.value))" :tooltip="internalCall.enabled.value?__('Call agent'):__(readinessLabel(internalCall.reason.value))" @click="dialMember" />
+        <Button v-if="detail&&detail.kind!=='DM'&&conference.enabled.value" icon="lucide-users-round" variant="ghost" :label="__('Start conference')" :disabled="conference.busy.value||!!conference.active.value||microphoneBusy" @click="showConference"/>
         </template>
       </ConversationHeaderFrame>
       <DMSyncPanel v-if="syncOpen&&syncState&&detail?.kind==='DM'" :key="selected" :thread="selected" :sync="syncState" @close="syncOpen=false" @changed="syncChanged"/>
@@ -69,9 +70,9 @@
                 </div>
               </div>
             </div>
-            <div v-else-if="row.kind==='Call'" class="flex items-center gap-3 rounded-6 border border-outline-gray-2 p-3">
+            <div v-else-if="['Call','Conference'].includes(row.kind)" class="flex items-center gap-3 rounded-6 border border-outline-gray-2 p-3">
               <span class="lucide-phone size-5 text-ink-gray-6" aria-hidden="true"/>
-              <div><p class="text-sm font-medium">{{ __('Internal call') }} · {{ __(row.call_status||'Unknown') }}</p><p class="text-xs text-ink-gray-5">{{ formatDateTime(row.creation) }}</p></div>
+              <div><p class="text-sm font-medium">{{ __(row.kind==='Conference'?'Conference call':'Internal call') }} · {{ __(row.call_status||'Unknown') }}</p><p class="text-xs text-ink-gray-5">{{ formatDateTime(row.creation) }}</p></div>
             </div>
             <div v-else-if="['Sync requested','Sync consented','Sync disabled'].includes(row.kind)" class="mx-auto max-w-lg text-center text-xs text-ink-gray-5">
               <span class="lucide-refresh-cw size-3 inline-block align-middle"/> {{ row.self?__('You'):row.author }} · {{ __(syncEventLabels[row.kind]) }} · {{ formatDateTime(row.creation) }}
@@ -130,6 +131,17 @@
     </section>
     <div v-else-if="!compact" class="flex flex-1 items-center justify-center p-6 text-center text-sm text-ink-gray-5">{{ __('Choose an internal conversation or start a new one.') }}</div>
   </div>
+  <ResponsiveDialog v-model:open="conferenceOpen" :title="__('Start conference')" size="sm">
+    <div class="space-y-2">
+      <p class="text-sm text-ink-gray-6">{{ __('Choose up to three conversation members. Each must accept before hearing audio.') }}</p>
+      <label v-for="person in conferenceMembers" :key="person.user" class="flex items-center gap-2 rounded-md border p-2 text-sm">
+        <input type="checkbox" :checked="conferenceSelected.includes(person.user)" :disabled="conferenceSelected.length>=3&&!conferenceSelected.includes(person.user)" @change="toggleConference(person.user)"/>
+        <span>{{ person.name }}</span>
+      </label>
+      <ErrorMessage :message="conference.error.value"/>
+      <Button class="w-full" theme="green" variant="solid" :label="__('Start conference')" :disabled="!conferenceSelected.length" :loading="conference.busy.value" @click="startConference"/>
+    </div>
+  </ResponsiveDialog>
   <ResponsiveDialog v-model:open="searchOpen" :title="__('Search conversation')" size="md">
     <div class="flex flex-col gap-3">
       <div class="flex gap-2">
@@ -263,6 +275,8 @@ import { useSocket } from '@/data/socket'
 import { useUI } from '@/stores/ui'
 import { countLabel, errorMessage, formatDateTime } from '@/utils/format'
 import { useInternalCall } from '@/composables/useInternalCall'
+import { useConferenceCall } from '@/composables/useConferenceCall'
+import { conferenceTargetOptions } from '@/utils/conferenceAudio'
 import {readinessLabel} from '@/utils/internalCallReadiness'
 import { useVoiceCall } from '@/composables/useVoiceCall'
 import InternalAttachment from '@/components/Inbox/InternalAttachment.vue'
@@ -277,8 +291,8 @@ const route=useRoute(), router=useRouter(), ui=useUI()
 const selected=computed(()=>route.params.thread||null)
 watch(()=>[route.query.view,route.query.link,route.query.status,route.query.label],([view,link,status,label])=>{setFilters({view:['unread','mine','mentions','overdue','followups','snoozed'].includes(view)?view:'all',link:link||null,status:['open','pending','resolved'].includes(status)?status:null,label:label||null})},{immediate:true})
 const enabled=ref(false), checking=ref(true), error=ref('')
-const internalCall=useInternalCall(),externalCall=useVoiceCall()
-const microphoneBusy=computed(()=>!!internalCall.active.value||internalCall.busy.value||!!externalCall.active.value||externalCall.busy.value)
+const internalCall=useInternalCall(),externalCall=useVoiceCall(),conference=useConferenceCall()
+const microphoneBusy=computed(()=>!!internalCall.active.value||internalCall.busy.value||!!externalCall.active.value||externalCall.busy.value||!!conference.active.value||conference.busy.value)
 const dialPending=ref(false)
 async function dialMember(){
   if(dialPending.value||internalCall.busy.value||internalCall.active.value)return
@@ -296,6 +310,13 @@ async function dialMember(){
   }catch(e){if(g===generation)threadError.value=errorMessage(e)}finally{dialPending.value=false}
 }
 const detail=ref(null), timeline=ref([]), threadNext=ref(null), threadBusy=ref(false), threadError=ref('')
+const conferenceOpen=ref(false),conferenceSelected=ref([])
+const conferenceMembers=computed(()=>conferenceTargetOptions(detail.value?.members))
+function showConference(){conferenceSelected.value=[];conference.error.value='';conferenceOpen.value=true}
+function toggleConference(user){if(conferenceSelected.value.includes(user))conferenceSelected.value=conferenceSelected.value.filter(v=>v!==user);else if(conferenceSelected.value.length<3)conferenceSelected.value=[...conferenceSelected.value,user]}
+async function startConference(){if(!selected.value||!conferenceSelected.value.length)return;if(await conference.start(selected.value,[...conferenceSelected.value]))conferenceOpen.value=false}
+watch(selected,()=>{conferenceOpen.value=false;conferenceSelected.value=[]})
+
 const draft=ref(''), sending=ref(false), scroller=ref(null), composerInput=ref(null), composerError=ref('')
 const quickReplyOpen=ref(false)
 let quickReplySelection=[0,0]

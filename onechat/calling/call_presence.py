@@ -46,6 +46,9 @@ def busy_states():
             detail=("On hold" if a or b else "On call") if status=="Connected" else status
             for user in (caller,callee):
                 merge_detail(states,user,detail)
+    if frappe.db.table_exists("OneChat Conference Participant"):
+        for user,status,held in frappe.db.sql("select distinct user,status,held from `tabOneChat Conference Participant` where status in ('Connecting','Connected','Closing')"):
+            merge_detail(states,user,("On hold" if held else "On call") if status=="Connected" else "Connecting")
     return states
 
 def busy_users():

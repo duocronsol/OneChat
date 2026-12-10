@@ -80,3 +80,6 @@ func (c *ConferenceOpus) Encode(frame ConferencePCM) ([]byte, error) {
 	}
 	return out[:int(n)], nil
 }
+
+// ConferenceCodecAvailable reports the compiled codec profile, not production readiness.
+func ConferenceCodecAvailable() bool { return true }
