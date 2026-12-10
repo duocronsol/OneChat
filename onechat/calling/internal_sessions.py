@@ -195,3 +195,5 @@ def expire_pending():
     from onechat.calling.internal_signal import expire_connected, expire_revoked
     expire_revoked()
     expire_connected()
+    from onechat.calling.attended import sweep
+    sweep()

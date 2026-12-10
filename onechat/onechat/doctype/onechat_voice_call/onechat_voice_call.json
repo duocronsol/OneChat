@@ -55,7 +55,10 @@
   "assignment_outcome",
   "queue_redirect_log",
   "agent_device_digest",
-  "mobile_fallback_key"
+  "mobile_fallback_key",
+  "attended_json",
+  "attended_phase",
+  "attended_target"
  ],
  "fields": [
   {
@@ -455,6 +458,32 @@
    "hidden": 1,
    "read_only": 1,
    "no_copy": 1
+  },
+  {
+   "fieldname": "attended_json",
+   "label": "Attended Json",
+   "fieldtype": "Long Text",
+   "hidden": 1,
+   "read_only": 1,
+   "no_copy": 1
+  },
+  {
+   "fieldname": "attended_phase",
+   "label": "Attended Phase",
+   "fieldtype": "Data",
+   "hidden": 1,
+   "read_only": 1,
+   "no_copy": 1,
+   "search_index": 1
+  },
+  {
+   "fieldname": "attended_target",
+   "label": "Attended Target",
+   "fieldtype": "Data",
+   "hidden": 1,
+   "read_only": 1,
+   "no_copy": 1,
+   "search_index": 1
   }
  ],
  "permissions": [

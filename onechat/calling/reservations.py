@@ -90,6 +90,8 @@ def capacity_conflict(user, name, now, locking=False, *, mobile_parent=None):
 	from onechat.calling.mobile_admission import busy
 	if busy(user,parent=mobile_parent,locking=locking):
 		return "active"
+	from onechat.calling.attended import busy as attended_busy
+	if attended_busy(user,locking=locking):return "active"
 	return None
 
 

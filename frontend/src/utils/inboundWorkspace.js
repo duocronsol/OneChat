@@ -112,6 +112,6 @@ export function createInboundWorkspace({ref,computed,createLeg,claimMedia,joinMe
   }
   function cancelPending(){if(!current().active.value){current().release();promote()}}
   function release(){++operation;switching.value=false;for(const leg of legs)leg.release();select(0)}
-  return {active,background,busy,switching,...projected,answer,answerAfterOutbound,answerAfterInternal,heldSource,canHoldAnswer,holdAndAnswer,swap,endHeld,
+  return {active,background,busy,switching,...projected,answer,answerAfterOutbound,answerAfterInternal,beginAttended:(consultation)=>!background.value&&!switching.value?current().beginAttended(consultation):false,cancelAttended:()=>current().cancelAttended(),heldSource,canHoldAnswer,holdAndAnswer,swap,endHeld,
     control,transfer,heartbeat,cancelPending,release,moveHandset:()=>!switching.value&&!background.value&&soleOwner(globalClaim)?current().moveHandset():false,cancelMove:()=>current().cancelMove(),toggleMute:()=>current().toggleMute()}
 }

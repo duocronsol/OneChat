@@ -133,6 +133,9 @@ def status():
     result=readiness_status()
     from onechat.calling.internal_pair import enabled
     if result.get("enabled") and enabled():result["internal_pair_ready"]=True
+    if frappe.conf.get("onechat_attended_transfer_pilot") is True:
+        from onechat.calling.attended import enabled as attended_enabled
+        result["attended_ready"]=attended_enabled()
     return result
 
 @frappe.whitelist(methods=["POST"])

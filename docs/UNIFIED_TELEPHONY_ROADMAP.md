@@ -348,3 +348,10 @@ eligible external browser call; explicit hold-and-answer, exact source/device,
 DND recheck, timeout and decline. Independently gated by
 onechat_internal_waiting_pilot plus the anchored/cross-transport gates.
 Internal-on-internal and handset-only waiting remain outside this increment.
+
+TEL-33 application increment: inbound browser customer call to an explicitly
+consenting anchored internal consultation peer. Durable intent, exact device
+claims and authorization, isolated media offer, signed commit, decline/abort
+and recovery. Requires onechat_attended_transfer_pilot, existing internal
+anchor/cross-transport gates and ONECHAT_VOICE_ATTENDED_PILOT. Default off.
+Outbound and internal-only transfer, conference, and live UAT remain pending.

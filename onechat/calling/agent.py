@@ -39,6 +39,9 @@ def public(doc):
 	if frappe.conf.get("onechat_mobile_active_move_pilot") is True:
 		from onechat.calling.mobile_move import capability
 		result["can_move_handset"]=capability(doc,frappe.session.user)
+	if frappe.conf.get("onechat_attended_transfer_pilot") is True and doc.get("agent")==frappe.session.user:
+		result["attended_enabled"]=True
+		result["attended_phase"]=doc.get("attended_phase")
 	return result
 
 
@@ -251,6 +254,8 @@ def command(name: str, op: str, device_token: str | None = None):
 	if doc.status in FINAL:
 		return public(doc)
 	if doc.status not in ("Connected","Held"):return public(doc)
+	if op != "hangup" and getattr(doc,"attended_phase",None) in ("offered","preparing","commit","abort"):
+		frappe.throw(_("Finish or cancel the attended transfer first."),frappe.PermissionError)
 	if op == "hangup":
 		try:
 			send(account_for(doc), doc.call_id, "terminate")
@@ -344,6 +349,8 @@ def transfer(name: str, team: str = None, target_user: str = None, device_token:
 		frappe.throw(_("You do not own this active call."), frappe.PermissionError)
 	from onechat.calling.inbound_switch import check_token
 	check_token(doc,device_token)
+	if getattr(doc,"attended_phase",None) in ("offered","preparing","commit","abort"):
+		frappe.throw(_("Finish or cancel the attended transfer first."),frappe.PermissionError)
 	if bool(team)==bool(target_user):
 		frappe.throw(_("Select exactly one transfer destination."))
 	if target_user:
