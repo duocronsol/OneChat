@@ -438,3 +438,6 @@ outbound attempt. The unified call workspace exposes offer, accept/decline,
 cancel and completion. Source hangup/resume cannot race a commit. Explicit
 emergency opt-out and provider eligibility remain. Internal-only transfer
 and external conference conversion are separate.
+
+### Internal second-leg admission — 2026-12-10
+Implemented same-device hold/dial and hold/answer for two internal anchored calls, including safe resume checks, two independent call cards and an explicit swap. Automated isolated database coverage validates the original source, claims, two-leg limit and cleanup. Real-browser acceptance is still required. Internal attended transfer, active two-party-to-conference conversion and external conference promotion are not included.

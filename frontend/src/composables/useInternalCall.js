@@ -1,5 +1,5 @@
 // One authenticated browser-owned pilot call across routes. No persisted SDP.
-import {computed,ref,shallowRef} from 'vue'
+import {computed,ref,shallowRef,isRef} from 'vue'
 import {call} from 'frappe-ui'
 import {gatherVoiceIce} from './voiceIce'
 import {useVoiceCall} from './useVoiceCall'
@@ -14,10 +14,11 @@ import {sameSnapshot,accessFailure} from '@/utils/stableRefresh'
 const API='onechat.calling.internal_signal.'
 const activeStatus=new Set(['Ringing','Connecting','Connected'])
 function token(){return nonce()+nonce()}
-let instance
-function create(){
+let primary,secondary,facade
+function create(isSecondary=false){
+  const sibling=()=>isSecondary?primary:secondary
   const enabled=ref(false),reason=ref('unavailable'),checking=ref(false),active=ref(null),incoming=ref(null),busy=ref(false),muted=ref(false),remote=shallowRef(null),error=ref('')
-  const pairReady=ref(false),pairBusy=ref(false),attendedOffer=ref(null),attendedReady=ref(false),outboundAttendedReady=ref(false)
+  const secondReady=ref(false),pairReady=ref(false),pairBusy=ref(false),attendedOffer=ref(null),attendedReady=ref(false),outboundAttendedReady=ref(false)
   const microphones=ref([]),microphone=ref(''),switching=ref(false),mediaError=ref(''),elapsed=ref(0)
   const speakers=ref([]),quality=ref(null)
   const holdBusy=ref(false),holdBlocked=ref(false),holdError=ref(''),holdIntent=ref(null)
@@ -38,15 +39,20 @@ function create(){
   let statusEpoch=0,lastIncomingOk=0
   async function status(silent=false){
     const g=generation,request=++statusEpoch;if(!silent)checking.value=true
-    try{const r=await rpc('status');if(g===generation&&request===statusEpoch){enabled.value=!!r.enabled;pairReady.value=r.internal_pair_ready===true;attendedReady.value=r.attended_ready===true;outboundAttendedReady.value=r.outbound_attended_ready===true;reason.value=r.reason||(r.enabled?'ready':'unavailable');return true}return false}
-    catch(e){if(g===generation&&request===statusEpoch&&(!silent||accessFailure(e))){enabled.value=false;pairReady.value=false;reason.value='unavailable';return true}return false}
+    try{const r=await rpc('status');if(g===generation&&request===statusEpoch){enabled.value=!!r.enabled;pairReady.value=r.internal_pair_ready===true;secondReady.value=r.internal_second_ready===true;attendedReady.value=r.attended_ready===true;outboundAttendedReady.value=r.outbound_attended_ready===true;reason.value=r.reason||(r.enabled?'ready':'unavailable');return true}return false}
+    catch(e){if(g===generation&&request===statusEpoch&&(!silent||accessFailure(e))){enabled.value=false;pairReady.value=false;secondReady.value=false;reason.value='unavailable';return true}return false}
     finally{if(request===statusEpoch)checking.value=false}
   }
   async function revoke(){cleanup();enabled.value=false;await status();if(enabled.value)await refresh()}
+  function incomingAllowed(){
+    const other=sibling()
+    return !other?.busy.value&&(!isSecondary||!!other?.active.value)
+  }
   async function refresh(){
     if(!enabled.value||active.value||busy.value||refreshing)return
+    if(!incomingAllowed()){incoming.value=null;return}
     const g=generation;refreshing=true
-    try{const r=await rpc('incoming');if(g===generation&&enabled.value&&!active.value&&!busy.value){const next=r.rows?.[0]||null;lastIncomingOk=Date.now();if(!sameSnapshot(incoming.value,next))incoming.value=next}}catch(e){if(g===generation&&(accessFailure(e)||Date.now()-lastIncomingOk>10000))incoming.value=null}finally{refreshing=false}
+    try{const r=await rpc('incoming');if(g===generation&&enabled.value&&!active.value&&!busy.value&&incomingAllowed()){const other=sibling()?.active.value;const next=(r.rows||[]).find(row=>!other||(secondReady.value&&row.waiting_kind==='internal'&&other.status==='Connected'))||null;lastIncomingOk=Date.now();if(!sameSnapshot(incoming.value,next))incoming.value=next}}catch(e){if(g===generation&&(accessFailure(e)||Date.now()-lastIncomingOk>10000))incoming.value=null}finally{refreshing=false}
   }
   async function initPeer(g){
     controller=new AbortController()
@@ -107,8 +113,9 @@ function create(){
   async function start(extension,source=null){
     if(!enabled.value){error.value=readinessLabel(reason.value);return}
     if(active.value||busy.value||(!source&&(external.active.value||external.busy.value||outbound.active.value||outbound.busy.value)))return false
-    if(source&&(!pairReady.value||!source.owner||!source.name||!source.token||!['inbound','outbound'].includes(source.kind)))return false
-    mediaClaim=source?callMediaOwner.join(source.owner,'internal'):callMediaOwner.claim('internal');if(!mediaClaim){error.value='Finish your current call first.';return}
+    if(sibling()?.active.value&&source?.kind!=='internal')return false
+    if(source&&(!pairReady.value||!source.owner||!source.name||!source.token||!['inbound','outbound','internal'].includes(source.kind)||(source.kind==='internal'&&!secondReady.value)))return false
+    mediaClaim=source?(source.kind==='internal'?callMediaOwner.joinInternal(source.owner):callMediaOwner.join(source.owner,'internal')):callMediaOwner.claim('internal');if(!mediaClaim){error.value='Finish your current call first.';return}
     const g=++generation;busy.value=true;error.value='';device=source?source.token:token()
     const claim=device
     try{
@@ -122,7 +129,9 @@ function create(){
   }
   async function accept(source=null){
     if(!incoming.value||busy.value||active.value||(!source&&(external.active.value||external.busy.value||outbound.active.value||outbound.busy.value)))return false
-    mediaClaim=source?callMediaOwner.join(source.owner,"internal"):callMediaOwner.claim("internal");if(!mediaClaim){error.value='Finish your current call first.';return}
+    if(sibling()?.active.value&&source?.kind!=='internal')return false
+    if(source?.kind==='internal'&&!secondReady.value)return false
+    mediaClaim=source?(source.kind==='internal'?callMediaOwner.joinInternal(source.owner):callMediaOwner.join(source.owner,"internal")):callMediaOwner.claim("internal");if(!mediaClaim){error.value='Finish your current call first.';return}
     const row=incoming.value,g=++generation;busy.value=true;device=source?source.token:token();const claim=device;error.value=''
     try{
       const result=await rpc('action',{name:row.name,token:claim,op:'accept',...(source?{held_kind:source.kind,held_name:source.name}:{})})
@@ -169,7 +178,7 @@ function create(){
       if(!activeStatus.has(r.status)){cleanup();return}
       const {description,...row}=r;if(row.anchored&&row.anchor_confirmed===undefined)row.anchor_confirmed=active.value?.anchor_confirmed;const next=mergeHold(active.value,row);if(!sameSnapshot(active.value,next))active.value=next;applyGate()
       if(row.status==='Connected'&&!connectedSince)connectedSince=Date.now()
-      if((attendedReady.value||outboundAttendedReady.value)&&row.anchored&&row.status==='Connected'&&!external.active.value&&!outbound.active.value){
+      if((attendedReady.value||outboundAttendedReady.value)&&row.anchored&&row.status==='Connected'&&!sibling()?.active.value&&!external.active.value&&!outbound.active.value){
         const args={consultation:row.name,device_token:device}
         const inboundOffer=attendedReady.value?await call('onechat.calling.attended.incoming',args).catch(()=>null):null
         const offer=inboundOffer||(outboundAttendedReady.value?await call('onechat.calling.outbound_attended.incoming',args).catch(()=>null):null)
@@ -207,7 +216,7 @@ function create(){
   }
   async function acceptAttended(){
     const offer=attendedOffer.value
-    if(!offer||pairBusy.value||!active.value?.anchored||external.active.value||outbound.active.value)return false
+    if(!offer||pairBusy.value||!active.value?.anchored||sibling()?.active.value||external.active.value||outbound.active.value)return false
     pairBusy.value=true
     try{
       if(!active.value.self_held&&!await setHold(true))throw Error('Consultation hold not confirmed.')
@@ -225,13 +234,20 @@ function create(){
     attendedOffer.value=null
   }
   function canStartAfterExternal(){
-    return !!(pairReady.value&&!active.value&&!busy.value&&!pairBusy.value&&!external.background.value&&
+    return !!(pairReady.value&&!sibling()?.active.value&&!active.value&&!busy.value&&!pairBusy.value&&!external.background.value&&
       ((external.active.value&&['Connected','Held'].includes(external.active.value.status)&&external.state.value==='connected'&&!external.busy.value&&!outbound.active.value&&!outbound.busy.value)||
        (outbound.active.value&&['Connected','Held'].includes(outbound.active.value.status)&&outbound.connection.value==='connected'&&!outbound.busy.value&&!outbound.commanding.value&&!external.active.value&&!external.busy.value)))
   }
-  function canAnswerWaiting(){return !!(incoming.value?.waiting&&canStartAfterExternal())}
+  function canAnswerWaiting(){
+    return !!(incoming.value?.waiting&&(incoming.value.waiting_kind==='internal'?secondReady.value&&sibling()?.canPair():canStartAfterExternal()))
+  }
   async function holdAndAccept(){
     if(!canAnswerWaiting())return false
+    if(incoming.value.waiting_kind==='internal'){
+      const row=incoming.value.name
+      try{return await sibling().holdForPair(source=>incoming.value?.name===row?accept(source):false)}
+      catch(e){error.value=e?.message||'Unable to answer waiting call.';return false}
+    }
     const row=incoming.value.name,source=external.active.value?external:outbound,kind=source===external?'inbound':'outbound',name=source.active.value.name
     pairBusy.value=true
     try{
@@ -282,13 +298,31 @@ function create(){
     return null
   }
   function canSwapPair(){
+    const other=sibling()
+    if(other?.active.value){
+      return !!(active.value?.anchored&&other.active.value.anchored&&active.value.status==='Connected'&&other.active.value.status==='Connected'&&!busy.value&&!other.busy.value&&!holdBusy.value&&!other.holdBusy.value&&!pairBusy.value&&!other.pairBusy.value&&!holdBlocked.value&&!other.holdBlocked.value&&!external.active.value&&!outbound.active.value&&!!active.value.self_held!==!!other.active.value.self_held)
+    }
     const source=pairedExternal()
     return !!(active.value?.anchored&&active.value.status==='Connected'&&source&&['Connected','Held'].includes(source.active.value.status)&&!busy.value&&!holdBusy.value&&!pairBusy.value&&!source.busy.value&&!source.commanding?.value&&!holdBlocked.value&&
       ((active.value.self_held&&source.active.value.status==='Connected')||(!active.value.self_held&&source.active.value.status==='Held')))
   }
   async function swapPair(){
     if(!canSwapPair())return false
-    const other=pairedExternal(),name=active.value.name
+    const name=active.value.name,internal=sibling()
+    if(internal?.active.value){
+      const otherName=internal.active.value.name
+      pairBusy.value=true;internal.pairBusy.value=true
+      try{
+        if(active.value.self_held){
+          if(!await internal.setHold(true)||internal.active.value?.name!==otherName||active.value?.name!==name)return false
+          return !!await setHold(false)
+        }
+        if(!await setHold(true)||active.value?.name!==name||internal.active.value?.name!==otherName)return false
+        return !!await internal.setHold(false)
+      }catch(e){error.value=e?.message||'Switch not confirmed. Resume explicitly.';return false}
+      finally{pairBusy.value=false;internal.pairBusy.value=false}
+    }
+    const other=pairedExternal()
     pairBusy.value=true
     try{
       if(active.value.self_held){
@@ -300,6 +334,35 @@ function create(){
     }catch(e){error.value=e?.message||'Switch not confirmed. Resume explicitly.';return false}
     finally{pairBusy.value=false}
   }
-  return {enabled,reason,checking,pairReady,pairBusy,attendedOffer,attendedReady,acceptAttended,declineAttended,canAnswerWaiting,holdAndAccept,canStartAfterExternal,startAfterExternal,canHoldAnswer,holdAndAnswer,canHoldDial,holdAndDial,canSwapPair,swapPair,active,incoming,busy,muted,remote,error,microphones,microphone,speakers,quality,switching,mediaError,elapsed,refreshDevices,selectMicrophone,status,refresh,revoke,start,accept,reject,tick,toggleMute,toggleHold:()=>setHold(!selfHeld.value),retryHold:()=>holdIntent.value!==null&&setHold(holdIntent.value),holdBusy,holdError,holdIntent,held,selfHeld,cleanup,end:()=>active.value&&finish(endOp(active.value))}
+  return {enabled,reason,checking,secondReady,canPair,holdForPair,setHold,holdBlocked,pairReady,pairBusy,attendedOffer,attendedReady,acceptAttended,declineAttended,canAnswerWaiting,holdAndAccept,canStartAfterExternal,startAfterExternal,canHoldAnswer,holdAndAnswer,canHoldDial,holdAndDial,canSwapPair,swapPair,active,incoming,busy,muted,remote,error,microphones,microphone,speakers,quality,switching,mediaError,elapsed,refreshDevices,selectMicrophone,status,refresh,revoke,start,accept,reject,tick,toggleMute,toggleHold:()=>setHold(!selfHeld.value),retryHold:()=>holdIntent.value!==null&&setHold(holdIntent.value),holdBusy,holdError,holdIntent,held,selfHeld,cleanup,end:()=>active.value&&finish(endOp(active.value))}
 }
-export function useInternalCall(){return instance||(instance=create())}
+export function useInternalCallSlot(isSecondary=false){
+  if(isSecondary)return secondary||(secondary=create(true))
+  return primary||(primary=create(false))
+}
+export function useInternalCall(){
+  if(facade)return facade
+  const a=useInternalCallSlot(),b=useInternalCallSlot(true)
+  const chosen=()=>a.active.value||a.busy.value?a:b.active.value||b.busy.value?b:a
+  const idle=()=>chosen()===a?b:a
+  facade={}
+  for(const key of Object.keys(a)){
+    if(isRef(a[key]))facade[key]=computed(()=>chosen()[key].value)
+    else facade[key]=(...args)=>chosen()[key](...args)
+  }
+  facade.busy=computed(()=>a.busy.value||b.busy.value)
+  facade.pairBusy=computed(()=>a.pairBusy.value||b.pairBusy.value)
+  facade.incoming=computed(()=>a.incoming.value||b.incoming.value)
+  facade.status=(...args)=>Promise.all([a.status(...args),b.status(...args)]).then(rows=>rows.some(Boolean))
+  facade.refresh=()=>Promise.all([a.refresh(),b.refresh()])
+  facade.cleanup=()=>{a.cleanup();b.cleanup()}
+  facade.revoke=()=>Promise.all([a.revoke(),b.revoke()])
+  facade.canStartAfterInternal=()=>!!(chosen().secondReady.value&&idle().secondReady.value&&chosen().canPair()&&!idle().active.value&&!idle().busy.value)
+  facade.startAfterInternal=async extension=>{
+    if(!facade.canStartAfterInternal())return false
+    const source=chosen(),target=idle()
+    try{return await source.holdForPair(held=>target.start(extension,held))}
+    catch(e){source.error.value=e?.message||'Cannot start another internal call.';return false}
+  }
+  return facade
+}

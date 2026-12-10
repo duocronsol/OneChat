@@ -1,4 +1,4 @@
-"""One bounded directed internal waiting offer over a sole browser external leg.
+"""One bounded directed internal waiting offer over a sole browser leg.
 Caller and callee User locks serialize invitation and answer. The source
 identity is durable; a replacement source or unverified hold cannot admit it.
 """
@@ -15,9 +15,21 @@ def enabled():
 def source(user,exclude=None):
     from onechat.calling import ledger,mixed_switch as mixed,outbound_attempts as out
     if not enabled():return None
-    if [n for n in pair.names(user) if n!=exclude]:return None
+    internal=[n for n in pair.names(user) if n!=exclude]
     incoming=[row[0] for row in inbound.active(user)]
     outgoing=mixed.outbound_names(user)
+    if internal:
+        if len(internal)!=1 or incoming or outgoing:return None
+        name=internal[0]
+        if inbound.other_conflict(user,"",now_datetime(),exclude_internal=name,exclude_internal_secondary=exclude):return None
+        from onechat.calling import internal_signal as signal,internal_anchor as anchor
+        from onechat.calling.signaling import SignalError
+        try:
+            doc,role=signal.locked(name,user)
+            if not (anchor.anchored(doc) and doc.status=="Connected" and doc.get(role+"_claim") and doc.caller_seen and doc.callee_seen and min(get_datetime(doc.caller_seen),get_datetime(doc.callee_seen))>add_to_date(now_datetime(),seconds=-45)):return None
+            if not anchor.connected(anchor.control(doc,"status"),held=bool(doc.caller_held or doc.callee_held)):return None
+        except (SignalError,frappe.PermissionError):return None
+        return "internal",name,doc
     if len(incoming)+len(outgoing)!=1:return None
     kind,name=("inbound",incoming[0]) if incoming else ("outbound",outgoing[0])
     if inbound.other_conflict(user,"",now_datetime(),exclude_outbound=name if outgoing else None,exclude_internal=exclude):return None
@@ -49,5 +61,6 @@ def validate(doc,user,token,held_kind,held_name):
     found=source(user,doc.name)
     if not found or found[:2]!=(held_kind,held_name):calls._deny()
     if held_kind=="inbound":inbound.verify_held(found[2],user,token,now_datetime(),admitting=False)
+    elif held_kind=="internal":pair.internal_source(user,held_name,token,doc.name)
     else:mixed.verify_outbound(found[2],user,token)
 

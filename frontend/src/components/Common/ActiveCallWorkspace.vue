@@ -11,6 +11,7 @@
       <ActiveOutboundCall v-if="voiceEnabled" />
       <ActiveHandsetCall v-if="voiceEnabled" />
       <InternalCallPanel docked />
+      <InternalCallPanel docked secondary />
       <ConferencePanel />
     </div>
   </div>
@@ -22,7 +23,7 @@ import {useRouter} from 'vue-router'
 import {useUI} from '@/stores/ui'
 import {useVoiceCall} from '@/composables/useVoiceCall'
 import {useOutboundCall} from '@/composables/useOutboundCall'
-import {useInternalCall} from '@/composables/useInternalCall'
+import {useInternalCallSlot} from '@/composables/useInternalCall'
 import {useHandsetCall} from '@/composables/useHandsetCall'
 import {activeLegCount} from '@/utils/activeCallWorkspace'
 import {translate as __} from '@/translation'
@@ -33,10 +34,10 @@ import InternalCallPanel from './InternalCallPanel.vue'
 import ConferencePanel from './ConferencePanel.vue'
 import {useConferenceCall} from '@/composables/useConferenceCall'
 const props=defineProps({voiceEnabled:Boolean})
-const inbound=useVoiceCall(),outbound=useOutboundCall(),internal=useInternalCall(),handset=useHandsetCall()
+const inbound=useVoiceCall(),outbound=useOutboundCall(),internal=useInternalCallSlot(),internalSecondary=useInternalCallSlot(true),handset=useHandsetCall()
 const conference=useConferenceCall()
 const router=useRouter(),ui=useUI()
-const count=computed(()=>activeLegCount({inbound:props.voiceEnabled?inbound.active.value||inbound.pending.value:null,background:props.voiceEnabled?inbound.background.value:null,outbound:props.voiceEnabled?outbound.active.value:null,handset:props.voiceEnabled?handset.active.value:null,internal:internal.active.value,conference:conference.active.value}))
+const count=computed(()=>activeLegCount({inbound:props.voiceEnabled?inbound.active.value||inbound.pending.value:null,background:props.voiceEnabled?inbound.background.value:null,outbound:props.voiceEnabled?outbound.active.value:null,handset:props.voiceEnabled?handset.active.value:null,internal:internal.active.value,internalSecondary:internalSecondary.active.value,conference:conference.active.value}))
 </script>
 <style scoped>
 .onechat-call-workspace :deep(.onechat-docked-call) {

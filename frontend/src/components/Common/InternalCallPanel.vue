@@ -23,16 +23,16 @@
       <audio ref="audio" v-show="expanded && !held" autoplay playsinline controls class="mt-2 w-full"/>
       <Button v-if="expanded && playbackBlocked && !held" class="mt-2 w-full" variant="subtle" :label="__('Play remote audio')" @click="playAudio"/>
       <div v-if="expanded && active.status==='Connected'" class="mt-2">
-        <label for="internal-call-mic" class="block text-xs text-ink-gray-6">{{ __('Microphone') }}</label>
-        <select id="internal-call-mic" class="mt-1 w-full rounded border bg-surface-base px-2 py-1 text-sm" :value="microphone" :disabled="switching || !microphones.length" @change="api.selectMicrophone($event.target.value)">
+        <label :for="props.secondary?'internal-call-mic-2':'internal-call-mic'" class="block text-xs text-ink-gray-6">{{ __('Microphone') }}</label>
+        <select :id="props.secondary?'internal-call-mic-2':'internal-call-mic'" class="mt-1 w-full rounded border bg-surface-base px-2 py-1 text-sm" :value="microphone" :disabled="switching || !microphones.length" @change="api.selectMicrophone($event.target.value)">
           <option v-if="!microphones.some(d=>d.id===microphone)" value="" disabled>{{ __('Current microphone') }}</option>
           <option v-for="d in microphones" :key="d.id" :value="d.id">{{ d.label }}</option>
         </select>
         <ErrorMessage :message="mediaError ? __(mediaError) : ''"/>
       </div>
       <div v-if="expanded && active.status==='Connected' && supportsOutput && speakers.length" class="mt-2">
-        <label for="internal-call-speaker" class="block text-xs text-ink-gray-6">{{ __('Speaker') }}</label>
-        <select id="internal-call-speaker" class="mt-1 w-full rounded border bg-surface-base px-2 py-1 text-sm" :value="speaker" :disabled="outputBusy" @change="changeSpeaker($event.target.value)">
+        <label :for="props.secondary?'internal-call-speaker-2':'internal-call-speaker'" class="block text-xs text-ink-gray-6">{{ __('Speaker') }}</label>
+        <select :id="props.secondary?'internal-call-speaker-2':'internal-call-speaker'" class="mt-1 w-full rounded border bg-surface-base px-2 py-1 text-sm" :value="speaker" :disabled="outputBusy" @change="changeSpeaker($event.target.value)">
           <option value="">{{ __('System default') }}</option>
           <option v-for="d in speakers" :key="d.id" :value="d.id">{{ d.label }}</option>
         </select>
@@ -54,13 +54,13 @@ import {ref,computed,watch,onMounted,onBeforeUnmount,nextTick} from 'vue'
 import {useRouter} from 'vue-router'
 import {useUI} from '@/stores/ui'
 import {Button,ErrorMessage} from 'frappe-ui'
-import {useInternalCall} from '@/composables/useInternalCall'
+import {useInternalCallSlot} from '@/composables/useInternalCall'
 import {useSocket} from '@/data/socket'
 import {ringIncoming} from '@/data/notifications'
 import {elapsedLabel,selectAudioOutput} from '@/utils/internalMediaControls'
 import {translate as __} from '@/translation'
-defineProps({docked:Boolean})
-const router=useRouter(),api=useInternalCall(),ui=useUI()
+const props=defineProps({docked:Boolean,secondary:Boolean})
+const router=useRouter(),api=useInternalCallSlot(props.secondary),ui=useUI()
 const {incoming,active,busy,muted,remote,error,accept,reject,end,toggleMute,microphones,microphone,speakers,quality,switching,mediaError,elapsed,toggleHold,holdBusy,holdError,holdIntent,held,selfHeld}=api
 const waitingSeconds=ref(0)
 let waitingUntil=0

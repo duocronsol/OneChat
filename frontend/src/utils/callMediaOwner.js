@@ -12,6 +12,10 @@ export function createMediaOwner(){
    if(owners.size!==1||!owners.has(parent)||parent.kind==='conference'||!['whatsapp','internal'].includes(next)|| (parent.kind==='internal'&&kind!=='whatsapp'))return null
    const owner=Object.freeze({kind:next});owners.add(owner);return owner
   },
+  joinInternal(parent){
+   if(owners.size!==1||!owners.has(parent)||parent.kind!=='internal')return null
+   const owner=Object.freeze({kind:'internal'});owners.add(owner);return owner
+  },
   release(claim){return !!claim&&owners.delete(claim)},
   owns(claim){return !!claim&&owners.has(claim)},
   current(){return owners.values().next().value?.kind||null},
