@@ -13,6 +13,7 @@ export const useNotificationFeed = defineStore('notificationFeed', () => {
   const loaded = ref(false)
   let listening = false
   let ticket = 0
+  let countTicket = 0
 
   async function load() {
     const current = ++ticket
@@ -29,8 +30,10 @@ export const useNotificationFeed = defineStore('notificationFeed', () => {
   }
 
   async function refreshCount() {
+    const current=++countTicket
     try {
-      unread.value = await call(`${METHOD}count`)
+      const value=await call(`${METHOD}count`)
+      if(current===countTicket)unread.value=value
     } catch {
       return
     }
@@ -62,6 +65,9 @@ export const useNotificationFeed = defineStore('notificationFeed', () => {
     if (listening) return
     listening = true
     refreshCount()
+    useSocket().on('onechat_access_changed', () => {
+      ++ticket;++countTicket;items.value=[];unread.value=0;refreshCount();if(loaded.value)load()
+    })
     useSocket().on('notification', () => {
       refreshCount()
       if (loaded.value) load()

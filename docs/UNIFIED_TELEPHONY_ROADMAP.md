@@ -451,3 +451,13 @@ and an expiring provider observation. Account context approval and all
 actual provider admission/ownership/consent checks remain independent.
 This does not convert an active two-party call into a conference, splice a
 WhatsApp leg into a conference, or constitute real-device provider UAT.
+
+### Assignment-based external chat visibility and notification ownership
+Strict Own conversations is the default and the selected Portal policy;
+ordinary agents see only their assigned customer chats. Supervisors may
+read all external chats, but do not receive another owner's chat alerts.
+Internal conversation membership remains independent. Existing call routing
+uses contact visibility; directed or team call routes to non-owners must
+be qualified under the new strict policy without widening customer history
+access. For unassigned contacts use automatic assignment or supervisor
+assignment. Customer Portal Raven replacement is deferred to its own roadmap.

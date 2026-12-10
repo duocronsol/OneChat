@@ -53,6 +53,15 @@ def message_data(message):
 	}
 
 
+def new_contact(values):
+	from onechat.inbox import visibility
+	from onechat.workspace.session import require, is_admin
+	require(CONTACT,"create")
+	if visibility.mode()==visibility.OWN and not is_admin():
+		values={**values,"assigned_to":frappe.session.user}
+	return frappe.get_doc(values).insert(ignore_permissions=True)
+
+
 def contact_for(phone, name=None, create=False):
 	if not conversations.digits(phone):
 		frappe.throw(_("Pass a phone number with the country code."))
@@ -60,8 +69,7 @@ def contact_for(phone, name=None, create=False):
 	if contact or not create:
 		return contact
 	return (
-		frappe.get_doc({"doctype": CONTACT, "contact_name": name or phone, "mobile_no": phone})
-		.insert(ignore_permissions=True)
+		new_contact({"doctype": CONTACT, "contact_name": name or phone, "mobile_no": phone})
 		.name
 	)
 
@@ -218,10 +226,7 @@ def create_contact(phone: str | int, name: str | None = None, email: str | None 
 	if contact_for(phone):
 		frappe.throw(_("A contact with that number already exists."), frappe.DuplicateEntryError)
 	contact = (
-		frappe.get_doc(
-			{"doctype": CONTACT, "contact_name": name or phone, "mobile_no": phone, "email": email}
-		)
-		.insert(ignore_permissions=True)
+		new_contact({"doctype": CONTACT, "contact_name": name or phone, "mobile_no": phone, "email": email})
 		.name
 	)
 	if labels:

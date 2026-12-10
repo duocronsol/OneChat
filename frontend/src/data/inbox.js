@@ -2,7 +2,7 @@ import { computed, reactive } from 'vue'
 import { FileUploadHandler, call, createResource, dayjs, debounce, toast } from 'frappe-ui'
 import { session } from '@/data/session'
 import { internalInbox, checkInternal, refreshInternalCounts, invalidateInternal } from '@/data/internalInbox'
-import { alertUser, classify, notifications, startNotifications, startTabBadge, startReplyReminders, startInternalAlerts } from '@/data/notifications'
+import { alertUser, classify, notifications, startNotifications, startTabBadge, startReplyReminders, startInternalAlerts, invalidateReplyAlerts } from '@/data/notifications'
 import { subscribeDoctype, useSocket } from '@/data/socket'
 import { mergeRecentMessages } from './realtimeRecovery.js'
 import { errorMessage } from '@/utils/format'
@@ -235,6 +235,7 @@ async function recheckAccess(){
   }
 }
 function accessChanged(){
+  invalidateReplyAlerts()
   clearLegacyInboxCache()
   // Revoke the currently displayed data immediately, not only after a
   // successful request; a failed connection must not restore old content.
@@ -647,10 +648,11 @@ const ALERT_TITLES = {
   new_chat: 'New chat from {0}',
 }
 
-function notify(data) {
+async function notify(data) {
   const kind = classify(data)
   if (!kind) return
   const contact = data.contact
+  if (!await assignedAlert(contact.name)) return
   if (accountHidden(data.message?.whatsapp_account || contact.whatsapp_account) || inbox.hiddenTeams.includes(contact.team)) return
   const name = contact.contact_name || contact.mobile_no || contact.name
   alertUser({
@@ -842,7 +844,14 @@ function openConversation(contact) {
   import('@/router').then(({ default: router }) => router.push({ name: 'Inbox', params: { contact } }))
 }
 
-function onMention({ contact, contact_name, author, text, note }) {
+async function assignedAlert(contact){
+  const epoch=accessEpoch
+  try{return await call('onechat.inbox.visibility.can_alert',{contact})===true&&epoch===accessEpoch}
+  catch{return false}
+}
+
+async function onMention({ contact, contact_name, author, text, note }) {
+  if (!await assignedAlert(contact)) return
   alertUser({
     key: `mention-${note || contact}-${text}`,
     kind: 'mentions',
@@ -858,7 +867,8 @@ function onMention({ contact, contact_name, author, text, note }) {
   })
 }
 
-function onPayment({ contact, contact_name, amount, document, text }) {
+async function onPayment({ contact, contact_name, amount, document, text }) {
+  if (!await assignedAlert(contact)) return
   alertUser({
     key: `payment-${document}-${amount}`,
     kind: 'payments',
@@ -918,7 +928,8 @@ function onAvailability({ availability }) {
   })
 }
 
-function onReminder({ contact, contact_name, kind, text }) {
+async function onReminder({ contact, contact_name, kind, text }) {
+  if (!await assignedAlert(contact)) return
   const title =
     kind === 'snooze'
       ? __('{0} is back').format(contact_name)

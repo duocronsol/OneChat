@@ -20,7 +20,7 @@ def mode():
 	if value is None:
 		if frappe.get_meta(SETTINGS).has_field("agent_visibility"):
 			value = frappe.db.get_single_value(SETTINGS, "agent_visibility")
-		value = value if value in MODES else TEAM
+		value = value if value in MODES else OWN
 		frappe.local.onechat_visibility_mode = value
 	return value
 
@@ -73,7 +73,9 @@ def criterion(table, user=None):
 			if teams
 			else unassigned & (IfNull(table.team, "") == "")
 		)
-		condition = (table.assigned_to == scope["user"]) | pool
+		condition = table.assigned_to == scope["user"]
+		if scope["team_wide"]:
+			condition = condition | pool
 		if scope["team_wide"] and teams:
 			condition = condition | table.team.isin(teams)
 	if scope["blocked"]:
@@ -105,7 +107,7 @@ def allowed(row, user=None, teams=None):
 	assigned, team = row.get("assigned_to"), row.get("team")
 	if assigned == scope["user"]:
 		return True
-	if not assigned and (not team or team in scope["teams"]):
+	if scope["team_wide"] and not assigned and (not team or team in scope["teams"]):
 		return True
 	return bool(scope["team_wide"] and team and team in scope["teams"])
 
@@ -142,7 +144,9 @@ def sql_condition(user):
 			if teams
 			else f"({unassigned} and {no_team})"
 		)
-		parts = [f"{table}.assigned_to = {me}", pool]
+		parts = [f"{table}.assigned_to = {me}"]
+		if scope["team_wide"]:
+			parts.append(pool)
 		if scope["team_wide"] and teams:
 			parts.append(f"{table}.team in ({teams})")
 		conditions.append("(" + " or ".join(parts) + ")")
@@ -205,6 +209,19 @@ def recipient(contact,user):
 	"""Actual access, not a caller-provided team or a browser preference."""
 	from onechat.workspace.session import can_read
 	return bool(user and can_use_app(user) and can_see(contact,user) and can_read(CONTACT,contact,user))
+
+
+def assigned_recipient(contact,user):
+	"""Notification authority is independent of supervisory read access."""
+	return bool(user and contact and frappe.db.get_value(CONTACT,contact,"assigned_to")==user
+		and recipient(contact,user))
+
+
+@frappe.whitelist(methods=["POST"])
+def can_alert(contact):
+	from onechat.workspace.session import require_app_user
+	require_app_user()
+	return bool(isinstance(contact,str) and 0<len(contact)<=140 and assigned_recipient(contact,frappe.session.user))
 
 
 def app_users():

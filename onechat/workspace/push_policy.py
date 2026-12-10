@@ -65,7 +65,7 @@ def eligible(kind, source, user):
         return False
     row = frappe.db.get_value("OneChat Contact",msg.whatsapp_contact,
         ["name","disable","conversation_status","assigned_to","team","whatsapp_account"],as_dict=True)
-    if not row or row.disable or row.conversation_status != "Open":
+    if not row or row.disable or row.conversation_status != "Open" or row.assigned_to != user:
         return False
     if not shown(user,msg.whatsapp_account,row.team) or not visibility.allowed(row,user) or not can_read("OneChat Contact",row.name,user) or not can_read("OneChat Message",msg.name,user):
         return False
@@ -74,8 +74,4 @@ def eligible(kind, source, user):
         "type":"Outgoing","creation":[">=",msg.creation],"source":["in",list(service.ANSWERS)],
         "status":["!=","failed"],"content_type":["!=","reaction"]}):
         return False
-    if row.assigned_to == user:
-        return bool(events.get("my_messages") or (is_admin(user) and events.get("all_messages")))
-    if not row.assigned_to and (not row.team or row.team in visibility.teams_of(user) or is_admin(user)):
-        return bool(events.get("new_chat") or (is_admin(user) and events.get("all_messages")))
-    return bool(is_admin(user) and events.get("all_messages"))
+    return bool(events.get("my_messages") or events.get("new_chat"))

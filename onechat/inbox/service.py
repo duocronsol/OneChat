@@ -77,7 +77,7 @@ def stop_clock(contact):
 
 def check_overdue():
 	from onechat.inbox.conversations import publish
-	from onechat.inbox.visibility import recipient
+	from onechat.inbox.visibility import assigned_recipient
 
 	for row in frappe.get_all(
 		CONTACT,
@@ -87,8 +87,8 @@ def check_overdue():
 	):
 		frappe.db.set_value(CONTACT, row.name, "sla_breached", 1, update_modified=False)
 		title = row.contact_name or row.mobile_no or row.name
-		for user in [row.assigned_to] if row.assigned_to else admins():
-			if not recipient(row.name, user):
+		for user in [row.assigned_to] if row.assigned_to else []:
+			if not assigned_recipient(row.name, user):
 				continue
 			frappe.get_doc(
 				{

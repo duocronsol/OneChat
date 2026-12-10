@@ -24,14 +24,7 @@ def pending():
     hidden = set(numbers.hidden()) | set(accounts.blocked())
     teams = set(numbers.hidden_teams())
     condition = conversations.where(c, {"disable": 0, "conversation_status": "Open"})
-    pool = IfNull(c.assigned_to, "") == ""
-    if not is_admin():
-        member_teams = visibility.teams_of(frappe.session.user)
-        eligible_team = IfNull(c.team, "") == ""
-        if member_teams:
-            eligible_team |= c.team.isin(member_teams)
-        pool &= eligible_team
-    condition &= (pool | (c.assigned_to == frappe.session.user))
+    condition &= c.assigned_to == frappe.session.user
     if hidden:
         condition &= a.account.notin(sorted(hidden))
     if teams:
@@ -56,7 +49,7 @@ def pending():
     # or phone number in the reminder result. The cap avoids alert storms.
     grouped = {}
     for row in rows[:LIMIT]:
-        if not can_read("OneChat Contact", row.contact):
+        if not visibility.assigned_recipient(row.contact,frappe.session.user):
             continue
         grouped.setdefault(row.contact, {
             "contact": row.contact, "assigned": bool(row.assigned_to),

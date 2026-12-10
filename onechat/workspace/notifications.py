@@ -59,8 +59,7 @@ def clean(values):
 	for key in ("desktop", "sound", "quiet", "tab_badge"):
 		out[key] = 1 if out[key] else 0
 	out["events"] = {key: 1 if out["events"].get(key) else 0 for key in EVENTS}
-	if not is_admin():
-		out["events"]["all_messages"] = 0
+	out["events"]["all_messages"] = 0
 	if out["feed_scope"] not in SCOPES:
 		out["feed_scope"] = DEFAULTS["feed_scope"]
 	if out["tone"] not in TONES:
@@ -131,14 +130,14 @@ def payment_alert(key, contact, amount, document, senders=()):
 	text = _("{0} paid by {1} for {2}").format(amount, title, document)
 	users = [
 		user
-		for user in dict.fromkeys([row.assigned_to] if row.assigned_to else senders)
+		for user in ([row.assigned_to] if row.assigned_to else [])
 		if user and user != "Guest"
 	]
-	from onechat.inbox.visibility import recipient
+	from onechat.inbox.visibility import assigned_recipient
 
 	told = []
 	for user in users:
-		if not recipient(contact, user) or not merged(stored(user))["events"].get("payments"):
+		if not assigned_recipient(contact, user) or not merged(stored(user))["events"].get("payments"):
 			continue
 		notify(user, text, "OneChat Contact", contact, "Alert", "Administrator")
 		frappe.publish_realtime(
@@ -174,15 +173,22 @@ def notification_scope(user=None):
 	from onechat.workspace.session import can_read, can_use_app
 
 	user = user or frappe.session.user
-	if user == "Administrator":
-		return None
 	table = frappe.qb.DocType(LOG)
+	contact = frappe.qb.DocType("OneChat Contact")
+	owned = frappe.qb.from_(contact).select(contact.name).where(contact.assigned_to == user)
 	scope = None
 	for dt in PROTECTED_LINKS:
 		condition = IfNull(table.document_type, "") != dt
 		if can_use_app(user) and can_read(dt, user=user):
 			permitted = frappe.get_list(dt, fields=["name"], order_by="name asc",
 				limit_page_length=0, run=False, user=user)
+			linked = frappe.qb.DocType(dt)
+			if dt == "OneChat Contact":
+				permitted = permitted.where(linked.assigned_to == user)
+			elif dt == "OneChat Message":
+				permitted = permitted.where(linked.whatsapp_contact.isin(owned))
+			else:
+				permitted = permitted.where((IfNull(linked.reference_doctype,"") != "OneChat Contact") | linked.reference_docname.isin(owned))
 			condition |= table.document_name.isin(permitted)
 		scope = condition if scope is None else scope & condition
 	return scope
@@ -196,15 +202,24 @@ def notification_permission(doc, ptype=None, user=None, debug=False):
 	from onechat.workspace.session import can_use_app, can_read
 
 	user = user or frappe.session.user
-	if user == "Administrator" or doc.document_type not in PROTECTED_LINKS:
+	if doc.document_type not in PROTECTED_LINKS:
 		return True
-	return bool(doc.document_name and can_use_app(user)
-		and can_read(doc.document_type, doc.document_name, user))
+	if not doc.document_name or not can_use_app(user) or not can_read(doc.document_type, doc.document_name, user):
+		return False
+	from onechat.inbox.visibility import assigned_recipient
+	if doc.document_type == "OneChat Contact":
+		return assigned_recipient(doc.document_name,user)
+	if doc.document_type == "OneChat Message":
+		return assigned_recipient(frappe.db.get_value(doc.document_type,doc.document_name,"whatsapp_contact"),user)
+	row=frappe.db.get_value(doc.document_type,doc.document_name,["reference_doctype","reference_docname"],as_dict=True)
+	return bool(row and (row.reference_doctype!="OneChat Contact" or assigned_recipient(row.reference_docname,user)))
 
 
 def authorized_query(filters, fields, **kwargs):
 	# The native query hook applies the same protection to other Frappe clients.
-	return frappe.get_list(LOG, filters=filters, fields=fields, run=False, **kwargs)
+	query=frappe.get_list(LOG, filters=filters, fields=fields, run=False, **kwargs)
+	# Administrator bypasses native permission hooks; explicitly apply feed scope.
+	return query.where(notification_scope())
 
 
 @frappe.whitelist()

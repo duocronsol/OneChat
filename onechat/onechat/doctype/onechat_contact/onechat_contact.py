@@ -50,6 +50,12 @@ class OneChatContact(Document):
 			for doctype, name in auto_link(self):
 				links.attach(self, doctype, name)
 
+	def on_update(self):
+		previous=self.get_doc_before_save()
+		if previous and any(self.has_value_changed(field) for field in ("assigned_to","team","whatsapp_account","disable")):
+			from onechat.inbox.visibility import invalidate_access
+			invalidate_access()
+
 	def after_insert(self):
 		if self.email:
 			frappe.publish_realtime(

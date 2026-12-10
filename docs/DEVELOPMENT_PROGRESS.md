@@ -2155,3 +2155,30 @@ capability and a recent endpoint permission observation, instead of fixed
 disabled placeholders. No provider traffic or account approval changes.
 688 Python tests across 54 suites, 107 frontend tests and the isolated
 conference ledger/phonebook workflow passed, including fixture rollback.
+
+### Assignment-only inbox and customer chat notifications (2026-12-10)
+
+"Own conversations" now excludes the unassigned pool and same-team chats
+assigned to another agent. New installations default to Own conversations;
+admin and manager external inbox oversight stays independent of alert
+eligibility. Broader visibility modes remain explicit administrative choices.
+The selected Portal setting is Own conversations, with existing ownership
+unchanged. Unassigned chats require routing or supervisory assignment.
+
+Customer-chat notifications now independently require current explicit owner
+assignment, including frontend sounds, desktop alerts, message web push,
+repeat reply reminders, customer-note mentions, payment alerts, SLA reminders
+and old notification log rows. Reassignment invalidates the notification
+feed; delayed events are rechecked. Internal conversations and calling
+retain their existing separate membership, device and route authority.
+New contacts explicitly created by an ordinary authenticated API agent in
+Own mode are assigned to that creator; existing contacts cannot be claimed
+through that creation path. Direct contact edits invalidate access and
+contact merge no longer broadcasts a removed contact ID to a shared room.
+Validated disposable DB native list, direct history denial, supervisory
+oversight, feed count/links, owner-only alerts, push and reassignment;
+all fixtures rolled back.
+
+Future: Customer Portal Raven-to-OneChat migration is separately tracked
+in customer-portal PR #180. Do not replace Raven before staged customer
+identity, ticket/thread membership, history and attachment migration tests.

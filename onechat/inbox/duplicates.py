@@ -307,12 +307,8 @@ def merge_contacts(keep, duplicate):
 
 	track(CONTACT, keep, [("merged", duplicate, keep)])
 	publish(keep)
-	frappe.publish_realtime(
-		"onechat_inbox",
-		{"removed": duplicate},
-		room=f"doctype:{CONTACT}",
-		after_commit=True,
-	)
+	from onechat.inbox.visibility import invalidate_access
+	invalidate_access()
 	try:
 		from onechat.inbox.scores import queue_update
 

@@ -267,7 +267,7 @@ const VISIBILITY_OPTIONS = [
     value: 'Team conversations',
     description: __("Their own, their teams', and unassigned chats"),
   },
-  { label: __('Only their own'), value: 'Own conversations', description: __('Chats assigned to them, plus unassigned ones') },
+  { label: __('Only their own'), value: 'Own conversations', description: __('Chats explicitly assigned to them') },
 ]
 
 const VISIBILITY_HINTS = {
@@ -275,11 +275,11 @@ const VISIBILITY_HINTS = {
   'Team conversations':
     'Agents see chats assigned to them or to their teams, plus unassigned chats so they can pick up new ones. Admins and managers retain external oversight; private internal conversations require membership.',
   'Own conversations':
-    'Agents see only chats assigned to them, plus unassigned chats so they can pick up new ones. Admins and managers retain external oversight; private internal conversations require membership.',
+    'Agents see only chats explicitly assigned to them. Unassigned chats remain in the manager/admin inbox for routing. Admins and managers retain external oversight; private internal conversations require membership.',
 }
 
 const form = reactive({
-  agent_visibility: 'Team conversations',
+  agent_visibility: 'Own conversations',
   assign_method: 'Round robin',
   assign_capacity: 0,
   assign_sticky: false,
@@ -420,7 +420,7 @@ const visibilityHint = computed(() => __(VISIBILITY_HINTS[form.agent_visibility]
 
 function values() {
   return {
-    agent_visibility: form.agent_visibility || 'Team conversations',
+    agent_visibility: form.agent_visibility || 'Own conversations',
     assign_method: form.assign_method || 'Round robin',
     assign_capacity: Math.max(0, parseInt(form.assign_capacity, 10) || 0),
     assign_sticky: form.assign_sticky ? 1 : 0,
@@ -474,7 +474,7 @@ function copyMonday() {
 }
 
 function apply(doc) {
-  form.agent_visibility = doc.agent_visibility || 'Team conversations'
+  form.agent_visibility = doc.agent_visibility || 'Own conversations'
   form.assign_method = doc.assign_method || 'Round robin'
   form.assign_capacity = doc.assign_capacity || 0
   form.assign_sticky = !!doc.assign_sticky
