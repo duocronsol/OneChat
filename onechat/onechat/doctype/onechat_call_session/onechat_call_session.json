@@ -29,7 +29,8 @@
   "hold_revision",
   "anchored",
   "waiting_kind",
-  "waiting_source"
+  "waiting_source",
+  "transfer_intent"
  ],
  "fields": [
   {
@@ -189,6 +190,14 @@
    "hidden": 1,
    "read_only": 1,
    "no_copy": 1
+  },
+  {
+   "fieldname": "transfer_intent",
+   "label": "Transfer Intent",
+   "fieldtype": "Data",
+   "hidden": 1,
+   "no_copy": 1,
+   "read_only": 1
   }
  ],
  "permissions": [],

@@ -1,0 +1,141 @@
+{
+ "doctype": "DocType",
+ "name": "OneChat Internal Transfer",
+ "module": "OneChat",
+ "engine": "InnoDB",
+ "autoname": "field:record_key",
+ "naming_rule": "By fieldname",
+ "field_order": [
+  "record_key",
+  "original",
+  "consult",
+  "source",
+  "remote",
+  "target",
+  "roles",
+  "source_claim",
+  "remote_claim",
+  "target_claim",
+  "remote_ok",
+  "target_ok",
+  "status",
+  "deadline"
+ ],
+ "fields": [
+  {
+   "fieldname": "record_key",
+   "label": "Record Key",
+   "fieldtype": "Data",
+   "reqd": 1,
+   "unique": 1
+  },
+  {
+   "fieldname": "original",
+   "label": "Original",
+   "fieldtype": "Link",
+   "options": "OneChat Call Session",
+   "reqd": 1,
+   "search_index": 1
+  },
+  {
+   "fieldname": "consult",
+   "label": "Consult",
+   "fieldtype": "Link",
+   "options": "OneChat Call Session",
+   "reqd": 1,
+   "search_index": 1
+  },
+  {
+   "fieldname": "source",
+   "label": "Source",
+   "fieldtype": "Link",
+   "options": "User",
+   "reqd": 1,
+   "search_index": 1
+  },
+  {
+   "fieldname": "remote",
+   "label": "Remote",
+   "fieldtype": "Link",
+   "options": "User",
+   "reqd": 1,
+   "search_index": 1
+  },
+  {
+   "fieldname": "target",
+   "label": "Target",
+   "fieldtype": "Link",
+   "options": "User",
+   "reqd": 1,
+   "search_index": 1
+  },
+  {
+   "fieldname": "roles",
+   "label": "Roles",
+   "fieldtype": "Data",
+   "reqd": 1
+  },
+  {
+   "fieldname": "source_claim",
+   "label": "Source Claim",
+   "fieldtype": "Data",
+   "reqd": 1,
+   "hidden": 1,
+   "no_copy": 1
+  },
+  {
+   "fieldname": "remote_claim",
+   "label": "Remote Claim",
+   "fieldtype": "Data",
+   "reqd": 1,
+   "hidden": 1,
+   "no_copy": 1
+  },
+  {
+   "fieldname": "target_claim",
+   "label": "Target Claim",
+   "fieldtype": "Data",
+   "reqd": 1,
+   "hidden": 1,
+   "no_copy": 1
+  },
+  {
+   "fieldname": "remote_ok",
+   "label": "Remote Ok",
+   "fieldtype": "Check",
+   "default": "0"
+  },
+  {
+   "fieldname": "target_ok",
+   "label": "Target Ok",
+   "fieldtype": "Check",
+   "default": "0"
+  },
+  {
+   "fieldname": "status",
+   "label": "Status",
+   "fieldtype": "Select",
+   "options": "Offered\nCommit\nAdopt\nClosing\nCompleted\nCancelled",
+   "reqd": 1,
+   "default": "Offered",
+   "search_index": 1
+  },
+  {
+   "fieldname": "deadline",
+   "label": "Deadline",
+   "fieldtype": "Datetime",
+   "reqd": 1,
+   "search_index": 1
+  }
+ ],
+ "permissions": [],
+ "track_changes": 0,
+ "allow_rename": 0,
+ "creation": "2026-12-10 00:00:00.000000",
+ "modified": "2026-12-10 00:00:00.000000",
+ "modified_by": "Administrator",
+ "owner": "Administrator",
+ "sort_field": "creation",
+ "sort_order": "DESC",
+ "index_web_pages_for_search": 0
+}

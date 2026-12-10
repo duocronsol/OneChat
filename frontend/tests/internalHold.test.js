@@ -1,6 +1,6 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
-import {holdPaused,applyAudioGate,mergeHold} from '../src/utils/internalHold.js'
+import {holdPaused,applyAudioGate,mergeHold,transferFenced,transferredCall} from '../src/utils/internalHold.js'
 function audio(){const t={enabled:true};return {t,getAudioTracks:()=>[t]}}
 test('hold pauses both directions, mute survives resume',()=>{
  const local=audio(),remote=audio()
@@ -17,4 +17,15 @@ test('stale poll does not overwrite acknowledged hold',()=>{
  assert.equal(mergeHold(row,{...next,hold_revision:4,self_held:false}).self_held,false)
  assert.equal(mergeHold(row,{...next,status:'Completed'}).status,'Completed')
  assert.equal(mergeHold(row,{...next,name:'b'}).name,'b')
+})
+
+test('transfer controls remain fenced only for durable transition phases',()=>{
+  for(const status of ['Commit','Adopt','Closing'])assert.equal(transferFenced({internal_transfer:{status}}),true)
+  for(const status of ['Offered','Cancelled','Completed',undefined])assert.equal(transferFenced({internal_transfer:{status}}),false)
+  assert.equal(transferFenced(null),false)
+})
+test('call adoption requires the exact original identity and signed anchor confirmation',()=>{
+ const current={name:'old'},next={name:'new',transfer_from:'old',anchored:true,status:'Connected',anchor_confirmed:true}
+ assert.equal(transferredCall(current,next),true)
+ for(const change of [{name:'old'},{transfer_from:'other'},{anchored:false},{status:'Connecting'},{anchor_confirmed:false}])assert.equal(transferredCall(current,{...next,...change}),false)
 })

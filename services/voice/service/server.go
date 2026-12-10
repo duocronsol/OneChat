@@ -49,6 +49,7 @@ type Server struct {
  AttendedPilot bool
  ConferencePilot bool
  conferences map[sessionKey]*conferenceSession
+ splices map[sessionKey]spliceRecord
  mu sync.Mutex
  sessions map[sessionKey]*Session
  // Recently closed IDs prevent stale connect retries resurrecting a call.
@@ -58,6 +59,7 @@ func (s *Server) Sweep(now time.Time) {
  var closing []*Session
  var expiredPeers []*media.Peer
  s.mu.Lock()
+ for k,v:=range s.splices {if !v.expires.After(now){delete(s.splices,k)}}
  for k,v:=range s.ended {if !v.After(now){delete(s.ended,k)}}
  for k,c:=range s.conferences {if c.expire(now){c.close();delete(s.conferences,k);s.ended[k]=now.Add(10*time.Minute)}}
  for k,v:=range s.sessions {
@@ -96,11 +98,12 @@ func (s *Server) get(r Request,create bool) (*Session,error) {
  if s.sessions==nil{s.sessions=make(map[sessionKey]*Session)}
  if s.ended==nil{s.ended=make(map[sessionKey]time.Time)}
  if _,ok:=s.ended[k];ok{return nil,errors.New("session ended")}
+ if _,ok:=s.splices[k];ok&&s.sessions[k]==nil{return nil,errors.New("session ended")}
  if v:=s.sessions[k];v!=nil{return v,nil}
  if !create{return nil,errors.New("unknown session")}
  limit:=s.MaxSessions;if limit<=0{limit=16}
  if s.usedLocked()>=limit || len(s.ended)>=10000{return nil,errors.New("session capacity")}
- v:=&Session{created:time.Now(),last:time.Now()};s.sessions[k]=v;return v,nil
+ v:=&Session{created:time.Now(),last:time.Now(),internal:r.Account==spliceAccount};s.sessions[k]=v;return v,nil
 }
 func (s *Server) end(r Request) {
  k:=sessionKey{r.Site,r.Account,r.Call}
@@ -129,9 +132,10 @@ func (s *Server) ServeHTTP(w http.ResponseWriter,r *http.Request) {
  if req.Op=="capabilities" {
   if req.SDP!=""||req.Prompt!=""||len(req.Prompts)!=0{write(w,400,map[string]string{"error":"invalid capability check"});return}
   s.mu.Lock();used:=s.usedLocked();limit:=s.MaxSessions;s.mu.Unlock();if limit<=0{limit=16}
-  write(w,200,map[string]any{"outbound":true,"used":used,"limit":limit,"mobile_pilot":s.MobilePilot,"handoff_pilot":s.MobilePilot&&s.HandoffPilot,"internal_anchor_pilot":s.InternalPilot,"attended_pilot":s.AttendedPilot,"outbound_attended":s.AttendedPilot,"conference_pilot":s.ConferencePilot&&media.ConferenceCodecAvailable()});return
+  write(w,200,map[string]any{"outbound":true,"used":used,"limit":limit,"mobile_pilot":s.MobilePilot,"handoff_pilot":s.MobilePilot&&s.HandoffPilot,"internal_splice":s.InternalPilot&&s.AttendedPilot,"internal_anchor_pilot":s.InternalPilot,"attended_pilot":s.AttendedPilot,"outbound_attended":s.AttendedPilot,"conference_pilot":s.ConferencePilot&&media.ConferenceCodecAvailable()});return
  }
  if req.Account==conferenceAccount || strings.HasPrefix(req.Op,"conference_"){s.serveConference(w,r,req);return}
+ if req.Op=="internal_splice"||req.Op=="internal_splice_status"||req.Op=="internal_splice_abort"{s.serveSplice(w,req);return}
  if req.Account=="onechat-internal" || strings.HasPrefix(req.Op,"internal_"){s.serveInternal(w,r,req);return}
  if strings.HasPrefix(req.Op,"attended_"){s.serveAttended(w,r,req);return}
  if strings.HasPrefix(req.Op,"handoff_"){s.serveHandoff(w,r,req);return}

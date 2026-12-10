@@ -10,6 +10,7 @@ import (
  "errors"
  "strings"
  "sync"
+ "sync/atomic"
  "time"
 
  "github.com/duocronsol/OneChat/services/voice/media"
@@ -19,6 +20,8 @@ import (
 
 type Session struct {
  mu sync.Mutex
+ internal,transferred bool
+ callerBinding,agentBinding *peerBinding
  caller,agent *media.Peer
  callerOffer,agentOffer [32]byte
  callerAnswer,agentAnswer string
@@ -71,8 +74,14 @@ func (s *Session) attach(peer *media.Peer, fromCaller bool) {
  role:="system";if fromCaller{role="caller"};s.attachRole(peer,role)
 }
 func (s *Session) attachMobile(peer *media.Peer){s.attachRole(peer,"whatsapp")}
+type peerRoute struct{session *Session;role string}
+type peerBinding struct{route atomic.Pointer[peerRoute]}
 func (s *Session) attachRole(peer *media.Peer, role string) {
- fromCaller:=role=="caller"
+ binding:=&peerBinding{}
+ binding.route.Store(&peerRoute{session:s,role:role})
+ if s.internal {
+  if role=="caller"{s.callerBinding=binding}else if role=="system"{s.agentBinding=binding}
+ }
  peer.Connection.OnTrack(func(track *webrtc.TrackRemote, receiver *webrtc.RTPReceiver) {
   var decoder media.Decoder
   for {
@@ -82,7 +91,12 @@ func (s *Session) attachRole(peer *media.Peer, role string) {
    for _,codec:=range receiver.GetParameters().Codecs {
     if uint8(codec.PayloadType)==pkt.PayloadType {mime=codec.MimeType;break}
    }
+   route:=binding.route.Load()
+   if route==nil{return}
+   s,role:=route.session,route.role
+   fromCaller:=role=="caller"
    s.mu.Lock()
+   if binding.route.Load()!=route{s.mu.Unlock();continue}
    if s.closed {s.mu.Unlock();return}
    if role=="system"&&s.attendedBound()&&s.attended.peer==peer {s.mu.Unlock();continue}
    if (fromCaller && s.caller!=peer)||(role=="system"&&s.agent!=peer)||(role=="whatsapp"&&(s.mobile==nil||s.mobile.peer!=peer)) {s.mu.Unlock();return}
@@ -112,7 +126,7 @@ func (s *Session) answer(ctx context.Context,cfg media.Config,role,offer string)
 }
 func (s *Session) answerScoped(ctx context.Context,cfg media.Config,role,offer string,request *Request) (string,error) {
  s.mu.Lock()
- if s.closed {s.mu.Unlock();return "",errors.New("closed session")}
+ if s.closed||s.transferred {s.mu.Unlock();return "",errors.New("closed session")}
  if role=="agent" {
   if m:=s.mobile;s.mobileBound() {
    if (m.handoff && m.active=="system") || request==nil||(request.Op!=""&&m.handoff!=strings.HasPrefix(request.Op,"handoff_"))||request.Epoch!=m.epoch||request.Endpoint!="system"||request.Candidate!=m.system||request.Revision!=0||m.revision!=0||m.closing||m.isolated=="system"||time.Now().Unix()>=m.expires {s.mu.Unlock();return "",errMobile}

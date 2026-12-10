@@ -477,3 +477,12 @@ registered agent without granting customer chat or new-dial permission.
 A completed handoff retains exact-device live authority, with ongoing
 account and immutable destination checks. Real provider acceptance remains
 separate from database and signed-media tests.
+
+### Internal-only attended transfer
+Qualified implementation: held anchored original leg and active private
+consultation; explicit consent of both recipients; signed, held
+peer-preserving splice, durable recovery and new private two-agent DM
+history. Available by default when the sidecar and ledger are ready.
+Control states and media admission remain independently enforced.
+Active-call conference conversion and external WhatsApp conference
+membership are separate remaining media orchestration work.

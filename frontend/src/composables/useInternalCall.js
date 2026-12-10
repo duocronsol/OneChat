@@ -8,7 +8,7 @@ import {callMediaOwner} from '@/utils/callMediaOwner'
 import {nonce} from '@/utils/internalConversation'
 import {audioConstraints,audioDevices,replaceMicrophone,inboundAudioStats,audioQualitySample} from '@/utils/internalMediaControls'
 import {relayCandidate,readinessLabel,browserVoiceSupport} from '@/utils/internalCallReadiness'
-import {holdPaused,applyAudioGate,mergeHold} from '@/utils/internalHold'
+import {holdPaused,applyAudioGate,mergeHold,transferFenced,transferredCall} from '@/utils/internalHold'
 import {retryCallRequest,callError} from '@/utils/internalCallRetry'
 import {sameSnapshot,accessFailure} from '@/utils/stableRefresh'
 const API='onechat.calling.internal_signal.'
@@ -18,11 +18,13 @@ let primary,secondary,facade
 function create(isSecondary=false){
   const sibling=()=>isSecondary?primary:secondary
   const enabled=ref(false),reason=ref('unavailable'),checking=ref(false),active=ref(null),incoming=ref(null),busy=ref(false),muted=ref(false),remote=shallowRef(null),error=ref('')
+  const internalTransferReady=ref(false)
   const secondReady=ref(false),pairReady=ref(false),pairBusy=ref(false),attendedOffer=ref(null),attendedReady=ref(false),outboundAttendedReady=ref(false)
   const microphones=ref([]),microphone=ref(''),switching=ref(false),mediaError=ref(''),elapsed=ref(0)
   const speakers=ref([]),quality=ref(null)
   const holdBusy=ref(false),holdBlocked=ref(false),holdError=ref(''),holdIntent=ref(null)
-  const held=computed(()=>holdPaused(active.value,holdBlocked.value||active.value?.anchor_confirmed===false))
+  const transferring=computed(()=>transferFenced(active.value))
+  const held=computed(()=>holdPaused(active.value,holdBlocked.value||active.value?.anchor_confirmed===false||transferring.value))
   const selfHeld=computed(()=>!!(active.value?.self_held||holdBlocked.value))
   let connectedSince=0,deviceEpoch=0,lastSample=0,previousStats=null,statsPending=false
   let mediaClaim=null
@@ -39,8 +41,8 @@ function create(isSecondary=false){
   let statusEpoch=0,lastIncomingOk=0
   async function status(silent=false){
     const g=generation,request=++statusEpoch;if(!silent)checking.value=true
-    try{const r=await rpc('status');if(g===generation&&request===statusEpoch){enabled.value=!!r.enabled;pairReady.value=r.internal_pair_ready===true;secondReady.value=r.internal_second_ready===true;attendedReady.value=r.attended_ready===true;outboundAttendedReady.value=r.outbound_attended_ready===true;reason.value=r.reason||(r.enabled?'ready':'unavailable');return true}return false}
-    catch(e){if(g===generation&&request===statusEpoch&&(!silent||accessFailure(e))){enabled.value=false;pairReady.value=false;secondReady.value=false;reason.value='unavailable';return true}return false}
+    try{const r=await rpc('status');if(g===generation&&request===statusEpoch){enabled.value=!!r.enabled;pairReady.value=r.internal_pair_ready===true;secondReady.value=r.internal_second_ready===true;attendedReady.value=r.attended_ready===true;outboundAttendedReady.value=r.outbound_attended_ready===true;internalTransferReady.value=r.internal_transfer_ready===true;reason.value=r.reason||(r.enabled?'ready':'unavailable');return true}return false}
+    catch(e){if(g===generation&&request===statusEpoch&&(!silent||accessFailure(e))){enabled.value=false;pairReady.value=false;secondReady.value=false;internalTransferReady.value=false;reason.value='unavailable';return true}return false}
     finally{if(request===statusEpoch)checking.value=false}
   }
   async function revoke(){cleanup();enabled.value=false;await status();if(enabled.value)await refresh()}
@@ -80,7 +82,7 @@ function create(isSecondary=false){
     }catch{}
   }
   async function selectMicrophone(id){
-    if(!stream||!peer||switching.value||active.value?.status!=='Connected'||!microphones.value.some(d=>d.id===id))return
+    if(!stream||!peer||switching.value||transferring.value||active.value?.status!=='Connected'||!microphones.value.some(d=>d.id===id))return
     const g=generation,p=peer,s=stream
     switching.value=true;mediaError.value=''
     try{await replaceMicrophone({mediaDevices:navigator.mediaDevices,peer:p,stream:s,deviceId:id,
@@ -176,9 +178,17 @@ function create(isSecondary=false){
       if(g!==generation)return
       lastOk=Date.now()
       if(!activeStatus.has(r.status)){cleanup();return}
-      const {description,...row}=r;if(row.anchored&&row.anchor_confirmed===undefined)row.anchor_confirmed=active.value?.anchor_confirmed;const next=mergeHold(active.value,row);if(!sameSnapshot(active.value,next))active.value=next;applyGate()
+      const {description,...row}=r
+      if(row.name!==active.value.name){
+        if(!transferredCall(active.value,row)){error.value='Call identity changed without confirmed media.';cleanup();return}
+        holdBlocked.value=false;holdIntent.value=null;holdError.value='';attendedOffer.value=null
+        active.value=row;connectedSince=Date.now();elapsed.value=0;applyGate()
+      }else{
+        if(row.anchored&&row.anchor_confirmed===undefined)row.anchor_confirmed=active.value?.anchor_confirmed
+        const next=mergeHold(active.value,row);if(!sameSnapshot(active.value,next))active.value=next;applyGate()
+      }
       if(row.status==='Connected'&&!connectedSince)connectedSince=Date.now()
-      if((attendedReady.value||outboundAttendedReady.value)&&row.anchored&&row.status==='Connected'&&!sibling()?.active.value&&!external.active.value&&!outbound.active.value){
+      if(!row.internal_transfer&&(attendedReady.value||outboundAttendedReady.value)&&row.anchored&&row.status==='Connected'&&!sibling()?.active.value&&!external.active.value&&!outbound.active.value){
         const args={consultation:row.name,device_token:device}
         const inboundOffer=attendedReady.value?await call('onechat.calling.attended.incoming',args).catch(()=>null):null
         const offer=inboundOffer||(outboundAttendedReady.value?await call('onechat.calling.outbound_attended.incoming',args).catch(()=>null):null)
@@ -194,11 +204,11 @@ function create(isSecondary=false){
     }catch(e){if(g===generation&&Date.now()-lastOk>12000){error.value=callError(e,'Call connection lost');await finish(endOp(active.value))}}
     finally{polling=false}
   }
-  function applyGate(){applyAudioGate(stream,remote.value,active.value,muted.value,holdBlocked.value||(active.value?.anchored&&(active.value.status!=='Connected'||active.value.anchor_confirmed===false)))}
+  function applyGate(){applyAudioGate(stream,remote.value,active.value,muted.value,holdBlocked.value||(active.value?.anchored&&(active.value.status!=='Connected'||active.value.anchor_confirmed===false||transferring.value)))}
   function toggleMute(){if(!stream)return;muted.value=!muted.value;applyGate()}
   async function setHold(desired){
     const row=active.value,g=generation
-    if(!row||row.status!=='Connected'||holdBusy.value)return
+    if(!row||row.status!=='Connected'||holdBusy.value||transferring.value)return
     // Stop sending and playing audio immediately; never resume on an uncertain RPC.
     holdBusy.value=true;holdBlocked.value=true;holdIntent.value=desired;holdError.value='';applyGate()
     try{
@@ -213,6 +223,54 @@ function create(isSecondary=false){
       holdBlocked.value=false;holdIntent.value=null;applyGate();return true
     }catch{if(g===generation)holdError.value='Hold update was not confirmed. Audio remains paused; retry the request or explicitly resume.'}
     finally{if(g===generation)holdBusy.value=false}
+  }
+  function transferDevice(){return device}
+  function canStartInternalTransfer(){
+    const original=sibling()?.active.value,row=active.value
+    return !!(internalTransferReady.value&&row?.anchored&&row.status==='Connected'&&!row.self_held&&!row.peer_held&&
+      original?.anchored&&original.status==='Connected'&&original.self_held&&!original.peer_held&&
+      !row.internal_transfer&&!original.internal_transfer&&!busy.value&&!holdBusy.value&&!pairBusy.value&&!holdBlocked.value&&
+      !sibling()?.busy.value&&!sibling()?.holdBusy.value&&!sibling()?.holdBlocked.value&&
+      !external.active.value&&!outbound.active.value&&device&&device===sibling()?.transferDevice())
+  }
+  async function startInternalTransfer(){
+    if(!canStartInternalTransfer())return false
+    const g=generation,original=sibling().active.value.name,consultation=active.value.name
+    pairBusy.value=true;error.value=''
+    try{
+      const result=await call('onechat.calling.internal_transfer.start',{original,consultation,token:device})
+      if(g!==generation)return false
+      if(!result?.name)throw Error('Transfer unavailable.')
+      active.value={...active.value,internal_transfer:{name:result.name,status:result.status,role:'source'}}
+      return true
+    }catch(e){if(g===generation)error.value=callError(e,'Transfer unavailable.');return false}
+    finally{if(g===generation)pairBusy.value=false}
+  }
+  async function acceptInternalTransfer(){
+    const row=active.value,op=row?.internal_transfer,g=generation
+    if(!op||op.status!=='Offered'||op.role==='source'||op.accepted||pairBusy.value||busy.value)return false
+    pairBusy.value=true;error.value=''
+    try{
+      if(op.role==='target'&&!row.self_held&&!await setHold(true))throw Error('Consultation hold not confirmed.')
+      if(g!==generation||active.value?.name!==row.name)return false
+      const result=await call('onechat.calling.internal_transfer.accept',{name:op.name,leg:row.name,token:device})
+      if(g===generation&&active.value?.name===row.name){
+        if(result.status==='Cancelled'){error.value='Transfer cancelled or expired.';return false}
+        active.value={...active.value,internal_transfer:{...op,status:result.status,accepted:true}}
+      }
+      return true
+    }catch(e){if(g===generation)error.value=callError(e,'Transfer acceptance not confirmed.');return false}
+    finally{if(g===generation)pairBusy.value=false}
+  }
+  async function cancelInternalTransfer(){
+    const row=active.value,op=row?.internal_transfer,g=generation
+    if(!op||op.status!=='Offered'||pairBusy.value)return
+    pairBusy.value=true
+    try{
+      const result=await call('onechat.calling.internal_transfer.cancel',{name:op.name,leg:row.name,token:device})
+      if(g===generation&&active.value?.name===row.name)active.value={...active.value,internal_transfer:result.status==='Cancelled'?null:{...op,status:result.status}}
+    }catch(e){if(g===generation)error.value=callError(e,'Transfer cancellation not confirmed.')}
+    finally{if(g===generation)pairBusy.value=false}
   }
   async function acceptAttended(){
     const offer=attendedOffer.value
@@ -271,7 +329,7 @@ function create(isSecondary=false){
     finally{pairBusy.value=false}
   }
   function canPair(){
-    return !!(pairReady.value&&active.value?.anchored&&active.value.status==='Connected'&&peer?.connectionState==='connected'&&active.value.anchor_confirmed!==false&&!holdBlocked.value&&!busy.value&&!holdBusy.value&&!pairBusy.value&&!external.active.value&&!external.background.value&&!external.busy.value&&!outbound.active.value&&!outbound.busy.value&&callMediaOwner.owns(mediaClaim)&&callMediaOwner.count()===1)
+    return !!(pairReady.value&&!active.value?.internal_transfer&&active.value?.anchored&&active.value.status==='Connected'&&peer?.connectionState==='connected'&&active.value.anchor_confirmed!==false&&!holdBlocked.value&&!busy.value&&!holdBusy.value&&!pairBusy.value&&!external.active.value&&!external.background.value&&!external.busy.value&&!outbound.active.value&&!outbound.busy.value&&callMediaOwner.owns(mediaClaim)&&callMediaOwner.count()===1)
   }
   function heldSource(){
     if(!active.value?.self_held||holdBlocked.value||!device||!callMediaOwner.owns(mediaClaim)||callMediaOwner.count()!==1)return null
@@ -299,6 +357,7 @@ function create(isSecondary=false){
   }
   function canSwapPair(){
     const other=sibling()
+    if(active.value?.internal_transfer||other?.active.value?.internal_transfer)return false
     if(other?.active.value){
       return !!(active.value?.anchored&&other.active.value.anchored&&active.value.status==='Connected'&&other.active.value.status==='Connected'&&!busy.value&&!other.busy.value&&!holdBusy.value&&!other.holdBusy.value&&!pairBusy.value&&!other.pairBusy.value&&!holdBlocked.value&&!other.holdBlocked.value&&!external.active.value&&!outbound.active.value&&!!active.value.self_held!==!!other.active.value.self_held)
     }
@@ -334,7 +393,7 @@ function create(isSecondary=false){
     }catch(e){error.value=e?.message||'Switch not confirmed. Resume explicitly.';return false}
     finally{pairBusy.value=false}
   }
-  return {enabled,reason,checking,secondReady,canPair,holdForPair,setHold,holdBlocked,pairReady,pairBusy,attendedOffer,attendedReady,acceptAttended,declineAttended,canAnswerWaiting,holdAndAccept,canStartAfterExternal,startAfterExternal,canHoldAnswer,holdAndAnswer,canHoldDial,holdAndDial,canSwapPair,swapPair,active,incoming,busy,muted,remote,error,microphones,microphone,speakers,quality,switching,mediaError,elapsed,refreshDevices,selectMicrophone,status,refresh,revoke,start,accept,reject,tick,toggleMute,toggleHold:()=>setHold(!selfHeld.value),retryHold:()=>holdIntent.value!==null&&setHold(holdIntent.value),holdBusy,holdError,holdIntent,held,selfHeld,cleanup,end:()=>active.value&&finish(endOp(active.value))}
+  return {enabled,reason,checking,transferring,internalTransferReady,transferDevice,canStartInternalTransfer,startInternalTransfer,acceptInternalTransfer,cancelInternalTransfer,secondReady,canPair,holdForPair,setHold,holdBlocked,pairReady,pairBusy,attendedOffer,attendedReady,acceptAttended,declineAttended,canAnswerWaiting,holdAndAccept,canStartAfterExternal,startAfterExternal,canHoldAnswer,holdAndAnswer,canHoldDial,holdAndDial,canSwapPair,swapPair,active,incoming,busy,muted,remote,error,microphones,microphone,speakers,quality,switching,mediaError,elapsed,refreshDevices,selectMicrophone,status,refresh,revoke,start,accept,reject,tick,toggleMute,toggleHold:()=>setHold(!selfHeld.value),retryHold:()=>holdIntent.value!==null&&setHold(holdIntent.value),holdBusy,holdError,holdIntent,held,selfHeld,cleanup,end:()=>active.value&&!transferring.value&&finish(endOp(active.value))}
 }
 export function useInternalCallSlot(isSecondary=false){
   if(isSecondary)return secondary||(secondary=create(true))

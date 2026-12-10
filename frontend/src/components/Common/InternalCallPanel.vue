@@ -9,20 +9,32 @@
   </Teleport>
   <Teleport to="body" :disabled="docked">
     <section v-if="active" class="onechat-docked-call fixed bottom-4 right-4 z-[60] w-[min(330px,calc(100vw-2rem))] rounded-xl border bg-surface-base p-3 shadow-xl" :aria-label="__('Internal voice call')">
-      <div class="flex items-center gap-2"><span class="lucide-phone-call size-5 text-ink-green-3"/><div class="min-w-0 flex-1"><p class="truncate text-sm font-medium">{{ active.peer_name }}</p><p class="text-xs text-ink-gray-5">{{ held ? __('On hold') : __(active.status) }}<span v-if="active.status==='Connected'"> · {{ elapsedLabel(elapsed) }}</span></p></div><Button variant="ghost" :icon="expanded?'lucide-minus':'lucide-chevron-up'" :label="expanded?__('Minimize'):__('Expand')" @click="expanded=!expanded"/></div>
+      <div class="flex items-center gap-2"><span class="lucide-phone-call size-5 text-ink-green-3"/><div class="min-w-0 flex-1"><p class="truncate text-sm font-medium">{{ active.peer_name }}</p><p class="text-xs text-ink-gray-5">{{ transferring ? __('Transferring') : held ? __('On hold') : __(active.status) }}<span v-if="active.status==='Connected'"> · {{ elapsedLabel(elapsed) }}</span></p></div><Button variant="ghost" :icon="expanded?'lucide-minus':'lucide-chevron-up'" :label="expanded?__('Minimize'):__('Expand')" @click="expanded=!expanded"/></div>
       <ErrorMessage :message="error"/>
-      <p v-if="held" class="mt-2 text-sm text-ink-gray-6" role="status">{{ selfHeld && active.peer_held ? __('Both agents have paused this call.') : selfHeld ? __('You have paused this call.') : __('The other agent has paused this call.') }}</p>
-      <ErrorMessage :message="holdError ? __(holdError) : active.anchor_confirmed===false?__('Server media state unconfirmed; audio paused.'):''"/>
-      <Button v-if="holdError && holdIntent!==null" class="mt-1" variant="subtle" :label="holdIntent?__('Retry hold'):__('Retry resume')" :loading="holdBusy" @click="api.retryHold()"/>
-      <div v-if="active.status==='Connected'" class="mt-2 flex flex-wrap gap-2"><Button variant="subtle" :icon-left="muted?'lucide-mic-off':'lucide-mic'" :label="muted?__('Unmute'):__('Mute')" :disabled="active.status!=='Connected'" @click="toggleMute"/><Button variant="subtle" :icon-left="selfHeld?'lucide-play':'lucide-pause'" :label="selfHeld?__('Resume'):__('Hold')" :loading="holdBusy" :disabled="active.status!=='Connected'" @click="toggleHold"/><Button variant="subtle" icon-left="lucide-book-user" :label="__('Phonebook')" @click="ui.dialerDialog=!ui.dialerDialog"/><Button variant="subtle" icon-left="lucide-list-ordered" :label="__('Call queue')" @click="router.push({name:'VoiceCalls',query:{queue:'personal'}})"/><Button variant="subtle" :label="__('Conversation')" @click="router.push({name:'InternalConversations',params:{thread:active.thread}})"/></div>
+      <p v-if="held && !transferring" class="mt-2 text-sm text-ink-gray-6" role="status">{{ selfHeld && active.peer_held ? __('Both agents have paused this call.') : selfHeld ? __('You have paused this call.') : __('The other agent has paused this call.') }}</p>
+      <ErrorMessage :message="holdError ? __(holdError) : active.anchor_confirmed===false&&!transferring?__('Server media state unconfirmed; audio paused.'):''"/>
+      <Button v-if="holdError && holdIntent!==null && !transferring" class="mt-1" variant="subtle" :label="holdIntent?__('Retry hold'):__('Retry resume')" :loading="holdBusy" @click="api.retryHold()"/>
+      <div v-if="expanded && active.status==='Connected' && !transferring" class="mt-2 flex flex-wrap gap-2"><Button variant="subtle" :icon-left="muted?'lucide-mic-off':'lucide-mic'" :label="muted?__('Unmute'):__('Mute')" :disabled="active.status!=='Connected'" @click="toggleMute"/><Button variant="subtle" :icon-left="selfHeld?'lucide-play':'lucide-pause'" :label="selfHeld?__('Resume'):__('Hold')" :loading="holdBusy" :disabled="active.status!=='Connected'||['Commit','Adopt','Closing'].includes(active.internal_transfer?.status)" @click="toggleHold"/><Button variant="subtle" icon-left="lucide-book-user" :label="__('Phonebook')" @click="ui.dialerDialog=!ui.dialerDialog"/><Button variant="subtle" icon-left="lucide-list-ordered" :label="__('Call queue')" @click="router.push({name:'VoiceCalls',query:{queue:'personal'}})"/><Button variant="subtle" :label="__('Conversation')" @click="router.push({name:'InternalConversations',params:{thread:active.thread}})"/></div>
       <Button v-if="api.canSwapPair()" class="mt-2" variant="subtle" icon-left="lucide-arrow-right-left" :label="__('Switch calls')" :loading="api.pairBusy.value" @click="api.swapPair()"/>
+      <Button v-if="api.canStartInternalTransfer()" class="mt-2 w-full" variant="solid" icon-left="lucide-phone-forwarded" :label="__('Transfer held call to this agent')" :loading="api.pairBusy.value" @click="api.startInternalTransfer()"/>
+      <div v-if="active.internal_transfer" class="mt-2 space-y-2 rounded-lg border border-outline-gray-2 bg-surface-gray-1 p-3" role="status" aria-live="polite">
+        <div class="flex items-center gap-2 text-sm font-medium"><span class="lucide-phone-forwarded size-4" aria-hidden="true"/>{{ __('Internal transfer') }}<span v-if="active.internal_transfer.status==='Offered' && transferSeconds>0" class="ml-auto text-xs tabular-nums text-ink-gray-5">{{ transferSeconds }}s</span></div>
+        <p v-if="active.internal_transfer.role==='source'" class="text-sm">{{ __('Both agents must accept before you leave the call.') }}</p>
+        <p v-else class="text-sm">{{ __('Continue this call with') }} {{ active.internal_transfer.peer_name }}?</p>
+        <p v-if="active.internal_transfer.status!=='Offered'" class="text-xs text-ink-gray-5">{{ __('Connecting the two agents. Audio stays paused until the transfer is confirmed.') }}</p>
+        <p v-else-if="active.internal_transfer.accepted" class="text-xs text-ink-gray-5">{{ __('Accepted; waiting for the other agent.') }}</p>
+        <div v-if="active.internal_transfer.status==='Offered'" class="flex flex-wrap gap-2">
+          <Button v-if="active.internal_transfer.role!=='source'&&!active.internal_transfer.accepted" theme="green" variant="solid" :label="__('Accept transfer')" :loading="api.pairBusy.value" @click="api.acceptInternalTransfer()"/>
+          <Button variant="subtle" :label="active.internal_transfer.role==='source'?__('Cancel transfer'):__('Decline')" :disabled="api.pairBusy.value" @click="api.cancelInternalTransfer()"/>
+        </div>
+      </div>
       <div v-if="api.attendedOffer.value" class="mt-2 space-y-2 rounded-4 border p-2">
         <p class="text-sm font-medium">{{ __('Your colleague wants to transfer a customer call to you.') }}</p>
         <div class="flex gap-2"><Button theme="green" variant="solid" :label="__('Accept transfer')" :loading="api.pairBusy.value" @click="api.acceptAttended()"/><Button variant="subtle" :label="__('Decline')" :disabled="api.pairBusy.value" @click="api.declineAttended()"/></div>
       </div>
-      <audio ref="audio" v-show="expanded && !held" autoplay playsinline controls class="mt-2 w-full"/>
+      <audio ref="audio" autoplay playsinline class="hidden"/>
       <Button v-if="expanded && playbackBlocked && !held" class="mt-2 w-full" variant="subtle" :label="__('Play remote audio')" @click="playAudio"/>
-      <div v-if="expanded && active.status==='Connected'" class="mt-2">
+      <details v-if="expanded && active.status==='Connected' && !transferring" class="mt-2 text-xs text-ink-gray-6"><summary class="cursor-pointer">{{ __('Audio devices') }}</summary><div class="mt-2">
         <label :for="props.secondary?'internal-call-mic-2':'internal-call-mic'" class="block text-xs text-ink-gray-6">{{ __('Microphone') }}</label>
         <select :id="props.secondary?'internal-call-mic-2':'internal-call-mic'" class="mt-1 w-full rounded border bg-surface-base px-2 py-1 text-sm" :value="microphone" :disabled="switching || !microphones.length" @change="api.selectMicrophone($event.target.value)">
           <option v-if="!microphones.some(d=>d.id===microphone)" value="" disabled>{{ __('Current microphone') }}</option>
@@ -38,14 +50,15 @@
         </select>
         <ErrorMessage :message="outputError ? __(outputError) : ''"/>
       </div>
-      <details v-if="expanded && active.status==='Connected'" class="mt-2 text-xs text-ink-gray-6">
+      </details>
+      <details v-if="expanded && active.status==='Connected' && !transferring" class="mt-2 text-xs text-ink-gray-6">
         <summary class="cursor-pointer">{{ __('Incoming audio diagnostics') }}</summary>
         <p class="mt-1">{{ __('Jitter') }}: {{ quality?.jitter == null ? __('Not available') : quality.jitter + ' ms' }}</p>
         <p>{{ __('Recent packet loss') }}: {{ quality?.loss == null ? __('Not available') : quality.loss + '%' }}</p>
         <p>{{ __('Browser measurements, not an audio quality guarantee.') }}</p>
       </details>
 
-      <Button class="mt-2 w-full" theme="red" variant="solid" icon-left="lucide-phone-off" :label="__('End call')" @click="end"/>
+      <Button class="mt-2 w-full" theme="red" variant="solid" icon-left="lucide-phone-off" :label="transferring?__('Transfer in progress'):__('End call')" :disabled="transferring" @click="end"/>
     </section>
   </Teleport>
 </template>
@@ -61,8 +74,10 @@ import {elapsedLabel,selectAudioOutput} from '@/utils/internalMediaControls'
 import {translate as __} from '@/translation'
 const props=defineProps({docked:Boolean,secondary:Boolean})
 const router=useRouter(),api=useInternalCallSlot(props.secondary),ui=useUI()
-const {incoming,active,busy,muted,remote,error,accept,reject,end,toggleMute,microphones,microphone,speakers,quality,switching,mediaError,elapsed,toggleHold,holdBusy,holdError,holdIntent,held,selfHeld}=api
-const waitingSeconds=ref(0)
+const {incoming,active,busy,muted,remote,error,accept,reject,end,toggleMute,microphones,microphone,speakers,quality,switching,mediaError,elapsed,toggleHold,holdBusy,holdError,holdIntent,held,selfHeld,transferring}=api
+const waitingSeconds=ref(0),transferSeconds=ref(0)
+let transferUntil=0
+watch(()=>[active.value?.internal_transfer?.name,active.value?.internal_transfer?.remaining_seconds],()=>{transferUntil=Date.now()+1000*(active.value?.internal_transfer?.remaining_seconds||0);transferSeconds.value=Math.max(0,Math.ceil((transferUntil-Date.now())/1000))})
 let waitingUntil=0
 watch(()=>[incoming.value?.name,incoming.value?.remaining_seconds],()=>{waitingUntil=Date.now()+1000*(incoming.value?.remaining_seconds||0);waitingSeconds.value=Math.max(0,Math.ceil((waitingUntil-Date.now())/1000))})
 const audio=ref(null),expanded=ref(true),playbackBlocked=ref(false)
@@ -97,6 +112,6 @@ async function playAudio(){
 watch([remote,audio],async()=>{await nextTick();playbackBlocked.value=false;if(audio.value){audio.value.srcObject=remote.value;if(remote.value)void playAudio()}})
 function devicesChanged(){void api.refreshDevices()}
 function leaving(e){if(active.value||busy.value){e.preventDefault();e.returnValue=''}}
-onMounted(async()=>{await api.status();if(!alive)return;socket=useSocket();socket.on('onechat_internal_call',refresh);socket.on('onechat_agent_access_changed',revoke);socket.on('onechat_internal_access_changed',recheck);socket.on('connect',recheck);window.addEventListener('focus',recheck);window.addEventListener('beforeunload',leaving);navigator.mediaDevices?.addEventListener?.('devicechange',devicesChanged);let n=0;timer=setInterval(()=>{waitingSeconds.value=Math.max(0,Math.ceil((waitingUntil-Date.now())/1000));if(active.value)api.tick();else if(++n%3===0)api.refresh()},1000);refresh()})
+onMounted(async()=>{await api.status();if(!alive)return;socket=useSocket();socket.on('onechat_internal_call',refresh);socket.on('onechat_agent_access_changed',revoke);socket.on('onechat_internal_access_changed',recheck);socket.on('connect',recheck);window.addEventListener('focus',recheck);window.addEventListener('beforeunload',leaving);navigator.mediaDevices?.addEventListener?.('devicechange',devicesChanged);let n=0;timer=setInterval(()=>{waitingSeconds.value=Math.max(0,Math.ceil((waitingUntil-Date.now())/1000));transferSeconds.value=Math.max(0,Math.ceil((transferUntil-Date.now())/1000));if(active.value)api.tick();else if(++n%3===0)api.refresh()},1000);refresh()})
 onBeforeUnmount(()=>{alive=false;clearInterval(timer);clearInterval(ring);desktop?.close();socket?.off('onechat_internal_call',refresh);socket?.off('onechat_agent_access_changed',revoke);socket?.off('onechat_internal_access_changed',recheck);socket?.off('connect',recheck);window.removeEventListener('focus',recheck);window.removeEventListener('beforeunload',leaving);navigator.mediaDevices?.removeEventListener?.('devicechange',devicesChanged);api.cleanup()})
 </script>

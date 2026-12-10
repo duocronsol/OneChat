@@ -96,6 +96,8 @@ def capacity_conflict(user, name, now, locking=False, *, mobile_parent=None):
 	if outbound_attended_busy(user,locking=locking):return "active"
 	from onechat.calling.conference import busy as conference_busy
 	if conference_busy(user,locking=locking):return "active"
+	from onechat.calling.internal_transfer import busy as internal_transfer_busy
+	if internal_transfer_busy(user,locking=locking):return "active"
 	return None
 
 

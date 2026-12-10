@@ -2211,3 +2211,24 @@ redacts the inaccessible contact and the conversation button is hidden.
 No provider redial or ownership reassignment. Disposable Own-mode database
 workflow passed (decline, abort, commit, stale device denial, non-owner
 heartbeat/hold, new-dial denial, history denial and disabled-contact closure).
+
+### Internal attended transfer — signed splice and unified call controls
+Two anchored internal browser calls may be transferred without a third
+dial: the transferor holds the first leg and consults the second agent.
+Both receiving participants explicitly consent; a private durable intent
+reserves all three identities and their exact device claims. A signed,
+idempotent sidecar splice retains the two receivers' WebRTC peers, retires
+both original media keys and holds the successor until the new ledger and
+private DM history have been committed. Expiry or cancellation fences late
+effects. No chat membership is expanded. An uncertain splice remains
+reserved until verified closure or commit; the successor never resets
+the original media session lifetime.
+
+UI: a contextual transfer action on the consultation call, two-party
+consent panel with countdown, clear transferring state, disabled stale
+controls, compact minimized call controls and collapsible audio device
+settings. No new audio capture is needed for the receiving peers.
+Validation: 688 Python regressions, 110 frontend tests, default and
+Opus-tagged full Go suites, focused four-peer WebRTC/race test, and
+disposable real-schema internal transfer workflow. Physical devices and
+production user acceptance are still separate.
