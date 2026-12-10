@@ -31,9 +31,9 @@
         <Button v-if="active.host&&!p.self&&live.has(p.status)" size="sm" variant="ghost" icon="lucide-user-minus" :label="__('Remove participant')" :disabled="busy" @click="api.remove(p.user)"/>
       </div>
     </div>
-    <audio ref="audio" autoplay playsinline controls v-show="expanded&&!active.held&&!blocked" class="mt-2 w-full"/>
+    <audio ref="audio" autoplay playsinline class="hidden"/>
     <Button v-if="expanded&&playbackBlocked" variant="subtle" :label="__('Play remote audio')" @click="play"/>
-    <div v-if="active.status==='Connected'" class="mt-2 flex flex-wrap gap-2">
+    <div v-if="expanded&&active.status==='Connected'" class="mt-2 flex flex-wrap gap-2">
       <Button variant="subtle" :icon-left="active.muted?'lucide-mic-off':'lucide-mic'" :label="active.muted?__('Unmute'):__('Mute')" :disabled="busy" @click="api.command(active.muted?'unmute':'mute')"/>
       <Button variant="subtle" :icon-left="active.held?'lucide-play':'lucide-pause'" :label="active.held?__('Resume'):__('Hold')" :disabled="busy" @click="api.command(active.held?'resume':'hold')"/>
       <Button v-if="active.host&&reserved<active.capacity" variant="subtle" icon-left="lucide-user-plus" :label="__('Add participant')" :disabled="busy" @click="openRoster"/>

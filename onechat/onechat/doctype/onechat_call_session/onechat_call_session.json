@@ -30,7 +30,8 @@
   "anchored",
   "waiting_kind",
   "waiting_source",
-  "transfer_intent"
+  "transfer_intent",
+  "conference_intent"
  ],
  "fields": [
   {
@@ -194,6 +195,14 @@
   {
    "fieldname": "transfer_intent",
    "label": "Transfer Intent",
+   "fieldtype": "Data",
+   "hidden": 1,
+   "no_copy": 1,
+   "read_only": 1
+  },
+  {
+   "fieldname": "conference_intent",
+   "label": "Conference Intent",
    "fieldtype": "Data",
    "hidden": 1,
    "no_copy": 1,

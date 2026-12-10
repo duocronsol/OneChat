@@ -74,7 +74,7 @@ func (s *Session) attach(peer *media.Peer, fromCaller bool) {
  role:="system";if fromCaller{role="caller"};s.attachRole(peer,role)
 }
 func (s *Session) attachMobile(peer *media.Peer){s.attachRole(peer,"whatsapp")}
-type peerRoute struct{session *Session;role string}
+type peerRoute struct{session *Session;role string;conference *conferenceSession;candidate string}
 type peerBinding struct{route atomic.Pointer[peerRoute]}
 func (s *Session) attachRole(peer *media.Peer, role string) {
  binding:=&peerBinding{}
@@ -93,6 +93,10 @@ func (s *Session) attachRole(peer *media.Peer, role string) {
    }
    route:=binding.route.Load()
    if route==nil{return}
+   if route.conference!=nil {
+    if !strings.EqualFold(mime,webrtc.MimeTypeOpus){continue}
+    if !route.conference.pushAdopted(binding,route,peer,pkt){return};continue
+   }
    s,role:=route.session,route.role
    fromCaller:=role=="caller"
    s.mu.Lock()

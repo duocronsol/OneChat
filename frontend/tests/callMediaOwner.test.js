@@ -27,3 +27,11 @@ test('resume or hold needs explicit expected state',()=>{
  assert.equal(holdOperationConfirmed({status:'Completed'},'resume'),false)
  assert.equal(holdOperationConfirmed(null,'resume'),false)
 })
+
+test('promotion replaces exact sole internal claim without a microphone ownership gap',()=>{
+ const o=createMediaOwner(),a=o.claim('internal'),b=o.joinInternal(a)
+ assert.equal(o.promote(a),null);o.release(b)
+ assert.equal(o.promote({...a}),null)
+ const c=o.promote(a);assert.equal(c.kind,'conference');assert.equal(o.owns(a),false);assert.equal(o.owns(c),true);assert.equal(o.count(),1)
+ assert.equal(o.claim('whatsapp'),null);assert.equal(o.release(a),false);assert.equal(o.release(c),true)
+})
