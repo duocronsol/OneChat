@@ -33,7 +33,7 @@ func (s *Session) attendedBound() bool { return s.attended != nil && s.attended.
 func (s *Session) beginAttended(r Request) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if s.closed || s.outbound || s.mobileBound() || !s.held || !connected(s.caller) || !connected(s.agent) || !mobileKey.MatchString(r.Epoch) || !mobileKey.MatchString(r.Candidate) || r.Epoch == r.Candidate || r.Expires <= time.Now().Unix() || r.Expires > time.Now().Unix()+90 {
+	if s.closed || (s.outbound && !s.outboundAnswered) || s.mobileBound() || !s.held || !connected(s.caller) || !connected(s.agent) || !mobileKey.MatchString(r.Epoch) || !mobileKey.MatchString(r.Candidate) || r.Epoch == r.Candidate || r.Expires <= time.Now().Unix() || r.Expires > time.Now().Unix()+90 {
 		return errAttended
 	}
 	if s.attendedBound() {
@@ -113,7 +113,7 @@ func (s *Session) attendedFinish(r Request) error {
 	}
 	var discard *media.Peer
 	if r.Action == "attended_commit" {
-		if time.Now().Unix() >= a.expires || !s.held || !connected(s.caller) || !connected(s.agent) || !connected(a.peer) || a.answer == "" {
+		if time.Now().Unix() >= a.expires || (s.outbound && !s.outboundAnswered) || !s.held || !connected(s.caller) || !connected(s.agent) || !connected(a.peer) || a.answer == "" {
 			s.mu.Unlock()
 			return errAttended
 		}

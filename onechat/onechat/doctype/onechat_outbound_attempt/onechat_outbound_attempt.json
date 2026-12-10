@@ -25,7 +25,11 @@
   "ended_at",
   "failure_stage",
   "held_inbound",
-  "held_internal"
+  "held_internal",
+  "attended_json",
+  "attended_phase",
+  "attended_target",
+  "transfer_count"
  ],
  "fields": [
   {
@@ -199,6 +203,42 @@
    "hidden": 1,
    "read_only": 1,
    "no_copy": 1
+  },
+  {
+   "fieldname": "attended_json",
+   "fieldtype": "Small Text",
+   "label": "Attended Json",
+   "read_only": 1,
+   "no_copy": 1,
+   "hidden": 1
+  },
+  {
+   "fieldname": "attended_phase",
+   "fieldtype": "Data",
+   "label": "Attended Phase",
+   "read_only": 1,
+   "no_copy": 1,
+   "hidden": 1,
+   "search_index": 1
+  },
+  {
+   "fieldname": "attended_target",
+   "fieldtype": "Link",
+   "label": "Attended Target",
+   "read_only": 1,
+   "no_copy": 1,
+   "hidden": 1,
+   "options": "User",
+   "search_index": 1
+  },
+  {
+   "fieldname": "transfer_count",
+   "fieldtype": "Int",
+   "label": "Transfer Count",
+   "read_only": 1,
+   "no_copy": 1,
+   "hidden": 1,
+   "default": "0"
   }
  ],
  "permissions": [],

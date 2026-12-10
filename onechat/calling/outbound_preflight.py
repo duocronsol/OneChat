@@ -8,8 +8,8 @@ from onechat.inbox import visibility
 from onechat.workspace.session import can_read
 from onechat.calling.signaling import SignalError
 
-def scope(account_name,contact_name):
-    user=frappe.session.user
+def scope(account_name,contact_name,*,user=None):
+    user=user or frappe.session.user
     if not (account_enabled(account_name) and registered(user,account_name)
         and visibility.can_see(contact_name,user) and can_read("OneChat Contact",contact_name,user)):
         frappe.throw("Call permission is unavailable.",frappe.PermissionError)

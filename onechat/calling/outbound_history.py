@@ -13,7 +13,10 @@ FIELDS=["name","agent","contact","account","status","creation","connected_at",
         "ended_at","provider_accepted","provider_id","failure_stage"]
 PUBLIC_ACTIVE=("Dispatching","Dialing","Ringing","Connecting","Connected","Held","Closing","Unknown")
 STAGES={"permission","dispatch_preflight","provider_unknown","provider_identity_conflict",
-        "remote_answer","expired_or_disabled","lease_expired","access_revoked","media_lost","agent_ended","hold_unconfirmed","resume_unconfirmed","held_source_unavailable"}
+        "remote_answer","expired_or_disabled","lease_expired","access_revoked","media_lost","agent_ended","hold_unconfirmed","resume_unconfirmed","held_source_unavailable","attended_access_revoked"}
+
+def history_fields():
+    return FIELDS + (["transfer_count"] if frappe.db.has_column(DOCTYPE,"transfer_count") else [])
 
 def visible(row,user=None):
     user=user or frappe.session.user
@@ -33,7 +36,7 @@ def project(row):
         "channel":"WhatsApp","direction":"Outbound","unreviewed":False,
         "accepted_at":None,"first_prompt_at":None,"first_agent_at":row.connected_at,
         "ended_at":row.ended_at,"duration_seconds":seconds(row.connected_at,row.ended_at),
-        "steps":[],"handoff_count":0,"transfer_count":0,
+        "steps":[],"handoff_count":0,"transfer_count":int(getattr(row,"transfer_count",0) or 0),
         "provider_accepted":bool(row.provider_accepted),
         "failure_stage":row.failure_stage if row.failure_stage in STAGES else None}
 
@@ -44,7 +47,7 @@ def rows(contact,hidden=(),limit=100):
     out=[]
     for states in (PUBLIC_ACTIVE,TERMINAL):
         raw=frappe.get_all(DOCTYPE,filters={**filters,"status":["in",list(states)]},
-            fields=FIELDS,order_by="creation desc, name desc",limit_page_length=limit+1)
+            fields=history_fields(),order_by="creation desc, name desc",limit_page_length=limit+1)
         out.extend(project(row) for row in raw if row.contact==contact and row.account not in hidden
                    and placed(row) and visible(row))
     return out
@@ -53,7 +56,7 @@ def invalidate(doc,previous=None):
     # Commit-gated identifier-free event; no request-time or polling chatter.
     try:
         if previous and all(doc.get(k)==previous.get(k) for k in
-            ("status","connected_at","ended_at","provider_accepted","failure_stage")):return
+            ("status","connected_at","ended_at","provider_accepted","failure_stage","agent","transfer_count")):return
         from onechat.inbox.visibility import app_users
         from onechat.calling.activity_events import EVENT
         for user in set(app_users()):
@@ -83,7 +86,7 @@ def history(contact=None,days=7,start=0,status=None):
     # never inflates placed-call metrics. Filter before paging.
     raw=frappe.get_all(DOCTYPE,filters=filters,or_filters=[
         ["provider_id","is","set"],["failure_stage","in",["provider_unknown","provider_identity_conflict"]]],
-        fields=FIELDS,order_by="creation desc, name desc",limit_start=start,limit_page_length=PAGE+1)
+        fields=history_fields(),order_by="creation desc, name desc",limit_start=start,limit_page_length=PAGE+1)
     rows=[]
     for row in raw[:PAGE]:
         if not placed(row) or not visible(row) or row.account in hidden:continue

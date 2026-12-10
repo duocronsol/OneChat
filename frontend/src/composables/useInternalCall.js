@@ -17,7 +17,7 @@ function token(){return nonce()+nonce()}
 let instance
 function create(){
   const enabled=ref(false),reason=ref('unavailable'),checking=ref(false),active=ref(null),incoming=ref(null),busy=ref(false),muted=ref(false),remote=shallowRef(null),error=ref('')
-  const pairReady=ref(false),pairBusy=ref(false),attendedOffer=ref(null),attendedReady=ref(false)
+  const pairReady=ref(false),pairBusy=ref(false),attendedOffer=ref(null),attendedReady=ref(false),outboundAttendedReady=ref(false)
   const microphones=ref([]),microphone=ref(''),switching=ref(false),mediaError=ref(''),elapsed=ref(0)
   const speakers=ref([]),quality=ref(null)
   const holdBusy=ref(false),holdBlocked=ref(false),holdError=ref(''),holdIntent=ref(null)
@@ -38,7 +38,7 @@ function create(){
   let statusEpoch=0,lastIncomingOk=0
   async function status(silent=false){
     const g=generation,request=++statusEpoch;if(!silent)checking.value=true
-    try{const r=await rpc('status');if(g===generation&&request===statusEpoch){enabled.value=!!r.enabled;pairReady.value=r.internal_pair_ready===true;attendedReady.value=r.attended_ready===true;reason.value=r.reason||(r.enabled?'ready':'unavailable');return true}return false}
+    try{const r=await rpc('status');if(g===generation&&request===statusEpoch){enabled.value=!!r.enabled;pairReady.value=r.internal_pair_ready===true;attendedReady.value=r.attended_ready===true;outboundAttendedReady.value=r.outbound_attended_ready===true;reason.value=r.reason||(r.enabled?'ready':'unavailable');return true}return false}
     catch(e){if(g===generation&&request===statusEpoch&&(!silent||accessFailure(e))){enabled.value=false;pairReady.value=false;reason.value='unavailable';return true}return false}
     finally{if(request===statusEpoch)checking.value=false}
   }
@@ -169,8 +169,10 @@ function create(){
       if(!activeStatus.has(r.status)){cleanup();return}
       const {description,...row}=r;if(row.anchored&&row.anchor_confirmed===undefined)row.anchor_confirmed=active.value?.anchor_confirmed;const next=mergeHold(active.value,row);if(!sameSnapshot(active.value,next))active.value=next;applyGate()
       if(row.status==='Connected'&&!connectedSince)connectedSince=Date.now()
-      if(attendedReady.value&&row.anchored&&row.status==='Connected'&&!external.active.value&&!outbound.active.value){
-        const offer=await call('onechat.calling.attended.incoming',{consultation:row.name,device_token:device}).catch(()=>null)
+      if((attendedReady.value||outboundAttendedReady.value)&&row.anchored&&row.status==='Connected'&&!external.active.value&&!outbound.active.value){
+        const args={consultation:row.name,device_token:device}
+        const inboundOffer=attendedReady.value?await call('onechat.calling.attended.incoming',args).catch(()=>null):null
+        const offer=inboundOffer||(outboundAttendedReady.value?await call('onechat.calling.outbound_attended.incoming',args).catch(()=>null):null)
         if(g===generation)attendedOffer.value=offer
       }else attendedOffer.value=null
       if(p&&r.status==='Connecting'&&description&&!p.remoteDescription){
@@ -211,7 +213,7 @@ function create(){
       if(!active.value.self_held&&!await setHold(true))throw Error('Consultation hold not confirmed.')
       const source=heldSource()
       if(!source)throw Error('Consultation device no longer available.')
-      const ok=await external.answerAfterInternal({name:offer.name,can_hold_internal_answer:true,attended_offer:true},source)
+      const ok=offer.kind==='outbound'?await outbound.acceptAttended(offer,source):await external.answerAfterInternal({name:offer.name,can_hold_internal_answer:true,attended_offer:true},source)
       if(ok)attendedOffer.value=null
       return !!ok
     }catch(e){error.value=e?.message||'Transfer not confirmed.';return false}
@@ -219,7 +221,7 @@ function create(){
   }
   async function declineAttended(){
     if(!attendedOffer.value||!device)return
-    await call('onechat.calling.attended.cancel',{name:attendedOffer.value.name,device_token:device})
+    await call(attendedOffer.value.kind==='outbound'?'onechat.calling.outbound_attended.cancel':'onechat.calling.attended.cancel',{name:attendedOffer.value.name,device_token:device})
     attendedOffer.value=null
   }
   function canStartAfterExternal(){

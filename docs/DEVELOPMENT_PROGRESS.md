@@ -2124,3 +2124,14 @@ build, disposable MariaDB workflow and fixture rollback, tagged Go
 suite, signed conference/media race suite, and final ordinary Go suite
 passed. One ordinary run alongside tagged/race/build work timed out in
 the existing internal-anchor ICE test; the serial ordinary rerun passed.
+
+### TEL-33 — outgoing WhatsApp attended transfer (2026-12-10)
+Implemented outbound transfer with the shared signed recovery algorithm,
+additive private intent fields, source/target locks, exact original provider
+identity, independent scope checks, guarded old device and late commit
+reconciliation. Browser adopts existing call through an isolated candidate,
+not through outbound dial; call history includes transfer count. Local
+inbound and outbound signed RTP tests, tagged full Go suite and focused
+race run, both disposable MariaDB workflows with rollback, 681 existing
+Python tests plus six new focused tests, all 106 frontend tests and build
+passed. Live Meta/browser acceptance remains outstanding.

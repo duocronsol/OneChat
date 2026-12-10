@@ -47,8 +47,13 @@ def owned(name,token):
     if not doc or doc.agent!=frappe.session.user or not device.matches(doc.device_digest,token):deny()
     return doc
 def public(doc,media_ready=False):
-    return {"name":doc.name,"contact":doc.contact,"account":doc.account,"status":doc.status,"deadline":doc.deadline,
+    result={"name":doc.name,"contact":doc.contact,"account":doc.account,"status":doc.status,"deadline":doc.deadline,
         "connected_at":doc.connected_at,"failure_stage":doc.failure_stage,"media_ready":bool(media_ready)}
+    if doc.status in ("Connected","Held"):
+        from onechat.calling import outbound_attended as transfer
+        result["attended_phase"]=getattr(doc,"attended_phase",None)
+        result["attended_enabled"]=doc.status=="Held" and transfer.enabled() and transfer.available()
+    return result
 def save(doc):
     doc.save(ignore_permissions=True)
     from onechat.calling.outbound_history import invalidate
@@ -310,6 +315,14 @@ def status(name,token):
     try:check_scope(doc)
     except Exception:begin_close(doc,"access_revoked");return public(doc)
     if doc.status not in ("Connecting","Connected","Held"):return public(doc)
+    from onechat.calling import outbound_attended as transfer
+    if getattr(doc,"attended_phase",None) in transfer.LIVE:
+        # The original peer can close immediately after signed commit;
+        # its old heartbeat must not close or unhold the transferred call.
+        if doc.status=="Held":
+            deadline(doc,HEARTBEAT);save(doc)
+        transfer.wake(doc.name)
+        return public(doc)
     try:
         state=media(doc,"status")
         connected=state.get("caller")=="connected" and state.get("agent")=="connected" and state.get("outbound_answered") is True
@@ -347,6 +360,8 @@ def command(name,token,op):
     reservations.lock_user(frappe.session.user)
     doc=owned(name,token)
     if doc.status not in ("Connected","Held"):return public(doc)
+    from onechat.calling import outbound_attended
+    outbound_attended.guarded(doc)
     if expired(doc):begin_close(doc,"lease_expired");return public(doc)
     try:check_scope(doc)
     except Exception:begin_close(doc,"access_revoked");return public(doc)
@@ -373,7 +388,10 @@ def command(name,token,op):
 
 @frappe.whitelist(methods=["POST"])
 def hangup(name,token):
-    doc=owned(name,token)
+    doc=owned_serialized(name,token)
+    from onechat.calling import outbound_attended
+    # An old browser can fire hangup as its peer is detached at commit.
+    outbound_attended.guarded(doc)
     if doc.status not in TERMINAL:
         if doc.status in ("Reserved","Prepared","Queued"):
             finalize(doc,"Completed","cancelled_before_dial")

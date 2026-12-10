@@ -425,3 +425,16 @@ conference capability, and there is no required hidden enable flag.
 Scope remains standalone internal room creation: active DM/call promotion,
 external WhatsApp conferencing, reinvitation of a departed seat,
 large-room capacity and real-network browser acceptance are separate.
+
+### TEL-33 — outbound attended transfer
+The existing signed isolated candidate/commit protocol now also supports
+an already-answered outbound WhatsApp media session. Exact source and target
+device claims, original held media, live anchored consultation, current
+account/contact access, durable intent, cross-transport target reservation
+and signed reconciliation are checked. The original provider call ID and
+media session survive transfer; no new Meta connect is sent. On proven
+commit the consultation is retired and only the receiving agent owns the
+outbound attempt. The unified call workspace exposes offer, accept/decline,
+cancel and completion. Source hangup/resume cannot race a commit. Explicit
+emergency opt-out and provider eligibility remain. Internal-only transfer
+and external conference conversion are separate.
