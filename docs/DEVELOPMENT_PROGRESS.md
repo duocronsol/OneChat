@@ -2141,3 +2141,17 @@ passed. Live Meta/browser acceptance remains outstanding.
 - Same-device claims, signed held-media confirmation, User-row serialized admission/resume, two-leg limit, exact waiting source, no external third leg, separate browser peer instances and explicit switch controls.
 - Existing internal/external switching remains supported. Both disposable DB waiting workflows passed with mocked signed media; 687 Python and 107 frontend tests passed. Actual multi-browser audio acceptance remains pending.
 - Internal-to-internal attended transfer and conversion of existing calls to a conference remain separate work; this is the prerequisite two-leg admission, not either of those features.
+
+### TEL-16/17 — phonebook conference entry and handset readiness
+The phonebook now selects two or three internal agents and creates an
+explicit private group with a conference history in the same transaction;
+the group/room nonce is stable and a changed roster is rejected. An active
+conference host can invite eligible existing conversation members from the
+phonebook. The four-seat limit, microphone ownership, explicit consent and
+all membership protections remain. The handset Profile and communication
+settings now derive bridge readiness, effective mode and failure reasons
+from local schema, account qualification, dedicated workers, signed media
+capability and a recent endpoint permission observation, instead of fixed
+disabled placeholders. No provider traffic or account approval changes.
+688 Python tests across 54 suites, 107 frontend tests and the isolated
+conference ledger/phonebook workflow passed, including fixture rollback.

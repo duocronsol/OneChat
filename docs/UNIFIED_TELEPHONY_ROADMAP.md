@@ -441,3 +441,13 @@ and external conference conversion are separate.
 
 ### Internal second-leg admission — 2026-12-10
 Implemented same-device hold/dial and hold/answer for two internal anchored calls, including safe resume checks, two independent call cards and an explicit swap. Automated isolated database coverage validates the original source, claims, two-leg limit and cleanup. Real-browser acceptance is still required. Internal attended transfer, active two-party-to-conference conversion and external conference promotion are not included.
+
+### Phonebook conference entry and truthful handset readiness
+An idle agent can select two or three eligible internal agents from the
+phonebook and start a native private-group conference. An active room host
+can invite existing authorized conversation members through the phonebook.
+The account's handset readiness is now derived from real local prerequisites
+and an expiring provider observation. Account context approval and all
+actual provider admission/ownership/consent checks remain independent.
+This does not convert an active two-party call into a conference, splice a
+WhatsApp leg into a conference, or constitute real-device provider UAT.

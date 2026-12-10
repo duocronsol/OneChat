@@ -89,6 +89,7 @@ function create(){
   }finally{if(g===generation)busy.value=false}
  }
  function start(thread,participants){return begin('start',{thread,participants,nonce:nonce()})}
+ function startFromDirectory(participants){return begin('start_from_directory',{participants,nonce:nonce()})}
  function accept(){return incoming.value?begin('accept',{name:incoming.value.name}):false}
  async function decline(){
   if(!incoming.value||busy.value)return
@@ -166,6 +167,6 @@ function create(){
   if(active.value){blocked.value=true;gate();await poll()}
   else{await status();await refresh()}
  }
- return {enabled,active,incoming,busy,blocked,remote,error,status,refresh,start,accept,decline,leave,poll,command,roster,invite,remove,cleanup,accessChanged}
+ return {enabled,active,incoming,busy,blocked,remote,error,status,refresh,start,startFromDirectory,accept,decline,leave,poll,command,roster,invite,remove,cleanup,accessChanged}
 }
 export function useConferenceCall(){return instance||(instance=create())}

@@ -8,3 +8,10 @@ export function conferenceTargetOptions(members,participants=[]){
   const used=new Set(participants.map(p=>p.user))
   return (members||[]).filter(m=>!m.self&&m.user&&!used.has(m.user))
 }
+
+// Selection is always bounded and only includes directory-eligible users.
+export function toggleConferenceSelection(selected,user,eligible){
+  if(selected.includes(user))return selected.filter(x=>x!==user)
+  if(!eligible||selected.length>=3)return selected
+  return [...selected,user]
+}

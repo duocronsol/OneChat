@@ -120,6 +120,15 @@ def run():
             assert not c.busy(a)
             assert frappe.db.get_value(c.ROOM,name,"status")=="Completed"
             assert any(p["kind"]=="Conference" and p["call_status"]=="Completed" for p in api.timeline(thread)["rows"])
+            # Directory creates an explicitly selected private group and room.
+            nd=secrets.token_hex(16)
+            deny(lambda:c.start_from_directory([b],nd,token_a))
+            directory=c.start_from_directory([b,e],nd,token_a)
+            assert directory["thread"]!=thread
+            assert {p["user"] for p in directory["participants"]}=={a,b,e}
+            assert c.start_from_directory([b,e],nd,token_a)["name"]==directory["name"]
+            deny(lambda:c.start_from_directory([b,f],nd,token_a))
+            assert c.leave(directory["name"],token_a)["ok"]
             # Uncertain signed close holds capacity until the bounded fence.
             second=c.start(thread,[b],secrets.token_hex(16),token_a)["name"]
             assert c.offer(second,token_a,AUDIO)["sdp"]=="v=0"
