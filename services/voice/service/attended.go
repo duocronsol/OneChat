@@ -180,7 +180,7 @@ func (s *Server) serveAttended(w http.ResponseWriter, r *http.Request, req Reque
 		fail()
 		return
 	}
-	if !s.AttendedPilot && req.Op != "attended_status" && !(req.Op == "attended_finish" && req.Action == "attended_abort") {
+	if !s.AttendedPilot && req.Op != "attended_status" && req.Op != "attended_probe" && !(req.Op == "attended_finish" && req.Action == "attended_abort") {
 		fail()
 		return
 	}
@@ -194,6 +194,27 @@ func (s *Server) serveAttended(w http.ResponseWriter, r *http.Request, req Reque
 	}
 	if req.Expires != 0 {
 		fail()
+		return
+	}
+	if req.Op == "attended_probe" {
+		if req.SDP != "" || req.Action != "" || req.Effect != "" || req.Revision != 0 {
+			fail()
+			return
+		}
+		s.mu.Lock()
+		v := s.sessions[sessionKey{req.Site, req.Account, req.Call}]
+		if v == nil {
+			s.mu.Unlock()
+			write(w, 200, map[string]any{"present": false, "bound": false, "matching": false})
+			return
+		}
+		v.mu.Lock()
+		a := v.attended
+		matching := a != nil && a.epoch == req.Epoch && a.candidate == req.Candidate
+		result := map[string]any{"present": true, "bound": v.attendedBound(), "matching": matching, "held": v.held, "caller_connected": connected(v.caller), "agent_connected": connected(v.agent)}
+		v.mu.Unlock()
+		s.mu.Unlock()
+		write(w, 200, result)
 		return
 	}
 	v, err := s.get(req, false)

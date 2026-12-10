@@ -17,7 +17,7 @@ function token(){return nonce()+nonce()}
 let instance
 function create(){
   const enabled=ref(false),reason=ref('unavailable'),checking=ref(false),active=ref(null),incoming=ref(null),busy=ref(false),muted=ref(false),remote=shallowRef(null),error=ref('')
-  const pairReady=ref(false),pairBusy=ref(false)
+  const pairReady=ref(false),pairBusy=ref(false),attendedOffer=ref(null),attendedReady=ref(false)
   const microphones=ref([]),microphone=ref(''),switching=ref(false),mediaError=ref(''),elapsed=ref(0)
   const speakers=ref([]),quality=ref(null)
   const holdBusy=ref(false),holdBlocked=ref(false),holdError=ref(''),holdIntent=ref(null)
@@ -32,13 +32,13 @@ function create(){
     ++generation;controller?.abort();controller=null
     if(peer){peer.ontrack=null;peer.close()}peer=null
     stream?.getTracks().forEach(t=>t.stop());stream=null;callMediaOwner.release(mediaClaim);mediaClaim=null;remote.value=null
-    active.value=null;incoming.value=null;device=null;busy.value=false;muted.value=false;offerSent=false;answerSent=false;lastOk=0;disconnectedAt=0
+    active.value=null;incoming.value=null;attendedOffer.value=null;device=null;busy.value=false;muted.value=false;offerSent=false;answerSent=false;lastOk=0;disconnectedAt=0
     microphones.value=[];microphone.value='';switching.value=false;mediaError.value='';elapsed.value=0;connectedSince=0;speakers.value=[];quality.value=null;previousStats=null;lastSample=0;statsPending=false;deviceEpoch++;holdBusy.value=false;holdBlocked.value=false;holdError.value='';holdIntent.value=null
   }
   let statusEpoch=0,lastIncomingOk=0
   async function status(silent=false){
     const g=generation,request=++statusEpoch;if(!silent)checking.value=true
-    try{const r=await rpc('status');if(g===generation&&request===statusEpoch){enabled.value=!!r.enabled;pairReady.value=r.internal_pair_ready===true;reason.value=r.reason||(r.enabled?'ready':'unavailable');return true}return false}
+    try{const r=await rpc('status');if(g===generation&&request===statusEpoch){enabled.value=!!r.enabled;pairReady.value=r.internal_pair_ready===true;attendedReady.value=r.attended_ready===true;reason.value=r.reason||(r.enabled?'ready':'unavailable');return true}return false}
     catch(e){if(g===generation&&request===statusEpoch&&(!silent||accessFailure(e))){enabled.value=false;pairReady.value=false;reason.value='unavailable';return true}return false}
     finally{if(request===statusEpoch)checking.value=false}
   }
@@ -169,6 +169,10 @@ function create(){
       if(!activeStatus.has(r.status)){cleanup();return}
       const {description,...row}=r;if(row.anchored&&row.anchor_confirmed===undefined)row.anchor_confirmed=active.value?.anchor_confirmed;const next=mergeHold(active.value,row);if(!sameSnapshot(active.value,next))active.value=next;applyGate()
       if(row.status==='Connected'&&!connectedSince)connectedSince=Date.now()
+      if(attendedReady.value&&row.anchored&&row.status==='Connected'&&!external.active.value&&!outbound.active.value){
+        const offer=await call('onechat.calling.attended.incoming',{consultation:row.name,device_token:device}).catch(()=>null)
+        if(g===generation)attendedOffer.value=offer
+      }else attendedOffer.value=null
       if(p&&r.status==='Connecting'&&description&&!p.remoteDescription){
         if(row.role==='caller'&&!offerSent)return
         await p.setRemoteDescription({type:row.role==='caller'?'answer':'offer',sdp:description})
@@ -198,6 +202,25 @@ function create(){
       holdBlocked.value=false;holdIntent.value=null;applyGate();return true
     }catch{if(g===generation)holdError.value='Hold update was not confirmed. Audio remains paused; retry the request or explicitly resume.'}
     finally{if(g===generation)holdBusy.value=false}
+  }
+  async function acceptAttended(){
+    const offer=attendedOffer.value
+    if(!offer||pairBusy.value||!active.value?.anchored||external.active.value||outbound.active.value)return false
+    pairBusy.value=true
+    try{
+      if(!active.value.self_held&&!await setHold(true))throw Error('Consultation hold not confirmed.')
+      const source=heldSource()
+      if(!source)throw Error('Consultation device no longer available.')
+      const ok=await external.answerAfterInternal({name:offer.name,can_hold_internal_answer:true,attended_offer:true},source)
+      if(ok)attendedOffer.value=null
+      return !!ok
+    }catch(e){error.value=e?.message||'Transfer not confirmed.';return false}
+    finally{pairBusy.value=false}
+  }
+  async function declineAttended(){
+    if(!attendedOffer.value||!device)return
+    await call('onechat.calling.attended.cancel',{name:attendedOffer.value.name,device_token:device})
+    attendedOffer.value=null
   }
   function canStartAfterExternal(){
     return !!(pairReady.value&&!active.value&&!busy.value&&!pairBusy.value&&!external.background.value&&
@@ -275,6 +298,6 @@ function create(){
     }catch(e){error.value=e?.message||'Switch not confirmed. Resume explicitly.';return false}
     finally{pairBusy.value=false}
   }
-  return {enabled,reason,checking,pairReady,pairBusy,canAnswerWaiting,holdAndAccept,canStartAfterExternal,startAfterExternal,canHoldAnswer,holdAndAnswer,canHoldDial,holdAndDial,canSwapPair,swapPair,active,incoming,busy,muted,remote,error,microphones,microphone,speakers,quality,switching,mediaError,elapsed,refreshDevices,selectMicrophone,status,refresh,revoke,start,accept,reject,tick,toggleMute,toggleHold:()=>setHold(!selfHeld.value),retryHold:()=>holdIntent.value!==null&&setHold(holdIntent.value),holdBusy,holdError,holdIntent,held,selfHeld,cleanup,end:()=>active.value&&finish(endOp(active.value))}
+  return {enabled,reason,checking,pairReady,pairBusy,attendedOffer,attendedReady,acceptAttended,declineAttended,canAnswerWaiting,holdAndAccept,canStartAfterExternal,startAfterExternal,canHoldAnswer,holdAndAnswer,canHoldDial,holdAndDial,canSwapPair,swapPair,active,incoming,busy,muted,remote,error,microphones,microphone,speakers,quality,switching,mediaError,elapsed,refreshDevices,selectMicrophone,status,refresh,revoke,start,accept,reject,tick,toggleMute,toggleHold:()=>setHold(!selfHeld.value),retryHold:()=>holdIntent.value!==null&&setHold(holdIntent.value),holdBusy,holdError,holdIntent,held,selfHeld,cleanup,end:()=>active.value&&finish(endOp(active.value))}
 }
 export function useInternalCall(){return instance||(instance=create())}

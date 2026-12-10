@@ -11,6 +11,7 @@ const LEASE_API = 'onechat.calling.reservations'
 const MOBILE_API = 'onechat.calling.mobile_browser'
 const RETURN_API = 'onechat.calling.mobile_return'
 const MOVE_API = 'onechat.calling.mobile_move'
+const ATTENDED_API = 'onechat.calling.attended'
 
 function createVoiceCall(shared,slot) {
   const active = ref(null)
@@ -27,7 +28,7 @@ function createVoiceCall(shared,slot) {
   let attempt = 0
 
   function cancelLease(item) {
-    if (item?.token) return (item.mobile?call((item.returning?RETURN_API:MOBILE_API)+'.cancel',{name:item.name,device_token:item.token}):call(LEASE_API + '.cancel', { name: item.name, token: item.token })).catch(() => {})
+    if (item?.token) return (item.mobile?call((item.attended?ATTENDED_API:item.returning?RETURN_API:MOBILE_API)+'.cancel',{name:item.name,device_token:item.token}):call(LEASE_API + '.cancel', { name: item.name, token: item.token })).catch(() => {})
     return Promise.resolve()
   }
 
@@ -66,8 +67,9 @@ function createVoiceCall(shared,slot) {
     if(!mediaClaim)throw new Error('Finish your current call first.')
     const id = ++attempt,deviceToken=mediaClaim.token
     const returning=row?.handoff_return===true&&!heldName
-    const mobile=(returning||row?.mobile_offer===true)&&!heldName
-    const mobileAPI=returning?RETURN_API:MOBILE_API
+    const attended=row?.attended_offer===true&&heldName?.kind==='internal'
+    const mobile=attended||((returning||row?.mobile_offer===true)&&!heldName)
+    const mobileAPI=attended?ATTENDED_API:returning?RETURN_API:MOBILE_API
     const heldArgs=heldName?{held_name:typeof heldName==='object'?heldName.name:heldName,held_transport:typeof heldName==='object'?(heldName.kind==='internal'?'internal':'outbound'):'inbound'}:{}
     let claimed = ''
     busy.value = true
@@ -78,14 +80,14 @@ function createVoiceCall(shared,slot) {
     try {
       const reserved = mobile?{...(await call(mobileAPI+'.reserve',{name:row.name,device_token:deviceToken})),required:true,token:deviceToken}:await call(LEASE_API + '.reserve', { name: row.name, ...heldArgs,...(heldName?{device_token:deviceToken}:{}) })
       if (id !== attempt) {
-        await cancelLease({ name: row.name, token: reserved.token,mobile,returning })
+        await cancelLease({ name: row.name, token: reserved.token,mobile,returning,attended })
         return
       }
       if (reserved.required && (!reserved.token || reserved.seconds <= 0)) {
-        await cancelLease({ name: row.name, token: reserved.token,mobile,returning })
+        await cancelLease({ name: row.name, token: reserved.token,mobile,returning,attended })
         throw new Error('Call reservation expired.')
       }
-      lease = reserved.required ? { name: row.name, token: reserved.token,mobile,returning } : null
+      lease = reserved.required ? { name: row.name, token: reserved.token,mobile,returning,attended } : null
       const seconds = reserved.required ? Math.min(45, reserved.seconds) : 45
       pendingDeadline.value = Date.now() + seconds * 1000
       pendingTimer = setTimeout(() => { if (id === attempt && !active.value) release() }, seconds * 1000)
@@ -239,6 +241,17 @@ function createVoiceCall(shared,slot) {
     await call(MOVE_API+'.cancel',{name:active.value.name,device_token:mediaClaim.token})
     return true
   }
+  async function beginAttended(consultation){
+    if(!active.value||active.value.status!=='Held'||!active.value.attended_enabled||!mediaClaim?.token||busy.value)return false
+    const result=await call(ATTENDED_API+'.start',{name:active.value.name,consultation,device_token:mediaClaim.token})
+    if(active.value&&result?.phase)active.value={...active.value,attended_phase:result.phase}
+    return !!result?.phase
+  }
+  async function cancelAttended(){
+    if(!active.value||!mediaClaim?.token)return false
+    await call(ATTENDED_API+'.cancel',{name:active.value.name,device_token:mediaClaim.token})
+    return true
+  }
   async function heartbeat() {
     if (!active.value || busy.value) return
     const id = attempt,epoch=mutation
@@ -249,7 +262,7 @@ function createVoiceCall(shared,slot) {
     if (!['Connected', 'Held'].includes(result.status)) release()
     else {active.value=result;applyGate()}
   }
-  return { active, busy, state, muted, moving, moveHandset, cancelMove, remote, pending, pendingDeadline, holdBlocked, holdError, holdIntent, answer, toggleMute, control, transfer, heartbeat, release,applyGate }
+  return { active, busy, state, muted, moving, moveHandset, cancelMove, beginAttended,cancelAttended, remote, pending, pendingDeadline, holdBlocked, holdError, holdIntent, answer, toggleMute, control, transfer, heartbeat, release,applyGate }
 }
 
 let instance

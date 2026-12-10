@@ -36,7 +36,12 @@
       <Button variant="subtle" size="sm" :label="__('Open conversation')" @click="router.push({ name: 'Inbox', params: { contact: active.contact } })" />
       <Button v-if="active.can_move_handset && !moving" variant="subtle" size="sm" :label="__('Move to WhatsApp handset')" :disabled="busy || !!background || !!outbound.active.value || holdBlocked || active.status!=='Connected'" @click="moveToHandset"/>
       <div v-if="moving" class="rounded-4 bg-surface-gray-2 p-2 text-xs"><p>{{ __('Preparing your handset. The browser call stays connected until the new endpoint is confirmed.') }}</p><Button size="sm" variant="ghost" :label="__('Cancel move')" @click="cancelHandsetMove"/></div>
-      <Button variant="subtle" size="sm" :label="__('Transfer')" :disabled="busy || mixed.switching.value || !!outbound.active.value" @click="openTransfer" />
+      <div v-if="attendedPending" class="rounded-4 bg-surface-gray-2 p-2 text-xs">
+        <p>{{ __('Attended transfer') }} · {{ __(active.attended_phase) }}</p>
+        <Button v-if="['offered','preparing'].includes(active.attended_phase)" variant="ghost" size="sm" :label="__('Cancel transfer')" @click="cancelAttended"/>
+      </div>
+      <Button v-else-if="active.attended_enabled && active.status==='Held' && internal.active.value?.anchored && internal.active.value.status==='Connected'" variant="solid" size="sm" :label="__('Transfer to consulting agent')" @click="beginAttended"/>
+      <Button variant="subtle" size="sm" :label="__('Transfer')" :disabled="busy || attendedPending || mixed.switching.value || !!outbound.active.value" @click="openTransfer" />
       <div v-if="transferOpen" class="flex flex-col gap-2">
         <FormControl v-model="target" type="select" :options="options" :label="__('Transfer to agent or team')" />
         <p class="text-xs text-ink-gray-5">{{ __('This hands the caller over without consultation. The destination must answer before the queue expires.') }}</p>
@@ -53,12 +58,17 @@ import {useUI} from '@/stores/ui'
 import { Button, ErrorMessage, FormControl, call, toast } from 'frappe-ui'
 import { useVoiceCall } from '@/composables/useVoiceCall'
 import { useOutboundCall } from '@/composables/useOutboundCall'
+import { useInternalCall } from '@/composables/useInternalCall'
 import { useMixedCall } from '@/composables/useMixedCall'
 import { errorMessage } from '@/utils/format'
 import { translate as __ } from '@/translation'
 const router = useRouter(),ui=useUI()
 const { active, busy, state, muted, moving, moveHandset, cancelMove, remote, pending, pendingDeadline, holdBlocked, holdError, holdIntent, background,swap,endHeld,cancelPending,toggleMute, control, transfer, heartbeat, release } = useVoiceCall()
-const outbound=useOutboundCall(),mixed=useMixedCall()
+const outbound=useOutboundCall(),mixed=useMixedCall(),internal=useInternalCall()
+const voice=useVoiceCall()
+const attendedPending=computed(()=>['offered','preparing','commit','abort'].includes(active.value?.attended_phase))
+async function beginAttended(){try{await voice.beginAttended(internal.active.value.name)}catch(e){error.value=errorMessage(e)}}
+async function cancelAttended(){try{await voice.cancelAttended()}catch(e){error.value=errorMessage(e)}}
 const audio = ref(null)
 const expanded = ref(true)
 const error = ref('')

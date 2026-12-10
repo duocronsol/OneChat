@@ -16,6 +16,10 @@
       <Button v-if="holdError && holdIntent!==null" class="mt-1" variant="subtle" :label="holdIntent?__('Retry hold'):__('Retry resume')" :loading="holdBusy" @click="api.retryHold()"/>
       <div v-if="active.status==='Connected'" class="mt-2 flex flex-wrap gap-2"><Button variant="subtle" :icon-left="muted?'lucide-mic-off':'lucide-mic'" :label="muted?__('Unmute'):__('Mute')" :disabled="active.status!=='Connected'" @click="toggleMute"/><Button variant="subtle" :icon-left="selfHeld?'lucide-play':'lucide-pause'" :label="selfHeld?__('Resume'):__('Hold')" :loading="holdBusy" :disabled="active.status!=='Connected'" @click="toggleHold"/><Button variant="subtle" icon-left="lucide-book-user" :label="__('Phonebook')" @click="ui.dialerDialog=!ui.dialerDialog"/><Button variant="subtle" icon-left="lucide-list-ordered" :label="__('Call queue')" @click="router.push({name:'VoiceCalls',query:{queue:'personal'}})"/><Button variant="subtle" :label="__('Conversation')" @click="router.push({name:'InternalConversations',params:{thread:active.thread}})"/></div>
       <Button v-if="api.canSwapPair()" class="mt-2" variant="subtle" icon-left="lucide-arrow-right-left" :label="__('Switch calls')" :loading="api.pairBusy.value" @click="api.swapPair()"/>
+      <div v-if="api.attendedOffer.value" class="mt-2 space-y-2 rounded-4 border p-2">
+        <p class="text-sm font-medium">{{ __('Your colleague wants to transfer a customer call to you.') }}</p>
+        <div class="flex gap-2"><Button theme="green" variant="solid" :label="__('Accept transfer')" :loading="api.pairBusy.value" @click="api.acceptAttended()"/><Button variant="subtle" :label="__('Decline')" :disabled="api.pairBusy.value" @click="api.declineAttended()"/></div>
+      </div>
       <audio ref="audio" v-show="expanded && !held" autoplay playsinline controls class="mt-2 w-full"/>
       <Button v-if="expanded && playbackBlocked && !held" class="mt-2 w-full" variant="subtle" :label="__('Play remote audio')" @click="playAudio"/>
       <div v-if="expanded && active.status==='Connected'" class="mt-2">
