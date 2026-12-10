@@ -114,6 +114,10 @@ def validate(op,a,b,*,held,media=True,admitting=True):
     a,role_a=sig.locked(a.name,op.source)
     b,role_b=sig.locked(b.name,op.source)
     if (role_a,role_b)!=(ar,br):calls._deny()
+    from onechat.calling.conference_conversion import intent as conversion_intent,LIVE as conversion_live
+    for leg in (a,b):
+        op2=conversion_intent(leg)
+        if op2 and op2.status in conversion_live:calls._deny()
     if not all(calls._registered(u) for u in (op.source,op.remote,op.target)):calls._deny()
     if not (a.status==b.status=="Connected" and anchor.anchored(a) and anchor.anchored(b)
         and a.get(other(ar))==op.remote and b.get(other(br))==op.target

@@ -206,3 +206,5 @@ def expire_pending():
     sweep_outbound()
     from onechat.calling.internal_transfer import sweep as sweep_internal_transfer
     sweep_internal_transfer()
+    from onechat.calling.conference_conversion import sweep as sweep_conversion
+    sweep_conversion()

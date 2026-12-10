@@ -13,7 +13,7 @@ const API='onechat.calling.conference.'
 let instance
 function create(){
  const enabled=ref(false),active=ref(null),incoming=ref(null),busy=ref(false),blocked=ref(true),remote=shallowRef(null),error=ref('')
- let stream=null,peer=null,controller=null,device=null,owner=null,generation=0,polling=false,refreshing=false,lastOk=0
+ let stream=null,peer=null,controller=null,device=null,owner=null,generation=0,polling=false,refreshing=false,lastOk=0,localMute=false
  const rpc=(method,args={})=>call(API+method,args)
  async function request(method,args,g=generation){
   // Retry only explicit DB transaction conflicts. Each of these operations
@@ -24,13 +24,13 @@ function create(){
    catch(e){if(!isCallConflict(e)||i>=2||g!==generation)throw e;await new Promise(r=>setTimeout(r,100+150*i))}
   }
  }
- function gate(){conferenceAudioGate(stream,remote.value,active.value,blocked.value)}
+ function gate(){conferenceAudioGate(stream,remote.value,active.value?{...active.value,muted:active.value.muted||localMute}:null,blocked.value)}
  function cleanup(){
   ++generation;controller?.abort();controller=null
   if(peer){peer.ontrack=null;peer.close()}peer=null
   stream?.getTracks().forEach(t=>t.stop());stream=null
   remote.value=null;callMediaOwner.release(owner);owner=null;device=null
-  active.value=null;busy.value=false;blocked.value=true;polling=false;lastOk=0
+  active.value=null;busy.value=false;blocked.value=true;polling=false;lastOk=0;localMute=false
  }
  async function status(){
   try{enabled.value=(await rpc('status')).enabled===true}catch{enabled.value=false}
@@ -88,6 +88,20 @@ function create(){
    return false
   }finally{if(g===generation)busy.value=false}
  }
+ // Atomically transfer local ownership; no new microphone, SDP or peer.
+ function adopt(row,source){
+  if(active.value||busy.value||!row?.name||row.status!=='Connected'||row.room_status!=='Open'||!source?.peer||!source.stream||!source.device)return false
+  const next=callMediaOwner.promote(source.owner)
+  if(!next)return false
+  const g=++generation
+  owner=next;device=source.device;peer=source.peer;stream=source.stream;remote.value=source.remote
+  controller=source.controller;localMute=!!source.muted
+  enabled.value=true;active.value={...row,muted:row.muted||localMute};incoming.value=null;lastOk=Date.now();blocked.value=false
+  peer.ontrack=e=>{if(g===generation){remote.value=e.streams[0]||new MediaStream([e.track]);gate()}}
+  gate()
+  if(localMute)void command('mute')
+  return true
+ }
  function start(thread,participants){return begin('start',{thread,participants,nonce:nonce()})}
  function startFromDirectory(participants){return begin('start_from_directory',{participants,nonce:nonce()})}
  function accept(){return incoming.value?begin('accept',{name:incoming.value.name}):false}
@@ -112,7 +126,7 @@ function create(){
    if(g!==generation)return
    if(!['Connecting','Connected'].includes(result?.status)||result?.room_status!=='Open'){error.value='Conference ended.';await leave();return}
    lastOk=Date.now()
-   if(!sameSnapshot(active.value,result))active.value=result
+   if(!sameSnapshot(active.value,result))active.value=localMute?{...result,muted:true}:result
    if(!busy.value)blocked.value=false;gate()
   }catch(e){
    if(g===generation){blocked.value=true;gate();if(Date.now()-lastOk>12000||peer?.connectionState==='failed'){error.value=callError(e,'Conference connection lost.');await leave()}}
@@ -134,6 +148,7 @@ function create(){
    if(g!==generation)return false
    if(next?.status==='Conflict'){error.value='Call state changed; checking media.';return false}
    if(next?.status!=='Connected'){error.value='Conference ended.';await leave();return false}
+   if(action==="mute"||action==="unmute")localMute=next.muted===true
    active.value=next;lastOk=Date.now();blocked.value=false;gate();return true
   }catch(e){if(g===generation)error.value=callError(e,'Audio state not confirmed. Audio remains paused.');return false}
   finally{if(g===generation)busy.value=false}
@@ -167,6 +182,6 @@ function create(){
   if(active.value){blocked.value=true;gate();await poll()}
   else{await status();await refresh()}
  }
- return {enabled,active,incoming,busy,blocked,remote,error,status,refresh,start,startFromDirectory,accept,decline,leave,poll,command,roster,invite,remove,cleanup,accessChanged}
+ return {enabled,active,incoming,busy,blocked,remote,error,adopt,status,refresh,start,startFromDirectory,accept,decline,leave,poll,command,roster,invite,remove,cleanup,accessChanged}
 }
 export function useConferenceCall(){return instance||(instance=create())}

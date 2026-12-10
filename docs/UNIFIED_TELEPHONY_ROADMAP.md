@@ -486,3 +486,12 @@ history. Available by default when the sidecar and ledger are ready.
 Control states and media admission remain independently enforced.
 Active-call conference conversion and external WhatsApp conference
 membership are separate remaining media orchestration work.
+
+### Active internal call conversion
+Signed, peer-preserving conversion of a held anchored internal call to a
+private conference with explicit roster consent. Both existing participants
+retain their media and exact device claims; additional agents join through
+normal consented invitations. The call panel switches to the conference
+panel without re-dialling. No external provider leg is converted by this
+operation. Customer conference and handset provider qualification remain
+separate.

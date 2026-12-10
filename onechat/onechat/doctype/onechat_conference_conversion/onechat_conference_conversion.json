@@ -1,0 +1,116 @@
+{
+ "doctype": "DocType",
+ "name": "OneChat Conference Conversion",
+ "module": "OneChat",
+ "engine": "InnoDB",
+ "autoname": "field:record_key",
+ "naming_rule": "By fieldname",
+ "field_order": [
+  "record_key",
+  "parent_session",
+  "host",
+  "peer",
+  "caller_claim",
+  "callee_claim",
+  "caller_candidate",
+  "callee_candidate",
+  "invited_json",
+  "status",
+  "deadline"
+ ],
+ "fields": [
+  {
+   "fieldname": "record_key",
+   "label": "Record Key",
+   "fieldtype": "Data",
+   "reqd": 1,
+   "unique": 1
+  },
+  {
+   "fieldname": "parent_session",
+   "label": "Parent Session",
+   "fieldtype": "Link",
+   "options": "OneChat Call Session",
+   "reqd": 1,
+   "search_index": 1
+  },
+  {
+   "fieldname": "host",
+   "label": "Host",
+   "fieldtype": "Link",
+   "options": "User",
+   "reqd": 1,
+   "search_index": 1
+  },
+  {
+   "fieldname": "peer",
+   "label": "Peer",
+   "fieldtype": "Link",
+   "options": "User",
+   "reqd": 1,
+   "search_index": 1
+  },
+  {
+   "fieldname": "caller_claim",
+   "label": "Caller Claim",
+   "fieldtype": "Data",
+   "reqd": 1,
+   "hidden": 1,
+   "no_copy": 1
+  },
+  {
+   "fieldname": "callee_claim",
+   "label": "Callee Claim",
+   "fieldtype": "Data",
+   "reqd": 1,
+   "hidden": 1,
+   "no_copy": 1
+  },
+  {
+   "fieldname": "caller_candidate",
+   "label": "Caller Candidate",
+   "fieldtype": "Data",
+   "hidden": 1,
+   "no_copy": 1
+  },
+  {
+   "fieldname": "callee_candidate",
+   "label": "Callee Candidate",
+   "fieldtype": "Data",
+   "hidden": 1,
+   "no_copy": 1
+  },
+  {
+   "fieldname": "invited_json",
+   "label": "Invited Json",
+   "fieldtype": "Small Text",
+   "reqd": 1
+  },
+  {
+   "fieldname": "status",
+   "label": "Status",
+   "fieldtype": "Select",
+   "options": "Offered\nCommit\nAdopt\nClosing\nCompleted\nCancelled",
+   "default": "Offered",
+   "reqd": 1,
+   "search_index": 1
+  },
+  {
+   "fieldname": "deadline",
+   "label": "Deadline",
+   "fieldtype": "Datetime",
+   "reqd": 1,
+   "search_index": 1
+  }
+ ],
+ "permissions": [],
+ "track_changes": 0,
+ "allow_rename": 0,
+ "creation": "2026-12-10 00:00:00.000000",
+ "modified": "2026-12-10 00:00:00.000000",
+ "modified_by": "Administrator",
+ "owner": "Administrator",
+ "sort_field": "creation",
+ "sort_order": "DESC",
+ "index_web_pages_for_search": 0
+}

@@ -46,6 +46,9 @@ def projection(doc,user):
     if getattr(doc,"transfer_intent",None):
         from onechat.calling.internal_transfer import project
         result.update(project(doc,user))
+    if getattr(doc,"conference_intent",None):
+        from onechat.calling.conference_conversion import projection as conversion_projection
+        result.update(conversion_projection(doc,user))
     return result
 
 def call_sequence(doc):
@@ -144,6 +147,8 @@ def status():
         result["outbound_attended_ready"]=bool(outbound_attended.enabled() and outbound_attended.available())
         from onechat.calling import internal_transfer
         result["internal_transfer_ready"]=bool(internal_transfer.enabled() and internal_transfer.available())
+        from onechat.calling import conference_conversion
+        result["conference_conversion_ready"]=bool(conference_conversion.enabled() and conference_conversion.available())
     return result
 
 @frappe.whitelist(methods=["POST"])
@@ -186,6 +191,9 @@ def action(name:str,token:str,op:str,held_kind=None,held_name=None):
     if getattr(doc,"transfer_intent",None):
         from onechat.calling.internal_transfer import guard
         guard(doc)
+    if getattr(doc,"conference_intent",None):
+        from onechat.calling.conference_conversion import guard as conversion_guard
+        conversion_guard(doc)
     if doc.status in state.FINAL:
         return projection(doc,user)
     if op=="accept" and role=="callee" and doc.status in ("Connecting","Connected"):
@@ -215,6 +223,9 @@ def set_hold(name:str,token:str,held,revision):
     if getattr(doc,"transfer_intent",None):
         from onechat.calling.internal_transfer import guard
         guard(doc)
+    if getattr(doc,"conference_intent",None):
+        from onechat.calling.conference_conversion import guard as conversion_guard
+        conversion_guard(doc)
     if doc.status in state.FINAL:
         return projection(doc,user)
     if doc.status!="Connected":
@@ -288,6 +299,9 @@ def anchor_offer(name:str,token:str,sdp:str):
     if getattr(doc,"transfer_intent",None):
         from onechat.calling.internal_transfer import guard
         guard(doc)
+    if getattr(doc,"conference_intent",None):
+        from onechat.calling.conference_conversion import guard as conversion_guard
+        conversion_guard(doc)
     if not internal_anchor.anchored(doc) or not internal_anchor.configured() or doc.status not in ("Ringing","Connecting") or (role=="callee" and doc.status!="Connecting"):calls._deny()
     changed=claim(doc,role,token)
     try:policy.validate_sdp(sdp)
@@ -301,6 +315,10 @@ def anchor_offer(name:str,token:str,sdp:str):
 def poll(name:str,token:str,media=0):
     user=actor()
     doc,role=locked(name,user)
+    if getattr(doc,"conference_intent",None):
+        from onechat.calling.conference_conversion import handoff as conversion_handoff
+        result=conversion_handoff(doc,user,role,token)
+        if result is not None:return result
     if getattr(doc,"transfer_intent",None):
         from onechat.calling.internal_transfer import handoff
         result=handoff(doc,user,role,token)

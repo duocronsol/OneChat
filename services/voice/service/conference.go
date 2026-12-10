@@ -32,6 +32,8 @@ type conferenceLeg struct {
 	revision            int
 	action              string
 	active, muted, held bool
+	adopted             bool
+	output              rewriter
 }
 type conferenceSession struct {
 	mu      sync.Mutex
@@ -314,6 +316,9 @@ func (c *conferenceSession) run() {
 						}
 						for _, l := range c.legs {
 							if l.seat == seat && l.active && !l.held && connected(l.peer) && time.Now().Before(l.expires) {
+								if l.adopted {
+									pkt = l.output.packet(pkt)
+								}
 								return l.peer.Audio.WriteRTP(pkt)
 							}
 						}
@@ -339,6 +344,9 @@ func (s *Server) conferenceGet(req Request, create bool) (*conferenceSession, er
 		return nil, errConference
 	}
 	c := s.conferences[key]
+	if conversion, ok := s.conversions[key]; ok && (conversion.aborted || c == nil) {
+		return nil, errConference
+	}
 	if !create {
 		if c == nil {
 			return nil, errConference

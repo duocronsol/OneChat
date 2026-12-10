@@ -50,6 +50,7 @@ type Server struct {
  ConferencePilot bool
  conferences map[sessionKey]*conferenceSession
  splices map[sessionKey]spliceRecord
+ conversions map[sessionKey]conferenceConversion
  mu sync.Mutex
  sessions map[sessionKey]*Session
  // Recently closed IDs prevent stale connect retries resurrecting a call.
@@ -59,6 +60,7 @@ func (s *Server) Sweep(now time.Time) {
  var closing []*Session
  var expiredPeers []*media.Peer
  s.mu.Lock()
+ for k,v:=range s.conversions {if !v.expires.After(now){delete(s.conversions,k)}}
  for k,v:=range s.splices {if !v.expires.After(now){delete(s.splices,k)}}
  for k,v:=range s.ended {if !v.After(now){delete(s.ended,k)}}
  for k,c:=range s.conferences {if c.expire(now){c.close();delete(s.conferences,k);s.ended[k]=now.Add(10*time.Minute)}}
@@ -132,8 +134,9 @@ func (s *Server) ServeHTTP(w http.ResponseWriter,r *http.Request) {
  if req.Op=="capabilities" {
   if req.SDP!=""||req.Prompt!=""||len(req.Prompts)!=0{write(w,400,map[string]string{"error":"invalid capability check"});return}
   s.mu.Lock();used:=s.usedLocked();limit:=s.MaxSessions;s.mu.Unlock();if limit<=0{limit=16}
-  write(w,200,map[string]any{"outbound":true,"used":used,"limit":limit,"mobile_pilot":s.MobilePilot,"handoff_pilot":s.MobilePilot&&s.HandoffPilot,"internal_splice":s.InternalPilot&&s.AttendedPilot,"internal_anchor_pilot":s.InternalPilot,"attended_pilot":s.AttendedPilot,"outbound_attended":s.AttendedPilot,"conference_pilot":s.ConferencePilot&&media.ConferenceCodecAvailable()});return
+  write(w,200,map[string]any{"outbound":true,"used":used,"limit":limit,"mobile_pilot":s.MobilePilot,"handoff_pilot":s.MobilePilot&&s.HandoffPilot,"internal_splice":s.InternalPilot&&s.AttendedPilot,"internal_anchor_pilot":s.InternalPilot,"attended_pilot":s.AttendedPilot,"outbound_attended":s.AttendedPilot,"conference_convert":s.ConferencePilot&&s.InternalPilot&&media.ConferenceCodecAvailable(),"conference_pilot":s.ConferencePilot&&media.ConferenceCodecAvailable()});return
  }
+ if req.Op=="conference_convert"||req.Op=="conference_convert_status"||req.Op=="conference_convert_abort"{s.serveConversion(w,req);return}
  if req.Account==conferenceAccount || strings.HasPrefix(req.Op,"conference_"){s.serveConference(w,r,req);return}
  if req.Op=="internal_splice"||req.Op=="internal_splice_status"||req.Op=="internal_splice_abort"{s.serveSplice(w,req);return}
  if req.Account=="onechat-internal" || strings.HasPrefix(req.Op,"internal_"){s.serveInternal(w,r,req);return}

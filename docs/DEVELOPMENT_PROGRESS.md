@@ -2232,3 +2232,20 @@ Validation: 688 Python regressions, 110 frontend tests, default and
 Opus-tagged full Go suites, focused four-peer WebRTC/race test, and
 disposable real-schema internal transfer workflow. Physical devices and
 production user acceptance are still separate.
+
+### Active internal call to conference
+The active internal call panel offers Add people to call, with a searchable
+directory of up to two available additional agents. The original call is
+held and the existing partner sees the exact invitation roster and can
+agree or decline. Only after acceptance does the coordinator allocate
+a private group and signed held mixer seats. The original browser peers
+and device claims are retained, with continuous RTP sequence/timestamp
+space and no new microphone permission or SDP negotiation. Once the
+conversion and ledger are confirmed, the conference panel takes ownership
+of the existing media. Invitees receive the normal conference invitation
+only after durable adoption; rejected or expired pre-commit requests
+preserve the original call, which can be resumed explicitly. Existing
+chat privacy and membership rules remain unchanged.
+Validation: 688 Python tests, 111 frontend tests, production frontend
+build, real-schema consent/adoption/abort fixture and focused three-peer
+WebRTC tone/sequence test passed. Real browser/device acceptance remains.

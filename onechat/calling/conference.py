@@ -33,12 +33,13 @@ def deny(message=None):
 def schema():
     return frappe.db.table_exists(ROOM) and frappe.db.table_exists(PART)
 
-def busy(user, locking=False):
+def busy(user, locking=False, exclude_room=None):
     if not user or not schema():
         return False
-    return bool(frappe.db.sql(
-        "select name from `tabOneChat Conference Participant` where user=%s and status in ('Connecting','Connected','Closing')"
-        + (" for update" if locking else ""), (user,)))
+    q="select name from `tabOneChat Conference Participant` where user=%s and status in ('Connecting','Connected','Closing')"
+    args=(user,)
+    if exclude_room:q+=" and conference!=%s";args+=(exclude_room,)
+    return bool(frappe.db.sql(q+(" for update" if locking else ""),args))
 
 def actor():
     user = frappe.session.user
@@ -234,6 +235,8 @@ def enforce(room,doc,rows):
 def locked(name,user,token=None,*,require_claim=True):
     reservations.lock_user(user)
     room=lock_room(name)
+    from onechat.calling.conference_conversion import room_ready
+    if not room_ready(name):deny()
     row=lock_part(room,user)
     doc=threads.lock_thread(room.thread)
     if not member(room,doc,user,row):
@@ -318,7 +321,9 @@ def incoming():
     result=[]
     candidates=frappe.get_all(PART,filters={"user":user,"status":"Invited","deadline":[">",now()]},
         fields=["conference"],order_by="creation desc",limit_page_length=12)
+    from onechat.calling.conference_conversion import room_ready
     for candidate in candidates:
+        if not room_ready(candidate.conference):continue
         room=frappe.get_doc(ROOM,candidate.conference)
         if room.status!="Open" or get_datetime(room.ends_at)<=now():continue
         host=frappe.db.get_value(PART,pkey(room.name,room.host),["status","deadline","membership_seq"],as_dict=True)
