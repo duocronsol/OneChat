@@ -2105,3 +2105,22 @@ binary build, disposable MariaDB internal waiting and attended
 transfer workflow regressions passed; all fixture writes rolled back.
 Actual logged-in browser and live provider/device acceptance remain
 pending. Conference and handset-provider prerequisites remain separate.
+
+### TEL-16/17 — internal conference room workflow (2026-12-10)
+Added signed participant-isolated WebRTC conference transport and bounded
+room/candidate lifecycle; private durable Frappe conference and participant
+records; original membership epoch/role restrictions, exact device claims,
+explicit join and fresh authorization, capacity fences across transports,
+invite/decline/mute/hold/resume/remove/end and uncertain cleanup. Native
+group/channel header starts a room, global call workspace handles invitations,
+roster and controls without remounting audio on minimize. Conference activity
+participates in native timeline and conversation filters. Managed tagged
+Opus candidate build script checks pinned package digests and includes
+libopus licensing; no host package installation. No external provider
+conference or active two-party conversion. Live multi-device browser UAT
+remains necessary.
+Validation: 681 Python tests, 106 frontend tests, production frontend
+build, disposable MariaDB workflow and fixture rollback, tagged Go
+suite, signed conference/media race suite, and final ordinary Go suite
+passed. One ordinary run alongside tagged/race/build work timed out in
+the existing internal-anchor ICE test; the serial ordinary rerun passed.

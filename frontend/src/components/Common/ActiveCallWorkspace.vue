@@ -11,6 +11,7 @@
       <ActiveOutboundCall v-if="voiceEnabled" />
       <ActiveHandsetCall v-if="voiceEnabled" />
       <InternalCallPanel docked />
+      <ConferencePanel />
     </div>
   </div>
 </template>
@@ -29,10 +30,13 @@ import ActiveVoiceCall from './ActiveVoiceCall.vue'
 import ActiveOutboundCall from './ActiveOutboundCall.vue'
 import ActiveHandsetCall from './ActiveHandsetCall.vue'
 import InternalCallPanel from './InternalCallPanel.vue'
+import ConferencePanel from './ConferencePanel.vue'
+import {useConferenceCall} from '@/composables/useConferenceCall'
 const props=defineProps({voiceEnabled:Boolean})
 const inbound=useVoiceCall(),outbound=useOutboundCall(),internal=useInternalCall(),handset=useHandsetCall()
+const conference=useConferenceCall()
 const router=useRouter(),ui=useUI()
-const count=computed(()=>activeLegCount({inbound:props.voiceEnabled?inbound.active.value||inbound.pending.value:null,background:props.voiceEnabled?inbound.background.value:null,outbound:props.voiceEnabled?outbound.active.value:null,handset:props.voiceEnabled?handset.active.value:null,internal:internal.active.value}))
+const count=computed(()=>activeLegCount({inbound:props.voiceEnabled?inbound.active.value||inbound.pending.value:null,background:props.voiceEnabled?inbound.background.value:null,outbound:props.voiceEnabled?outbound.active.value:null,handset:props.voiceEnabled?handset.active.value:null,internal:internal.active.value,conference:conference.active.value}))
 </script>
 <style scoped>
 .onechat-call-workspace :deep(.onechat-docked-call) {

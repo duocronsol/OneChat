@@ -1,7 +1,6 @@
 //go:build onechat_opus && cgo
 
 // SPDX-License-Identifier: AGPL-3.0-only
-//
 package media
 
 import (

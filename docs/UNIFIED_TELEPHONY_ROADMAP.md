@@ -405,3 +405,23 @@ calls never fall back to P2P. Existing user/device/team/account
 authorization, DND, exact held-media proofs and capacity limits remain.
 Handset/provider flags are not removed: dedicated arbitration and
 dispatch readiness and provider-approved endpoint scope remain separate.
+
+### TEL-16/17 — native internal group/channel conferences (2026-12-10)
+Signed, independent conference namespace, exact room/candidate identity,
+shared session capacity (one slot per reserved seat), isolated offers,
+connected-proof activation, monotonic commands, bounded renewable 45-second
+leases, seat removal/tombstones and terminal room cleanup. Actual encoded
+four-peer audio and consent isolation tested through signed HTTP controls.
+A durable private conference/participant ledger binds invitations to the
+original conversation membership epoch and exact device. Host starts a
+conference from a native group/channel, invites one to three members,
+adds/removes participants, ends room; invitees explicitly join/decline,
+mute/hold/resume/leave; shared microphone ownership and global docked
+controls, realtime notification plus bounded polling, native timeline.
+All other admission paths reserve conference capacity and fail closed on
+uncertain cleanup. No live provider calls or external caller conferences.
+Use the pinned, supported tagged Opus build; plain builds advertise no
+conference capability, and there is no required hidden enable flag.
+Scope remains standalone internal room creation: active DM/call promotion,
+external WhatsApp conferencing, reinvitation of a departed seat,
+large-room capacity and real-network browser acceptance are separate.

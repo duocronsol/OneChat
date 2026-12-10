@@ -55,7 +55,7 @@
    "fieldname": "kind",
    "label": "Kind",
    "fieldtype": "Select",
-   "options": "Message\nCall\nMember added\nMember removed\nRole changed\nOwnership transferred\nSync requested\nSync consented\nSync disabled",
+   "options": "Message\nCall\nConference\nMember added\nMember removed\nRole changed\nOwnership transferred\nSync requested\nSync consented\nSync disabled",
    "reqd": 1
   },
   {

@@ -47,6 +47,8 @@ type Server struct {
  HandoffPilot bool
  InternalPilot bool
  AttendedPilot bool
+ ConferencePilot bool
+ conferences map[sessionKey]*conferenceSession
  mu sync.Mutex
  sessions map[sessionKey]*Session
  // Recently closed IDs prevent stale connect retries resurrecting a call.
@@ -57,6 +59,7 @@ func (s *Server) Sweep(now time.Time) {
  var expiredPeers []*media.Peer
  s.mu.Lock()
  for k,v:=range s.ended {if !v.After(now){delete(s.ended,k)}}
+ for k,c:=range s.conferences {if c.expire(now){c.close();delete(s.conferences,k);s.ended[k]=now.Add(10*time.Minute)}}
  for k,v:=range s.sessions {
   v.mu.Lock();expiredPeers=append(expiredPeers,v.expireMobileLocked(now)...);expiredPeers=append(expiredPeers,v.expireAttendedLocked(now));expired:=now.Sub(v.created)>2*time.Hour || (v.agent==nil && (v.mobile==nil||v.mobile.active!="whatsapp") && now.Sub(v.last)>3*time.Minute) || (v.caller==nil && now.Sub(v.last)>time.Minute);v.mu.Unlock()
   if expired {v.mu.Lock();v.closed=true;v.mu.Unlock();delete(s.sessions,k);s.ended[k]=now.Add(10*time.Minute);closing=append(closing,v)}
@@ -66,13 +69,15 @@ func (s *Server) Sweep(now time.Time) {
  for _,v:=range closing {v.close()}
 }
 func (s *Server) Close() {
- s.mu.Lock();all:=s.sessions;s.sessions=nil;s.mu.Unlock()
+ s.mu.Lock();all:=s.sessions;s.sessions=nil;rooms:=s.conferences;s.conferences=nil;s.mu.Unlock()
+ for _,c:=range rooms {c.close()}
  for _,v:=range all {v.close()}
 }
 // Called with Server.mu; a mobile candidate reserves one extra session
 // capacity slot for its entire parent lifetime.
 func (s *Server) usedLocked()int {
  used:=len(s.sessions)
+ for _,c:=range s.conferences {used+=c.count()}
  for _,v:=range s.sessions{v.mu.Lock();if v.mobileBound(){used++};if v.attendedBound(){used++};v.mu.Unlock()}
  return used
 }
@@ -124,8 +129,9 @@ func (s *Server) ServeHTTP(w http.ResponseWriter,r *http.Request) {
  if req.Op=="capabilities" {
   if req.SDP!=""||req.Prompt!=""||len(req.Prompts)!=0{write(w,400,map[string]string{"error":"invalid capability check"});return}
   s.mu.Lock();used:=s.usedLocked();limit:=s.MaxSessions;s.mu.Unlock();if limit<=0{limit=16}
-  write(w,200,map[string]any{"outbound":true,"used":used,"limit":limit,"mobile_pilot":s.MobilePilot,"handoff_pilot":s.MobilePilot&&s.HandoffPilot,"internal_anchor_pilot":s.InternalPilot,"attended_pilot":s.AttendedPilot});return
+  write(w,200,map[string]any{"outbound":true,"used":used,"limit":limit,"mobile_pilot":s.MobilePilot,"handoff_pilot":s.MobilePilot&&s.HandoffPilot,"internal_anchor_pilot":s.InternalPilot,"attended_pilot":s.AttendedPilot,"conference_pilot":s.ConferencePilot&&media.ConferenceCodecAvailable()});return
  }
+ if req.Account==conferenceAccount || strings.HasPrefix(req.Op,"conference_"){s.serveConference(w,r,req);return}
  if req.Account=="onechat-internal" || strings.HasPrefix(req.Op,"internal_"){s.serveInternal(w,r,req);return}
  if strings.HasPrefix(req.Op,"attended_"){s.serveAttended(w,r,req);return}
  if strings.HasPrefix(req.Op,"handoff_"){s.serveHandoff(w,r,req);return}

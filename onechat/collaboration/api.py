@@ -101,8 +101,12 @@ def list_threads(before_time=None,before_name=None,before_pin=None,query=None,vi
         frappe.throw(_("Invalid activity filter."))
     if activity_filter != "all":
         kinds={"chats":"Message","calls":"Call","active":"Call","missed":"Call"}
-        condition += " and exists(select 1 from `tabOneChat Thread Activity` a where a.thread=th.name and a.activity_seq>m.joined_seq and a.kind=%s"
-        params.append(kinds[activity_filter])
+        condition += " and exists(select 1 from `tabOneChat Thread Activity` a where a.thread=th.name and a.activity_seq>m.joined_seq"
+        if activity_filter in ("calls","active"):
+            condition += " and a.kind in ('Call','Conference')"
+        else:
+            condition += " and a.kind=%s"
+            params.append(kinds[activity_filter])
         if activity_filter=="active":
             condition += " and a.call_status in ('Ringing','Connecting','Connected')"
         elif activity_filter=="missed":
@@ -121,7 +125,7 @@ def list_threads(before_time=None,before_name=None,before_pin=None,query=None,vi
     if view in ("unread","mentions"):
         condition += """ and exists(select 1 from `tabOneChat Thread Activity` a where a.thread=th.name
             and a.activity_seq>greatest(m.joined_seq,m.read_seq) and (a.actor_identity is null or a.actor_identity!=m.identity)
-            and a.kind in ('Message','Call')"""
+            and a.kind in ('Message','Call','Conference')"""
         if view=="mentions":
             condition += " and locate(%s,a.mentions_json)>0"
             params.append('"'+ident+'"')
@@ -151,12 +155,12 @@ def list_threads(before_time=None,before_name=None,before_pin=None,query=None,vi
         item=t.describe(doc,ident)
         unread=frappe.db.sql("""select count(*) from `tabOneChat Thread Activity`
             where thread=%s and activity_seq>%s and (actor_identity is null or actor_identity!=%s)
-            and kind in ('Message','Call')""",(row.name,max(row.joined_seq or 0,row.read_seq or 0),ident))[0][0]
+            and kind in ('Message','Call','Conference')""",(row.name,max(row.joined_seq or 0,row.read_seq or 0),ident))[0][0]
         item["unread"]=unread
         item["pinned"]=bool(row.pinned)
         item["muted"]=bool(row.muted)
         item["follow_up"]=bool(row.follow_up)
-        latest=frappe.get_all(t.ACTIVITY,filters={"thread":row.name,"activity_seq":[">",row.joined_seq or 0],"kind":["in",["Message","Call"]]},fields=["kind","body","call_status","creation"],order_by="activity_seq desc",limit_page_length=1)
+        latest=frappe.get_all(t.ACTIVITY,filters={"thread":row.name,"activity_seq":[">",row.joined_seq or 0],"kind":["in",["Message","Call","Conference"]]},fields=["kind","body","call_status","creation"],order_by="activity_seq desc",limit_page_length=1)
         item["preview"]=(keys.decode_body(latest[0].body)[:140] if latest[0].kind=="Message" else _("Call activity")) if latest else ""
         item["preview_kind"]=latest[0].kind if latest else None
         out.append(item)
@@ -194,7 +198,7 @@ def timeline(thread: str, before=None):
             labels[actor_id]=frappe.db.get_value("OneChat User",{"user":u},"full_name") or _("Former member")
         out.append({"name":row.name,"sequence":row.activity_seq,"kind":row.kind,
             "body":keys.decode_body(row.body) if row.kind=="Message" else None,
-            "call_status":row.call_status if row.kind=="Call" else None,
+            "call_status":row.call_status if row.kind in ("Call","Conference") else None,
             "author":labels.get(actor_id) or _("System"),"self":actor_id==ident,"creation":row.creation,
             **prod.message_extras(row,thread,member,ident),"reactions":reactions.get(row.name,[]),"attachment":attachments.get(row.name),
             "membership_audit":audit.projection(row),"mirror_delivery":delivery.get(row.name)})
@@ -226,7 +230,7 @@ def mark_unread(thread: str):
     doc,ident,member=t.access(thread,t.actor(),lock=True)
     rows=frappe.db.sql("""select activity_seq from `tabOneChat Thread Activity`
         where thread=%s and activity_seq>%s and (actor_identity is null or actor_identity!=%s)
-        and kind in ('Message','Call') order by activity_seq desc limit 1""",
+        and kind in ('Message','Call','Conference') order by activity_seq desc limit 1""",
         (doc.name,member.joined_seq or 0,ident))
     if not rows:
         return {"sequence":int(member.read_seq or 0),"unread":False}
@@ -251,7 +255,7 @@ def inbox_counts():
       select th.kind,count(*) as open_count, """+follow_up_sql+""" as followups,
         coalesce(sum(case when exists(select 1 from `tabOneChat Thread Activity` a
           where a.thread=m.thread and a.activity_seq>greatest(m.joined_seq,m.read_seq)
-          and (a.actor_identity is null or a.actor_identity!=m.identity) and a.kind in ('Message','Call')) then 1 else 0 end),0) as unread,
+          and (a.actor_identity is null or a.actor_identity!=m.identity) and a.kind in ('Message','Call','Conference')) then 1 else 0 end),0) as unread,
         coalesce(sum(case when exists(select 1 from `tabOneChat Thread Activity` a
           where a.thread=m.thread and a.activity_seq>greatest(m.joined_seq,m.read_seq)
           and a.kind='Message' and locate(%s,a.mentions_json)>0) then 1 else 0 end),0) as mentions

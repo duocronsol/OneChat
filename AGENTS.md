@@ -383,3 +383,14 @@ no private notes or history export, no guessed routes, no silent fallback,
 actual provider capability/consent/roster gates and distinct delivery
 status. Keep new delivery modes disabled until durable coordinator,
 verified ownership, provider eligibility and acceptance tests are ready.
+
+## Consolidated development and release (user instruction, 2026-12-10)
+Work through outstanding roadmap items in a single substantial development
+run wherever possible; do not require repeated user prompts to continue or
+intermediate manual acceptance of individual batches. Merge qualified changes
+and synchronize Portal after safe deployment as part of that run. Default
+completed functionality on without hidden pilot activation; keep real
+provider permissions, device/roster/consent checks, prerequisite health and
+explicit emergency rollback controls. Distinguish verified development from
+live acceptance and report only actual remaining blockers. Never mark an
+unfinished or failing feature complete or enable it merely to remove a flag.
