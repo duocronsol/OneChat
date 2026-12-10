@@ -1,0 +1,3 @@
+# Ubuntu 24.04 noble amd64, signed archive packages, SHA-256 pinned.
+0e45f9bfc068f27d2a41a0aa8c54fb85beadc7ecbe60fd16ae4f2707909f8d66  libopus-dev_1.4-1build1_amd64.deb
+6d8da32a832e655c9603543b47a0bc90c6f60bdee0c00fe7499bd50acad566cf  libopus0_1.4-1build1_amd64.deb

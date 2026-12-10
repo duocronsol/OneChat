@@ -374,3 +374,20 @@ authorization and moderation, leave/end recovery and global controls.
 External customer participation additionally requires appropriate
 consent/disclosure and independent provider/real-device qualification.
 The current two-party bridge and attended transfer are unchanged.
+
+### TEL-16 codec and packet-pipeline increment — 2026-12-10
+Pinned Ubuntu 24.04 amd64 libopus 1.4 development/runtime archives;
+private build-tagged static codec, explicit unavailable stub in normal
+builds, independent mono 48 kHz encoder/decoder per seat, exact 20 ms
+packets, bounded eight-packet reorder window with two-tick startup delay,
+two-frame PLC, SSRC/timestamp fencing, rollover and bounded copies.
+Room output is generation/tick scoped and one-shot under the same lock as
+revocation; mute/hold/removal reset codec histories and invalidate all
+queued output. A private local four-WebRTC-peer encoded-tone test confirms
+mix-minus audio. This is not a signed production room or authorized call
+workflow; transport integration, controller clock/backpressure, permission
+and roster/consent lifecycle, browser controls and real network
+qualification remain required. No package is installed on the host.
+The development script verifies pinned Debian archive hashes. Retain the
+upstream libopus license and source notices with any future distributed
+binary, and qualify provisioning and updates before enabling conferences.
