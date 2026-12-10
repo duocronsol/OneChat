@@ -45,7 +45,7 @@ func validMobileBind(r Request, now int64) bool {
 func (s *Session) bindMobile(r Request) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if !validMobileBind(r, time.Now().Unix()) || s.closed || s.outbound || s.caller == nil {
+	if !validMobileBind(r, time.Now().Unix()) || s.closed || s.outbound || s.attendedBound() || s.caller == nil {
 		return errMobile
 	}
 	if s.mobile != nil {
