@@ -13,6 +13,14 @@ def agent_allowed(account, contact, user):
     return bool(registered(user, account) and visibility.can_see(contact,user)
         and can_read("OneChat Contact",contact,user) and account not in numbers.hidden(user))
 
+def recipient_allowed(account,contact,user):
+    from onechat.calling.route_access import destination_allowed
+    from onechat.workspace import numbers
+    from types import SimpleNamespace
+    return bool(destination_allowed(SimpleNamespace(account=account,contact=contact),user)
+        and account not in numbers.hidden(user))
+
+
 def scope(contact):
     from onechat.calling.outbound_preflight import scope as exact_scope
     from onechat.workspace.session import require_app_user, require
@@ -34,7 +42,7 @@ def team_allowed(account, contact, team):
     from onechat.calling.ivr import team_allowed as allowed
     from onechat.inbox import visibility
     return bool(team in visibility.teams_of(frappe.session.user) and allowed(account,team)
-        and any(agent_allowed(account,contact,u) for u in frappe.get_all("OneChat Team Member",filters={"parent":team,"parenttype":"OneChat Team"},pluck="user")))
+        and any(recipient_allowed(account,contact,u) for u in frappe.get_all("OneChat Team Member",filters={"parent":team,"parenttype":"OneChat Team"},pluck="user")))
 
 def approved_templates(account):
     from onechat.whatsapp.accounts import graph
@@ -84,7 +92,7 @@ def options(contact):
         return {"enabled":False,"reason":"Enable call invitations and journey tracking in Calling settings."}
     users=[{"value":user,"label":"Myself"}]
     for u in frappe.get_all("OneChat User",filters={"enabled":1},pluck="user",limit_page_length=200):
-        if u!=user and agent_allowed(a.name,contact,u):
+        if u!=user and recipient_allowed(a.name,contact,u):
             users.append({"value":u,"label":frappe.db.get_value("User",u,"full_name") or u})
     from onechat.inbox import visibility
     teams=[{"value":t,"label":t} for t in visibility.teams_of(user) if team_allowed(a.name,contact,t)]
@@ -125,7 +133,7 @@ def send(contact,body,ttl_minutes=30,agent=None,team=None,confirm=None,mode="nat
         if agent or not team_allowed(a.name,contact,team):frappe.throw("Team is unavailable.",frappe.PermissionError)
     else:
         agent=agent or frappe.session.user
-        if not agent_allowed(a.name,contact,agent):frappe.throw("Agent is unavailable.",frappe.PermissionError)
+        if not recipient_allowed(a.name,contact,agent):frappe.throw("Agent is unavailable.",frappe.PermissionError)
     if fallback_team and (not agent or not team_allowed(a.name,contact,fallback_team)):
         frappe.throw("Fallback team is unavailable.",frappe.PermissionError)
     label="Call now"
@@ -202,7 +210,7 @@ def resolve(call):
     row=frappe.db.get_value(tracking.DOCTYPE,name,["account","contact","voice_call","status","expires_at","target_agent","target_team","fallback_team"],as_dict=True)
     if not row or row.account!=call.account or row.contact!=call.contact or row.voice_call!=call.name or row.status!="Claimed" or get_datetime(row.expires_at)<=now_datetime():
         return None
-    if row.target_agent and eligible(call,row.target_agent) and agent_allowed(call.account,call.contact,row.target_agent):
+    if row.target_agent and eligible(call,row.target_agent) and recipient_allowed(call.account,call.contact,row.target_agent):
         conflict=reservations.capacity_conflict(row.target_agent,call.name,now_datetime())
         if not conflict:return {"agent":row.target_agent}
         from onechat.calling.inbound_switch import enabled
@@ -217,7 +225,7 @@ def team_ready(call,team):
     from onechat.calling import reservations
     if not team or not allowed(call.account,team):return False
     members=frappe.get_all("OneChat Team Member",filters={"parent":team,"parenttype":"OneChat Team"},pluck="user")
-    return any(registered(u,call.account) and reservations.available_agent(u) and agent_allowed(call.account,call.contact,u) and not reservations.capacity_conflict(u,call.name,now_datetime()) for u in members)
+    return any(registered(u,call.account) and reservations.available_agent(u) and recipient_allowed(call.account,call.contact,u) and not reservations.capacity_conflict(u,call.name,now_datetime()) for u in members)
 
 def wait_then_fallback(name):
     """Use normal IVR on no answer; never steal an answered or terminated call."""

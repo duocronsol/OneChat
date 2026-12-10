@@ -109,14 +109,14 @@ class TestRevisionAndSimulation(TestCase):
 
 	def test_journey_does_not_leak_payload(self):
 		doc = SimpleNamespace(ivr_trace=json.dumps(["menu", {"secret":"123"}, "digit:9", "hangup"]), status="Completed", ivr_flow="root", ivr_revision=2)
-		with patch.object(history, "guard"), patch.object(history.frappe, "get_doc", return_value=doc), patch("onechat.calling.agent.require_visible") as visible:
+		with patch.object(history, "guard"), patch.object(history.frappe, "get_doc", return_value=doc), patch.object(history,"history_access",return_value=True) as visible:
 			result = history.journey("call")
-			visible.assert_called_once_with(doc)
+			visible.assert_called_once_with(doc,history.frappe.session.user)
 			self.assertEqual(result["steps"], ["menu","hangup"])
 			self.assertEqual(result["revision"], 2)
 
 	def test_journey_requires_visibility(self):
-		with patch.object(history, "guard"), patch.object(history.frappe, "get_doc", return_value=SimpleNamespace()), patch("onechat.calling.agent.require_visible", side_effect=PermissionError):
+		with patch.object(history, "guard"), patch.object(history.frappe, "get_doc", return_value=SimpleNamespace()), patch.object(history,"history_access",return_value=False):
 			with self.assertRaises(PermissionError):
 				history.journey("call")
 

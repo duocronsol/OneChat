@@ -39,15 +39,13 @@ def current_history(doc,history):
 def allowed_agent(doc,user,history):
     # Do not reuse direct_agent.eligible: it intentionally rejects a user
     # different from the CURRENT exclusive target. Check destination scope.
-    from onechat.inbox import visibility
-    from onechat.workspace.session import can_read
+    from onechat.calling.route_access import destination_allowed
     visited={r.get("from") for r in current_history(doc,history)}
     return bool(isinstance(user,str) and user and len(user)<=140 and user!=doc.queue_user and user not in visited
         and not (doc.queue_source=="Transfer" and doc.last_transfer_agent==user)
         and direct_agent.registered(user,doc.account)
         and reservations.available_agent(user)
-        and visibility.can_see(doc.contact,user)
-        and can_read("OneChat Contact",doc.contact,user))
+        and destination_allowed(doc,user))
 
 
 def allowed_team(doc,team,history):

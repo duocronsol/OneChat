@@ -3,7 +3,8 @@ from datetime import datetime
 
 import frappe
 from frappe.utils import cint, get_datetime, add_to_date, now_datetime
-from onechat.calling.agent import guard, visible
+from onechat.calling.agent import guard
+from onechat.calling.route_access import history_access
 from onechat.calling.ledger import CALL, FINAL
 from onechat.inbox import visibility
 
@@ -66,7 +67,7 @@ def history(contact=None, days=7, start=0, status=None):
 	# return raw counts of invisible records or pretend these are global metrics.
 	raw = frappe.get_all(CALL, filters=filters, fields=FIELDS, order_by="creation desc, name desc",
 		limit_start=start, limit_page_length=PAGE + 1)
-	rows = [serialize(row) for row in raw[:PAGE] if visible(row)]
+	rows = [serialize(row) for row in raw[:PAGE] if history_access(row,frappe.session.user)]
 	return {"rows": rows, "summary": summarize(rows), "next_start": start + PAGE,
 		"has_more": len(raw) > PAGE and start + PAGE <= 5000}
 
@@ -76,10 +77,10 @@ def journey(name: str):
 	"""Only expose the node-type trace, never caller input, prompt or SDP."""
 	import json
 	from onechat.calling.graph import NODE_TYPES
-	from onechat.calling.agent import require_visible
 	guard()
 	doc = frappe.get_doc(CALL, name)
-	require_visible(doc)
+	if not history_access(doc,frappe.session.user):
+		frappe.throw("Call history is not available.",frappe.PermissionError)
 	try:
 		trace = json.loads(doc.ivr_trace or "[]")
 	except (TypeError, ValueError):

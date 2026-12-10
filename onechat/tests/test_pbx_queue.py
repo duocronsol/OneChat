@@ -82,11 +82,11 @@ class TestRedirect(TestCase):
 
     def test_destinations_require_scope_and_no_cycle(self):
         doc=self.fixture()
-        with patch.object(direct_agent,"registered",return_value=True),patch("onechat.inbox.visibility.can_see",return_value=True),patch("onechat.workspace.session.can_read",return_value=True):
+        with patch("onechat.calling.route_access.destination_allowed",return_value=True):
             self.assertTrue(q.allowed_agent(doc,OTHER,[]))
             self.assertFalse(q.allowed_agent(doc,USER,[]))
             self.assertFalse(q.allowed_agent(doc,OTHER,[{"from":OTHER,"epoch":str(doc.queue_since)}]))
-            with patch("onechat.inbox.visibility.can_see",return_value=False):
+            with patch("onechat.calling.route_access.destination_allowed",return_value=False):
                 self.assertFalse(q.allowed_agent(doc,OTHER,[]))
 
 def canvas():

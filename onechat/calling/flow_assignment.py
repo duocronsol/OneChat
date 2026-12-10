@@ -42,7 +42,7 @@ def outcome(doc, row):
     if row.assigned_to:
         return "Already assigned"
     if (not account_enabled(doc.account) or not registered(doc.agent, doc.account)
-        or not visible(doc,doc.agent) or not can("OneChat Contact","write",doc.contact,doc.agent)
+        or not visible(doc,doc.agent) or not can("OneChat Contact","write",user=doc.agent)
         or (row.team and row.team not in visibility.teams_of(doc.agent))):
         return "Ineligible"
     return "Assigned"

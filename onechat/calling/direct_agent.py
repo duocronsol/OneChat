@@ -23,8 +23,5 @@ def target_matches(doc, user):
 
 def eligible(doc, user):
     from onechat.calling.reservations import available_agent
-    from onechat.inbox import visibility
-    from onechat.workspace.session import can_read
-    return bool(target_matches(doc,user) and doc.contact and registered(user,doc.account)
-        and available_agent(user) and visibility.can_see(doc.contact,user)
-        and can_read("OneChat Contact",doc.contact,user))
+    from onechat.calling.route_access import destination_allowed
+    return bool(target_matches(doc,user) and available_agent(user) and destination_allowed(doc,user))

@@ -3,7 +3,7 @@
     <span class="lucide-phone-incoming size-5 text-ink-green-3" aria-hidden="true" />
     <div class="min-w-0 flex-1">
       <p class="text-sm font-medium text-ink-gray-9">{{ waiting ? __('WhatsApp call waiting') : incoming.queue_user ? __('Incoming direct WhatsApp call') : __('Incoming WhatsApp call') }}</p>
-      <p class="truncate text-sm text-ink-gray-7">{{ incoming.contact }}</p>
+      <p class="truncate text-sm text-ink-gray-7">{{ incoming.contact || __('Routed WhatsApp call') }}</p>
       <p class="text-xs text-ink-gray-5">{{ incoming.account }}<span v-if="count > 1"> · {{ count }} {{ __('waiting') }}</span></p>
       <p v-if="incoming.remaining_seconds!=null" class="text-xs text-ink-gray-5">{{ __('Offer expires in {0}s').format(incoming.remaining_seconds) }}</p>
       <p v-if="waiting" class="text-xs text-ink-gray-6">{{ canHoldAnswer(incoming) ? __('Hold the current customer before answering this caller.') : __('Your current call is protected. Answer becomes available when it ends, if the caller is still waiting.') }}</p>
@@ -61,7 +61,7 @@ function stopRinging() {
 function startRinging(key) {
   stopRinging()
   if (!key || !notifications.loaded || !notifications.settings.events.incoming_calls) return
-  const open = () => { if (incoming.value?.contact) router.push({ name: 'Inbox', params: { contact: incoming.value.contact } }) }
+  const open = () => { if (incoming.value?.contact) router.push({ name: 'Inbox', params: { contact: incoming.value.contact } }); else router.push({name:'VoiceCalls'}) }
   desktopNotice = ringIncoming(key, open, true)
   // One notification for a waiting call; repeat only when answerable.
   if(waiting.value)return
