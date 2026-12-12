@@ -88,6 +88,7 @@ class NativeMessagePushTest(unittest.TestCase):
 				"lastupdate": [">", "cutoff"],
 			},
 			["sessiondata", "lastupdate"],
+			order_by="lastupdate desc",
 			as_dict=True,
 		)
 		self.frappe.db.get_value.return_value = NS(sessiondata="{}")

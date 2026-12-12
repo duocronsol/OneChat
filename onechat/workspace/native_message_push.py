@@ -67,6 +67,7 @@ def live_session(user, stored_sid):
 			"lastupdate": [">", sessions.get_expired_threshold()],
 		},
 		["sessiondata", "lastupdate"],
+		order_by="lastupdate desc",
 		as_dict=True,
 	)
 	if not record:
