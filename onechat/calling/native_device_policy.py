@@ -26,9 +26,13 @@ def digest(credential):
 	return hashlib.sha256(credential.encode()).hexdigest()
 
 
-def parse(credential):
+def raw_device_id(credential):
 	value = CREDENTIAL.fullmatch(credential) if isinstance(credential, str) else None
-	return device_key(value[1]) if value else None
+	return value[1] if value else None
+
+
+def parse(credential):
+	return device_key(raw_device_id(credential))
 
 
 def matching(credential, stored):

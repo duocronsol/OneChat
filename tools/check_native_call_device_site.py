@@ -10,7 +10,7 @@ from frappe import sessions
 from frappe.utils import add_to_date, now_datetime
 from frappe.utils.password import decrypt
 
-from onechat.calling import ledger
+from onechat.calling import ledger, native_offer_policy, reservations
 from onechat.calling import native_device_policy as policy
 from onechat.calling import native_devices as devices
 from onechat.inbox import visibility
@@ -129,6 +129,36 @@ def run():
 			assert result.headers["Cache-Control"] == "no-store"
 			assert frappe.session.user == "Guest"
 			assert frappe.db.get_value(ledger.CALL, name, "status") == "Queued"
+			assert not devices.prepare_claim(name).json["ring"]
+			with patch.dict(frappe.conf, {"onechat_native_wake_claim_pilot": True}):
+				proof = devices.prepare_claim(name).json["proof"]
+				act("Guest", credential=other)
+				assert not devices.claim_offer(name, proof).json["ring"]
+				act("Guest", credential=new)
+				frappe.db.set_value(ledger.CALL, name, "queue_source", "Transfer")
+				assert not devices.claim_offer(name, proof).json["ring"]
+				proof = devices.prepare_claim(name).json["proof"]
+				act(a, raw_ids[0])
+				rotated = devices.enroll(device_id, "iOS")["credential"]
+				second_device = devices.enroll(secrets.token_hex(32), "iOS")["credential"]
+				act("Guest", credential=rotated)
+				assert not devices.claim_offer(name, proof).json["ring"]
+				proof = devices.prepare_claim(name).json["proof"]
+				claimed = devices.claim_offer(name, proof)
+				assert claimed.json["ring"] and claimed.headers["Cache-Control"] == "no-store"
+				token = claimed.json["reservation_token"]
+				assert native_offer_policy.lease_allows_device(token, device_id)
+				assert not devices.claim_offer(name, proof).json["ring"]
+				act("Guest", credential=second_device)
+				devices.release_claim(name, token)
+				doc = frappe.get_doc(ledger.CALL, name)
+				assert reservations.matches(doc, a, token, now_datetime())
+				act("Guest", credential=rotated)
+				devices.release_claim(name, token)
+				doc.reload()
+				assert doc.status == "Queued" and not doc.reservation_owner
+				assert frappe.session.user == "Guest"
+				new = rotated
 			frappe.db.set_value(ledger.CALL, name, "queue_user", b)
 			assert not devices.check_offer(name).json["ring"]
 			frappe.db.set_value(ledger.CALL, name, "queue_user", a)
@@ -137,7 +167,7 @@ def run():
 			act(a, raw_ids[0])
 			assert devices.revoke(device_id)["ok"]
 			assert not frappe.db.exists(dt, policy.device_key(device_id))
-		print("wake scope, encrypted session, rotation, owner revoke, reroute and logout PASS")
+		print("wake scope, encrypted session, rotation, owner revoke, reroute, logout and exact claim/release PASS")
 	finally:
 		frappe.local.request = None
 		frappe.set_user("Administrator")
