@@ -34,6 +34,15 @@ class NativeOfferPolicyTest(unittest.TestCase):
 		self.assertFalse(policy.valid_id("a" * 64 + "\n"))
 		self.assertFalse(policy.valid_id(None))
 
+	def test_native_answer_lease_requires_same_device(self):
+		device = "a" * 64
+		lease = policy.issue_lease(device)
+		self.assertLessEqual(len(lease), 100)
+		self.assertTrue(policy.lease_allows_device(lease, device))
+		self.assertFalse(policy.lease_allows_device(lease, "b" * 64))
+		self.assertFalse(policy.lease_allows_device(lease, None))
+		self.assertTrue(policy.lease_allows_device("legacy-lease", None))
+
 
 if __name__ == "__main__":
 	unittest.main()

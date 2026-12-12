@@ -129,6 +129,6 @@ def claim(device_id: str, offer_id: str, proof: str):
 
 	# Recheck under the same locking fence as an ordinary browser claim.
 	require_legacy_parent(offer_id)
-	result = reservations.issue(doc, user, now)
+	result = reservations.issue(doc, user, now, token=policy.issue_lease(device_id))
 	doc.save(ignore_permissions=True)
 	return result

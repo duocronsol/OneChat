@@ -129,9 +129,9 @@ def available_agent(user):
 		{"user": user, "enabled": 1, "availability": "Available"}))
 
 
-def issue(doc, user, now):
+def issue(doc, user, now, *, token=None):
 	"""Only called with user and call locked, after eligibility validation."""
-	token = secrets.token_urlsafe(32)
+	token = token or secrets.token_urlsafe(32)
 	until = add_to_date(now, seconds=LEASE_SECONDS)
 	if deadline(doc):
 		until = min(get_datetime(deadline(doc)), until)

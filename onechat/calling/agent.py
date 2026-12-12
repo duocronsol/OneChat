@@ -171,6 +171,9 @@ def answer(name: str, sdp: str, reservation_token: str | None = None, device_tok
 		from onechat.calling.offers import may_answer
 		if not may_answer(doc, user, now):
 			frappe.throw(_("This call is currently offered to another agent."))
+	from onechat.calling.native_offer_policy import lease_allows_device
+	if not lease_allows_device(reservation_token, device_token):
+		frappe.throw(_("Your call reservation belongs to another device."), frappe.PermissionError)
 	# Validate the claim before media/provider side effects. Legacy clients may
 	# answer a single call without a token but cannot admit a second.
 	inbound_switch.bind(doc,device_token)

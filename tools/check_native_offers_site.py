@@ -129,6 +129,7 @@ def run():
 			assert lease["required"]
 			rejects(lambda: reservations.reserve(second))
 			rejects(lambda: native_offers.claim(token, second, row["proof"]))
+			rejects(lambda: agent.answer(second, "v=0", lease["token"], wrong))
 			media.assert_not_called()
 			outcome = agent.answer(second, "v=0", lease["token"], token)
 			assert outcome["call"]["status"] == "Connected"
