@@ -48,6 +48,19 @@
    "label": "Expires At",
    "reqd": 1,
    "search_index": 1
+  },
+  {
+   "fieldname": "ios_voip_token_ref",
+   "fieldtype": "Long Text",
+   "label": "Encrypted iOS VoIP Token",
+   "hidden": 1
+  },
+  {
+   "fieldname": "ios_voip_token_digest",
+   "fieldtype": "Data",
+   "label": "iOS VoIP Token Digest",
+   "hidden": 1,
+   "search_index": 1
   }
  ],
  "field_order": [
@@ -56,13 +69,15 @@
   "platform",
   "secret_digest",
   "session_ref",
-  "expires_at"
+  "expires_at",
+  "ios_voip_token_ref",
+  "ios_voip_token_digest"
  ],
  "permissions": [],
  "track_changes": 0,
  "allow_rename": 0,
  "creation": "2026-12-12 00:00:00.000000",
- "modified": "2026-12-12 00:00:00.000000",
+ "modified": "2026-12-12 22:15:00.000000",
  "modified_by": "Administrator",
  "owner": "Administrator",
  "sort_field": "modified",

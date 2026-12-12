@@ -11,7 +11,7 @@ from frappe import sessions
 from frappe.utils import add_to_date, now_datetime
 from frappe.utils.password import decrypt
 
-from onechat.calling import agent, ledger, native_offer_policy, reservations
+from onechat.calling import agent, ledger, native_offer_policy, native_voip_tokens, reservations
 from onechat.calling import native_device_policy as policy
 from onechat.calling import native_devices as devices
 from onechat.inbox import visibility
@@ -185,6 +185,52 @@ def run():
 			act(a, raw_ids[0])
 			ready_device = devices.enroll(device_id, "iOS")["credential"]
 			act("Guest", credential=ready_device)
+			origin = "https://onechat-test.example.invalid"
+			token = secrets.token_hex(32)
+			key = policy.device_key(device_id)
+			assert native_voip_tokens.update_ios(token, origin).json == {"ok": False}
+			assert native_voip_tokens.delivery_target(name, key) is None
+			with patch.dict(frappe.conf, {
+				"onechat_native_ios_pushkit_pilot": True,
+				"onechat_native_ios_pushkit_origin": origin,
+				"onechat_native_background_media_pilot": True,
+			}):
+				assert native_voip_tokens.update_ios(token, "https://wrong.example.invalid").json == {"ok": False}
+				assert native_voip_tokens.update_ios("nonhex", origin).json == {"ok": False}
+				assert native_voip_tokens.update_ios(token, origin).json == {"ok": True}
+				row = frappe.db.get_value(
+					dt, key, [native_voip_tokens.TOKEN_COLUMN, native_voip_tokens.DIGEST_COLUMN], as_dict=True
+				)
+				assert token not in row.get(native_voip_tokens.TOKEN_COLUMN)
+				assert decrypt(row.get(native_voip_tokens.TOKEN_COLUMN)) == token
+				target = native_voip_tokens.delivery_target(name, key)
+				frame = target["payload"]["onechat"]
+				assert target["push_token"] == token and frame["offer"] == name
+				assert set(frame) == {"v", "origin", "uuid", "offer", "binding", "expires"}
+				assert ready_device not in str(frame) and token not in str(frame)
+				assert native_voip_tokens.delivery_target(name, key)["payload"]["onechat"]["uuid"] == frame["uuid"]
+				act("Guest", credential=other)
+				assert native_voip_tokens.update_ios(token, origin).json == {"ok": False}
+				act("Guest", credential=second_device)
+				assert native_voip_tokens.update_ios(token, origin).json == {"ok": True}
+				assert native_voip_tokens.delivery_target(name, key) is None
+				assert native_voip_tokens.update_ios("", origin).json == {"ok": True}
+				act("Guest", credential=ready_device)
+				frappe.db.set_value(ledger.CALL, name, "queue_user", b)
+				assert native_voip_tokens.delivery_target(name, key) is None
+				frappe.db.set_value(ledger.CALL, name, "queue_user", a)
+				act(a, raw_ids[0])
+				old_device = ready_device
+				ready_device = devices.enroll(device_id, "iOS")["credential"]
+				assert native_voip_tokens.delivery_target(name, key) is None
+				act("Guest", credential=old_device)
+				assert native_voip_tokens.update_ios(token, origin).json == {"ok": False}
+				act("Guest", credential=ready_device)
+				assert native_voip_tokens.update_ios(token, origin).json == {"ok": True}
+				assert native_voip_tokens.delivery_target(name, key)["payload"]["onechat"]["binding"] != frame["binding"]
+				assert native_voip_tokens.update_ios("", origin).json == {"ok": True}
+				assert native_voip_tokens.delivery_target(name, key) is None
+				assert frappe.session.user == "Guest"
 			reservation = devices.claim_offer(name, devices.prepare_claim(name).json["proof"]).json[
 				"reservation_token"
 			]
@@ -230,7 +276,7 @@ def run():
 			assert provider.call_args.args[-1] == "terminate"
 			cleanup.assert_called_once_with(name)
 			assert frappe.session.user == "Guest"
-		print("wake scope, encrypted session, rotation, owner revoke, reroute, logout, exact claim/release and scoped media PASS")
+		print("wake scope, encrypted session, rotation, owner revoke, reroute, logout, exact claim/release, scoped media and private PushKit registration PASS")
 	finally:
 		frappe.local.request = None
 		frappe.set_user("Administrator")

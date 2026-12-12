@@ -64,6 +64,10 @@ def enroll(device_id: str, platform: str):
 		"expires_at": expires,
 	}
 	if previous:
+		# A new enrollment must not inherit provider routing from the old one.
+		for field in ("ios_voip_token_ref", "ios_voip_token_digest"):
+			if frappe.db.has_column(DOCTYPE, field):
+				values[field] = None
 		frappe.db.set_value(DOCTYPE, key, values)
 	else:
 		frappe.get_doc({"doctype": DOCTYPE, "device_key": key, "user": user, **values}).insert(
