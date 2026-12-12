@@ -1,6 +1,7 @@
 """Real isolated Frappe test for scoped native call wake credentials."""
 
 import secrets
+from contextlib import ExitStack
 from types import SimpleNamespace
 from unittest.mock import patch
 
@@ -10,7 +11,7 @@ from frappe import sessions
 from frappe.utils import add_to_date, now_datetime
 from frappe.utils.password import decrypt
 
-from onechat.calling import ledger, native_offer_policy, reservations
+from onechat.calling import agent, ledger, native_offer_policy, reservations
 from onechat.calling import native_device_policy as policy
 from onechat.calling import native_devices as devices
 from onechat.inbox import visibility
@@ -93,13 +94,13 @@ def run():
 		stored_ids = []
 		raw_ids = ["fixture-a-" + tag, "fixture-b-" + tag]
 		table = frappe.qb.DocType("Sessions")
-		for agent, sid in zip((a, b), raw_ids, strict=True):
+		for fixture_user, sid in zip((a, b), raw_ids, strict=True):
 			stored = getattr(sessions, "hash_sid", lambda x: x)(sid)
 			stored_ids.append(stored)
 			(
 				frappe.qb.into(table)
 				.columns(table.sid, table.user, table.status, table.lastupdate, table.sessiondata)
-				.insert((stored, agent, "Active", now, "{}"))
+				.insert((stored, fixture_user, "Active", now, "{}"))
 			).run()
 		act(a, raw_ids[0])
 		expect_denied(lambda: devices.enroll(device_id, "iOS"))
@@ -167,7 +168,69 @@ def run():
 			act(a, raw_ids[0])
 			assert devices.revoke(device_id)["ok"]
 			assert not frappe.db.exists(dt, policy.device_key(device_id))
-		print("wake scope, encrypted session, rotation, owner revoke, reroute, logout and exact claim/release PASS")
+		# Use a new active enrolled session; all side effects stay inside this
+		# transaction or are mocked at the media and provider boundaries.
+		with ExitStack() as stack:
+			stack.enter_context(patch.dict(frappe.conf, {
+				"onechat_native_wake_auth_pilot": True,
+				"onechat_native_offer_pilot": True,
+				"onechat_native_wake_claim_pilot": True,
+				"onechat_voice_browser_stun": ["stun:synthetic.invalid:3478"],
+			}))
+			(
+				frappe.qb.into(table)
+				.columns(table.sid, table.user, table.status, table.lastupdate, table.sessiondata)
+				.insert((stored_ids[0], a, "Active", now, "{}"))
+			).run()
+			act(a, raw_ids[0])
+			ready_device = devices.enroll(device_id, "iOS")["credential"]
+			act("Guest", credential=ready_device)
+			reservation = devices.claim_offer(name, devices.prepare_claim(name).json["proof"]).json[
+				"reservation_token"
+			]
+			sdp = (
+				"v=0\r\nm=audio 9 UDP/TLS/RTP/SAVPF 111\r\n"
+				"a=fingerprint:sha-256 00:01\r\na=candidate:synthetic\r\n"
+			)
+			assert devices.connect_claim(name, reservation, sdp).json == {"ok": False}
+			stack.enter_context(patch.dict(frappe.conf, {"onechat_native_background_media_pilot": True}))
+			stack.enter_context(patch("onechat.calling.flow_assignment.schedule"))
+			provider = stack.enter_context(patch.object(agent, "send"))
+			cleanup = stack.enter_context(patch.object(agent, "close_media"))
+			media = stack.enter_context(patch.object(agent, "control", side_effect=lambda doc, op, *_: {
+				"agent_offer": {"sdp": sdp}, "resume": {"ok": True}, "status": {"held": False},
+			}[op]))
+			# Media calls cannot be made using another enrolled device, a
+			# different browser lease, or an unprepared media description.
+			act("Guest", credential=second_device)
+			assert devices.ice_for_claim(name, reservation).json == {"ok": False}
+			assert devices.connect_claim(name, reservation, sdp).json == {"ok": False}
+			act("Guest", credential=ready_device)
+			assert devices.connect_claim(name, reservation, "bad SDP").json == {"ok": False}
+			assert devices.connect_claim(name, "a" * 90, sdp).json == {"ok": False}
+			media.assert_not_called()
+			ice = devices.ice_for_claim(name, reservation)
+			assert ice.json == {"ok": True, "ice": [{"urls": ["stun:synthetic.invalid:3478"]}]}
+			assert ice.headers["Cache-Control"] == "no-store"
+			assert devices.connect_claim(name, reservation, sdp).json == {"ok": True, "sdp": sdp}
+			assert devices.connect_claim(name, reservation, sdp).json == {"ok": False}
+			assert [call.args[1] for call in media.call_args_list] == ["agent_offer", "resume", "status"]
+			provider.assert_not_called()
+			assert frappe.session.user == "Guest"
+			assert frappe.db.get_value(ledger.CALL, name, ["status", "agent"]) == ("Connected", a)
+			act("Guest", credential=second_device)
+			assert devices.native_media_heartbeat(name).json == {"ok": False}
+			assert devices.native_media_end(name).json == {"ok": False}
+			provider.assert_not_called()
+			act("Guest", credential=ready_device)
+			assert devices.native_media_heartbeat(name).json == {"ok": True, "status": "Connected"}
+			assert devices.native_media_end(name).json == {"ok": True, "status": "Completed"}
+			assert devices.native_media_end(name).json == {"ok": False}
+			provider.assert_called_once()
+			assert provider.call_args.args[-1] == "terminate"
+			cleanup.assert_called_once_with(name)
+			assert frappe.session.user == "Guest"
+		print("wake scope, encrypted session, rotation, owner revoke, reroute, logout, exact claim/release and scoped media PASS")
 	finally:
 		frappe.local.request = None
 		frappe.set_user("Administrator")
