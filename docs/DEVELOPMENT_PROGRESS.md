@@ -2249,3 +2249,11 @@ chat privacy and membership rules remain unchanged.
 Validation: 688 Python tests, 111 frontend tests, production frontend
 build, real-schema consent/adoption/abort fixture and focused three-peer
 WebRTC tone/sequence test passed. Real browser/device acceptance remains.
+
+### Native app inbound call admission pilot
+
+Added a default-off native offer/claim gate on a review branch. It reuses
+existing direct routing checks, the browser lease and lock order. Short-lived
+offer proofs bind to a site, cookie session, agent, device and route snapshot.
+Scope is prepared, provider-accepted, explicitly directed inbound calls.
+This is not yet the OS ringing, native audio or signed mobile release.
