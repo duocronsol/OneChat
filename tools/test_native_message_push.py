@@ -23,7 +23,9 @@ class NativeMessagePushTest(unittest.TestCase):
 		self.frappe.session = NS(user="synthetic-agent", sid="test-cookie")
 		self.frappe.request = NS(cookies={"sid": "test-cookie"})
 		self.frappe.sessions = NS(
-			hash_sid=lambda value: "hashed-" + value, get_expired_threshold=lambda: "cutoff"
+			hash_sid=lambda value: "hashed-" + value,
+			get_expired_threshold=lambda: "cutoff",
+			get_expiry_in_seconds=lambda value: int(value),
 		)
 		self.frappe.db.get_value.return_value = NS(sessiondata="{}")
 		self.requests = MagicMock()
@@ -31,7 +33,11 @@ class NativeMessagePushTest(unittest.TestCase):
 		self.client.post.return_value = NS(status_code=200, json=lambda: {"data": {"status": "ok"}})
 		fake = {
 			"frappe": self.frappe,
-			"frappe.utils": NS(add_to_date=lambda now, **kwargs: now, now_datetime=lambda: "now"),
+			"frappe.utils": NS(
+				add_to_date=lambda now, **kwargs: now,
+				now_datetime=lambda: "now",
+				time_diff_in_seconds=lambda now, updated: 600,
+			),
 			"frappe.utils.password": NS(encrypt=lambda value: value, decrypt=lambda value: value),
 			"onechat.workspace": NS(
 				push_devices=NS(DOCTYPE="OneChat Push Device", MAX_DEVICES=8, guard=MagicMock())
@@ -78,9 +84,10 @@ class NativeMessagePushTest(unittest.TestCase):
 			{
 				"sid": "hashed-test-cookie",
 				"user": "synthetic-agent",
+				"status": "Active",
 				"lastupdate": [">", "cutoff"],
 			},
-			["sessiondata"],
+			["sessiondata", "lastupdate"],
 			as_dict=True,
 		)
 		self.frappe.db.get_value.return_value = NS(sessiondata="{}")
@@ -123,6 +130,16 @@ class NativeMessagePushTest(unittest.TestCase):
 			for_update=True,
 		)
 		self.frappe.db.delete.assert_not_called()
+
+	def test_old_frappe_session_literals_and_custom_timeout(self):
+		del self.frappe.sessions.hash_sid
+		self.assertEqual(self.mod.session_id(), "test-cookie")
+		self.frappe.db.get_value.return_value = NS(sessiondata="{'user': 'synthetic-agent'}")
+		self.assertTrue(self.mod.live_session("synthetic-agent", "test-cookie"))
+		self.frappe.db.get_value.return_value = NS(sessiondata="{'session_expiry': '60'}", lastupdate="past")
+		self.assertFalse(self.mod.live_session("synthetic-agent", "test-cookie"))
+		self.frappe.db.get_value.return_value = NS(sessiondata="{'impersonated_by': 'admin'}")
+		self.assertFalse(self.mod.live_session("synthetic-agent", "test-cookie"))
 
 	def test_provider_invalid_token_is_terminal(self):
 		self.client.post.return_value.json = lambda: {

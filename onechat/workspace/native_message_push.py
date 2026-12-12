@@ -1,5 +1,6 @@
 """OneChat native message notifications, opt-in and first-party beta only."""
 
+import ast
 import hashlib
 import json
 import re
@@ -8,7 +9,7 @@ from datetime import datetime, timezone
 import frappe
 import requests
 from frappe import sessions
-from frappe.utils import add_to_date, now_datetime
+from frappe.utils import add_to_date, now_datetime, time_diff_in_seconds
 from frappe.utils.password import decrypt, encrypt
 
 from onechat.workspace import push_devices
@@ -43,27 +44,47 @@ def session_id():
 	return getattr(sessions, "hash_sid", lambda value: value)(sid)
 
 
+def session_details(raw):
+	if not isinstance(raw, str) or len(raw) > 16384:
+		return None
+	try:
+		return json.loads(raw)
+	except ValueError:
+		# Older supported Frappe builds persist the session dict as a
+		# Python literal. Never evaluate it as general Python code.
+		return ast.literal_eval(raw)
+
+
 def live_session(user, stored_sid):
 	if not isinstance(stored_sid, str) or not stored_sid or stored_sid == "Guest":
 		return False
 	record = frappe.db.get_value(
 		"Sessions",
-		{"sid": stored_sid, "user": user, "lastupdate": [">", sessions.get_expired_threshold()]},
-		["sessiondata"],
+		{
+			"sid": stored_sid,
+			"user": user,
+			"status": "Active",
+			"lastupdate": [">", sessions.get_expired_threshold()],
+		},
+		["sessiondata", "lastupdate"],
 		as_dict=True,
 	)
 	if not record:
 		return False
 	try:
-		details = json.loads(record.sessiondata or "{}")
+		details = session_details(record.sessiondata or "{}")
 		if not isinstance(details, dict) or details.get("audit_user") or details.get("impersonated_by"):
+			return False
+		if details.get("session_expiry") and time_diff_in_seconds(
+			now_datetime(), record.lastupdate
+		) > sessions.get_expiry_in_seconds(details["session_expiry"]):
 			return False
 		until = details.get("session_end")
 		if not until:
 			return True
 		end = datetime.fromisoformat(until)
 		return end.tzinfo is not None and end > datetime.now(timezone.utc)
-	except (TypeError, ValueError):
+	except (TypeError, ValueError, SyntaxError, RecursionError):
 		return False
 
 

@@ -39,7 +39,7 @@ default and does not publish or activate provider credentials.
 
 Use a disposable test account and two synthetic assigned/unassigned users.
 Run `python -m unittest tools.test_native_message_push` for transport checks
-and the existing push outbox site check against an isolated migrated site.
+and run `tools/check_native_message_push_site.py` plus the existing push outbox site check against the isolated migrated acceptance site.
 Then run authenticated enrollment/revocation and lock-screen message delivery
 from separate iOS/Android devices. Test logout, reassignment, revoked devices,
 quiet hours, and a browser Web Push regression. If a test fails, leave the
