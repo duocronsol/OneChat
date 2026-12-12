@@ -1,0 +1,71 @@
+{
+ "doctype": "DocType",
+ "name": "OneChat Native Call Device",
+ "module": "OneChat",
+ "engine": "InnoDB",
+ "autoname": "field:device_key",
+ "naming_rule": "By fieldname",
+ "fields": [
+  {
+   "fieldname": "device_key",
+   "fieldtype": "Data",
+   "label": "Device Key",
+   "reqd": 1,
+   "unique": 1
+  },
+  {
+   "fieldname": "user",
+   "fieldtype": "Link",
+   "options": "User",
+   "label": "User",
+   "reqd": 1,
+   "search_index": 1
+  },
+  {
+   "fieldname": "platform",
+   "fieldtype": "Select",
+   "options": "iOS\nAndroid",
+   "label": "Platform",
+   "reqd": 1
+  },
+  {
+   "fieldname": "secret_digest",
+   "fieldtype": "Data",
+   "label": "Secret Digest",
+   "reqd": 1,
+   "hidden": 1
+  },
+  {
+   "fieldname": "session_ref",
+   "fieldtype": "Long Text",
+   "label": "Encrypted Session Reference",
+   "reqd": 1,
+   "hidden": 1
+  },
+  {
+   "fieldname": "expires_at",
+   "fieldtype": "Datetime",
+   "label": "Expires At",
+   "reqd": 1,
+   "search_index": 1
+  }
+ ],
+ "field_order": [
+  "device_key",
+  "user",
+  "platform",
+  "secret_digest",
+  "session_ref",
+  "expires_at"
+ ],
+ "permissions": [],
+ "track_changes": 0,
+ "allow_rename": 0,
+ "creation": "2026-12-12 00:00:00.000000",
+ "modified": "2026-12-12 00:00:00.000000",
+ "modified_by": "Administrator",
+ "owner": "Administrator",
+ "sort_field": "modified",
+ "sort_order": "DESC",
+ "index_web_pages_for_search": 0
+}
