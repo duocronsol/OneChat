@@ -10,7 +10,8 @@
   "user",
   "encrypted_subscription",
   "expires_at",
-  "automatic_alerts"
+  "automatic_alerts",
+  "transport"
  ],
  "fields": [
   {
@@ -47,6 +48,14 @@
    "fieldtype": "Check",
    "label": "Automatic alerts",
    "default": "0"
+  },
+  {
+   "fieldname": "transport",
+   "fieldtype": "Select",
+   "label": "Transport",
+   "options": "Web\nExpo",
+   "default": "Web",
+   "hidden": 1
   }
  ],
  "permissions": [],

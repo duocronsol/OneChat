@@ -2249,3 +2249,12 @@ chat privacy and membership rules remain unchanged.
 Validation: 688 Python tests, 111 frontend tests, production frontend
 build, real-schema consent/adoption/abort fixture and focused three-peer
 WebRTC tone/sequence test passed. Real browser/device acceptance remains.
+
+### Native app message alert beta
+
+Added a default-off, first-party Expo message transport on a review branch.
+The existing Web Push outbox still owns eligibility and deduplication. Native
+enrollment requires the current live same-origin cookie session; storage is
+encrypted and revocation is owner scoped. Local mocked sender/session tests
+passed. No bench migration, provider delivery, production activation, signed
+mobile build, or native call ringing is claimed.
