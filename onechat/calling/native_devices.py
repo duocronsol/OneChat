@@ -363,3 +363,35 @@ def native_media_end(offer_id: str):
 	hangup_locked(doc)
 	doc.save(ignore_permissions=True)
 	return native_media_response(ok=True, status=doc.status)
+
+
+@frappe.whitelist(allow_guest=True, methods=["POST"])
+def native_media_set_hold(offer_id: str, hold: bool):
+	"""Hold or resume the enrolled phone's one native leg, not a browser leg."""
+	from onechat.calling import inbound_switch
+	from onechat.calling.signaling import SignalError
+
+	if frappe.conf.get("onechat_native_background_hold_pilot") is not True or type(hold) is not bool:
+		return native_media_response()
+	doc = owned_media(offer_id)
+	if (
+		not doc or not ledger.account_enabled(doc.account)
+		or doc.get("attended_phase") in ("offered", "preparing", "commit", "abort")
+	):
+		return native_media_response()
+	desired = "Held" if hold else "Connected"
+	if not hold:
+		# This native pilot owns only one inbound audio leg. Leave the existing
+		# multi-leg browser switch to manage paired conversations.
+		others = [row[0] for row in inbound_switch.active(doc.agent) if row[0] != doc.name]
+		if others or inbound_switch.other_conflict(doc.agent, doc.name, now_datetime()):
+			return native_media_response()
+	try:
+		inbound_switch.confirmed_hold(doc, "hold" if hold else "resume")
+	except SignalError:
+		return native_media_response()
+	if doc.status != desired:
+		doc.status = desired
+		doc.agent_seen_at = now_datetime()
+		doc.save(ignore_permissions=True)
+	return native_media_response(ok=True, status=desired)
