@@ -39,6 +39,7 @@ import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { Button, FormControl, call } from 'frappe-ui'
 import InternalConversationRow from '@/components/Inbox/InternalConversationRow.vue'
 import { displayedTeams, mergeTeamPage, teamCursor, teamScope } from '@/utils/teamSurface'
+import { useSocket } from '@/data/socket'
 import { translate as __ } from '@/translation'
 
 const modes=[{value:'all',label:'All teams'},{value:'channels',label:'Channels'},{value:'mentions',label:'@Mentions'}]
@@ -50,7 +51,7 @@ const activeKinds=computed(()=>teamScope(filter.value,query.value).kinds)
 const busy=computed(()=>activeKinds.value.some(kind=>sections[kind].loading))
 const failed=computed(()=>activeKinds.value.some(kind=>sections[kind].failed))
 const moreKinds=computed(()=>activeKinds.value.filter(kind=>sections[kind].next))
-let generation=0, timer
+let generation=0, timer, socket
 function state(){return {rows:[],next:null,loading:false,failed:false}}
 async function load(kind,version,more=false){
   const scope=teamScope(filter.value,query.value)
@@ -74,6 +75,11 @@ function restart(){
 }
 function refreshVisible(){if(document.visibilityState==='visible')restart()}
 watch([filter,query],restart,{immediate:true,flush:'sync'})
-onMounted(()=>document.addEventListener('visibilitychange',refreshVisible))
-onBeforeUnmount(()=>{++generation;clearTimeout(timer);document.removeEventListener('visibilitychange',refreshVisible)})
+onMounted(()=>{
+  document.addEventListener('visibilitychange',refreshVisible)
+  socket=useSocket()
+  socket.on('onechat_internal_access_changed',restart)
+  socket.on('connect',refreshVisible)
+})
+onBeforeUnmount(()=>{++generation;clearTimeout(timer);socket?.off('onechat_internal_access_changed',restart);socket?.off('connect',refreshVisible);document.removeEventListener('visibilitychange',refreshVisible)})
 </script>
