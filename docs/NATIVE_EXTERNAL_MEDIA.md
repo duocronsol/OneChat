@@ -1,0 +1,7 @@
+# Native external media pilot
+
+Default-off site flag: `onechat_native_external_media`. Requires the existing OneChat role, contact visibility, allowed account, message permission, WhatsApp reply window and consent checks. New send endpoint accepts validated PDF/PNG/JPEG/M4A/MP3 content only, and stores it as a private File. It uses the existing provider media upload and message submission flow. Audio has no caption; send text separately. A best-effort Redis nonce fence prevents same-attempt retries for one day; it is not a durable exactly-once guarantee. No automatic retry after an uncertain provider response.
+
+Read endpoint accepts only a visible contact and scoped message ID, then finds an actual File tied to that contact/message. It checks File read permission and bounded content. It never dereferences caller-supplied URLs or retrieves arbitrary remote provider media. Unsupported, remote-only, unlinked and large files remain in the existing workspace viewer. No public File URL or storage path is returned.
+
+Before activating: migrate the companion backend to an isolated site, verify two differently scoped agents, private storage and deletion, file permission, account hiding, 24-hour reply window and consent, wrong-account quoted reply, duplicate nonce, invalid content and no provider activity when disabled. Verify real private provider upload with sandbox recipient, provider acknowledgement and receiving file in both native app platforms. Existing live sites are not modified by this source change.
