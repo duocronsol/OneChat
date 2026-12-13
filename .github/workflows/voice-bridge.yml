@@ -1,0 +1,27 @@
+name: Voice bridge regression
+
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/voice-bridge.yml'
+      - 'services/voice/**'
+      - 'onechat/calling/agent.py'
+      - 'onechat/calling/native_devices.py'
+
+permissions:
+  contents: read
+
+jobs:
+  synthetic-bridge:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: services/voice/go.mod
+          cache-dependency-path: services/voice/go.sum
+      # These tests use local WebRTC peers and generated RTP, not credentials,
+      # customer traffic, external signalling services, or recording hardware.
+      - run: go test ./service -run 'Test(RTPContinuity|AuthenticatedBidirectionalBridge|NativeOutboundBridge)$' -count=1 -v -timeout=90s
+        working-directory: services/voice

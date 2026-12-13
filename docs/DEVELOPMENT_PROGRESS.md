@@ -2258,3 +2258,8 @@ enrollment requires the current live same-origin cookie session; storage is
 encrypted and revocation is owner scoped. Local mocked sender/session tests
 passed. No bench migration, provider delivery, production activation, signed
 mobile build, or native call ringing is claimed.
+
+
+### Integrated mobile QA branch
+
+This branch combines the isolated native message alert transport with device-bound direct inbound call admission. Both default to off. Foreground handset code is reviewed in onechat-mobile PR #3; neither native lock-screen app behavior nor physical handset audio is established by merging these server slices.

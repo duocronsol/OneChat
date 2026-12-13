@@ -165,6 +165,40 @@ def start(extension:str,nonce:str,token:str,held_kind=None,held_name=None):
     return projection(doc,user)
 
 @frappe.whitelist(methods=["POST"])
+def start_native(extension: str, nonce: str, token: str):
+    """Phone-only entrypoint: never fall back to unanchored browser media."""
+    if frappe.conf.get("onechat_native_internal_foreground_pilot") is not True:
+        calls._deny()
+    user = actor()
+    token_digest(token)
+    result = calls.create(user, extension, nonce, require_anchor=True)
+    doc, role = locked(result["name"], user)
+    if role != "caller" or not getattr(doc, "anchored", 0):
+        calls._deny()
+    if doc.status in state.ACTIVE:
+        claim(doc, role, token, create=True)
+        doc.save(ignore_permissions=True)
+        notice(doc)
+    return projection(doc, user)
+
+
+@frappe.whitelist(methods=["POST"])
+def close_native(nonce: str, token: str):
+    """End a caller-owned attempt even if the native start response was lost."""
+    import hashlib
+
+    user = actor()
+    if not isinstance(nonce, str) or not calls.NONCE.fullmatch(nonce):
+        calls._deny()
+    token_digest(token)
+    name = hashlib.sha256(f"{user}\n{nonce}".encode()).hexdigest()
+    doc, role = locked(name, user)
+    if role != "caller" or not getattr(doc, "anchored", 0):
+        calls._deny()
+    return action(name, token, "cancel" if doc.status == "Ringing" else "hangup")
+
+
+@frappe.whitelist(methods=["POST"])
 def incoming():
     user=actor()
     rows=frappe.get_all(calls.DOCTYPE,filters={"callee":user,"status":"Ringing","deadline":[">",now_datetime()]},
