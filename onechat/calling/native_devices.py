@@ -65,7 +65,7 @@ def enroll(device_id: str, platform: str):
 	}
 	if previous:
 		# A new enrollment must not inherit provider routing from the old one.
-		for field in ("ios_voip_token_ref", "ios_voip_token_digest"):
+		for field in ("ios_voip_token_ref", "ios_voip_token_digest", "android_fcm_token_ref", "android_fcm_token_digest"):
 			if frappe.db.has_column(DOCTYPE, field):
 				values[field] = None
 		frappe.db.set_value(DOCTYPE, key, values)
