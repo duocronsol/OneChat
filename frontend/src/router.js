@@ -18,6 +18,12 @@ const routes = [
     meta: { section: 'inbox', title: 'Conversations', fixed: true, internal: true },
   },
   {
+    path: '/groups',
+    name: 'Groups',
+    component: () => import('@/pages/Groups.vue'),
+    meta: { section: 'inbox', title: 'Groups', fixed: true, internal: true },
+  },
+  {
     path: '/calls',
     name: 'VoiceCalls',
     component: () => import('@/pages/VoiceCalls.vue'),
