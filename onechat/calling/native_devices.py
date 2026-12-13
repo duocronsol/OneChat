@@ -132,7 +132,9 @@ def check_offer(offer_id: str):
 	# May expire on the phone while the app is waking. No contact details,
 	# authenticated user identity or rights to claim are returned.
 	remaining = min(10, int((get_datetime(reservations.deadline(doc)) - now).total_seconds()))
-	return response(True, remaining) if remaining > 0 else response()
+	if remaining <= 0:
+		return response()
+	return response(True, remaining, hold_supported=frappe.conf.get("onechat_native_background_hold_pilot") is True)
 
 
 def admission_context(*, locking=False):
@@ -318,7 +320,10 @@ def connect_claim(offer_id: str, reservation_token: str, sdp: str):
 	doc, user, binding = pending
 	result = agent.connect_locked(doc, sdp, user, binding, native=True)
 	if result.get("sdp"):
-		return native_media_response(ok=True, sdp=result["sdp"])
+		return native_media_response(
+			ok=True, sdp=result["sdp"],
+			hold_supported=frappe.conf.get("onechat_native_background_hold_pilot") is True,
+		)
 	return native_media_response()
 
 
