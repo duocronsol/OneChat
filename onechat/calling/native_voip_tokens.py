@@ -68,7 +68,12 @@ def update_android(token: str, origin: str):
 
 def _update(token, origin, platform, pattern, token_column, digest_column):
 	canonical = pilot_origin(platform)
-	if not canonical or origin != canonical or not isinstance(token, str) or (token and not pattern.fullmatch(token)):
+	if (
+		not canonical
+		or origin != canonical
+		or not isinstance(token, str)
+		or (token and not pattern.fullmatch(token))
+	):
 		return native_devices.native_media_response()
 	ctx = native_devices.admission_context()
 	if not ctx:
@@ -86,7 +91,8 @@ def _update(token, origin, platform, pattern, token_column, digest_column):
 	token_digest = hashlib.sha256(token.encode()).hexdigest() if token else None
 	if row.get(digest_column) != token_digest or bool(row.get(token_column)) != bool(token):
 		frappe.db.set_value(
-			native_devices.DOCTYPE, key,
+			native_devices.DOCTYPE,
+			key,
 			{token_column: encrypt(token) if token else None, digest_column: token_digest},
 		)
 	return native_devices.native_media_response(ok=True)
@@ -108,7 +114,8 @@ def _delivery_target(offer_id, key, platform, pattern, token_column, digest_colu
 		return None
 	now = now_datetime()
 	row = frappe.db.get_value(
-		native_devices.DOCTYPE, key,
+		native_devices.DOCTYPE,
+		key,
 		["user", "platform", "expires_at", "session_ref", "secret_digest", digest_column, token_column],
 		as_dict=True,
 	)
@@ -122,7 +129,8 @@ def _delivery_target(offer_id, key, platform, pattern, token_column, digest_colu
 		return None
 	digest = row.get(digest_column)
 	if (
-		not isinstance(token, str) or not pattern.fullmatch(token)
+		not isinstance(token, str)
+		or not pattern.fullmatch(token)
 		or hashlib.sha256(token.encode()).hexdigest() != digest
 		or not valid_id(row.secret_digest)
 		or not direct_agent.registered(row.user, doc.account)
@@ -142,8 +150,13 @@ def _delivery_target(offer_id, key, platform, pattern, token_column, digest_colu
 		return {
 			"push_token": token,
 			"expires": expires,
-			"payload": {"onechat_transport": "native-call-v1", "origin": origin, "offer": offer_id,
-				"binding": binding, "expires": str(expires)},
+			"payload": {
+				"onechat_transport": "native-call-v1",
+				"origin": origin,
+				"offer": offer_id,
+				"binding": binding,
+				"expires": str(expires),
+			},
 		}
 	binding = hashlib.sha256(("onechat-ios-wake-v1:" + row.secret_digest).encode()).hexdigest()
 	scope = native_offers.scoped_offer([binding, origin], doc)
@@ -153,7 +166,13 @@ def _delivery_target(offer_id, key, platform, pattern, token_column, digest_colu
 		"expires": expires,
 		"payload": {
 			"aps": {},
-			"onechat": {"v": 1, "origin": origin, "uuid": identifier, "offer": offer_id,
-				"binding": binding, "expires": expires},
+			"onechat": {
+				"v": 1,
+				"origin": origin,
+				"uuid": identifier,
+				"offer": offer_id,
+				"binding": binding,
+				"expires": expires,
+			},
 		},
 	}
