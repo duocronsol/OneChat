@@ -41,7 +41,7 @@ class TestNativeBackgroundTransfer(TestCase):
 
 	def test_signal_ack_alone_does_not_transfer(self):
 		self.signal.side_effect = [{"ok": True}, {"caller": "connected", "agent": "connected", "outbound": False}]
-		self.assertEqual(self.result("agent-b"), {"ok": False})
+		self.assertEqual(self.result("agent-b"), {"ok": False, "ambiguous": True})
 		self.assertEqual(self.doc.agent, "agent-a")
 		self.doc.save.assert_not_called()
 		self.notice.assert_not_called()

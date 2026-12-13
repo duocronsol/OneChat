@@ -134,7 +134,10 @@ def check_offer(offer_id: str):
 	remaining = min(10, int((get_datetime(reservations.deadline(doc)) - now).total_seconds()))
 	if remaining <= 0:
 		return response()
-	return response(True, remaining, hold_supported=frappe.conf.get("onechat_native_background_hold_pilot") is True)
+	return response(
+		True, remaining, hold_supported=frappe.conf.get("onechat_native_background_hold_pilot") is True,
+		transfer_supported=frappe.conf.get("onechat_native_background_transfer_pilot") is True,
+	)
 
 
 def admission_context(*, locking=False):
@@ -323,6 +326,7 @@ def connect_claim(offer_id: str, reservation_token: str, sdp: str):
 		return native_media_response(
 			ok=True, sdp=result["sdp"],
 			hold_supported=frappe.conf.get("onechat_native_background_hold_pilot") is True,
+			transfer_supported=frappe.conf.get("onechat_native_background_transfer_pilot") is True,
 		)
 	return native_media_response()
 
@@ -438,7 +442,10 @@ def native_media_transfer(offer_id: str, target_user: str):
 		return native_media_response()
 	try:
 		transfer_locked(doc, target_user=target_user, confirm_detach=True)
-	except (frappe.PermissionError, frappe.ValidationError, SignalError):
+	except SignalError:
+		frappe.db.rollback()
+		return native_media_response(ok=False, ambiguous=True)
+	except (frappe.PermissionError, frappe.ValidationError):
 		frappe.db.rollback()
 		return native_media_response()
 	return native_media_response(ok=True, status="Queued")
