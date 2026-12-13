@@ -400,3 +400,45 @@ def native_media_set_hold(offer_id: str, hold: bool):
 		doc.agent_seen_at = now_datetime()
 		doc.save(ignore_permissions=True)
 	return native_media_response(ok=True, status=desired)
+
+
+def _native_transfer_leg(offer_id):
+	if frappe.conf.get("onechat_native_background_transfer_pilot") is not True:
+		return None
+	doc = owned_media(offer_id)
+	if (
+		not doc or not ledger.account_enabled(doc.account)
+		or doc.get("attended_phase") in ("offered", "preparing", "commit", "abort")
+	):
+		return None
+	return doc
+
+
+@frappe.whitelist(allow_guest=True, methods=["POST"])
+def native_media_transfer_targets(offer_id: str):
+	"""List only permitted direct agent destinations for this device's call."""
+	from onechat.calling.agent import allowed_transfer_agents
+
+	doc = _native_transfer_leg(offer_id)
+	if not doc:
+		return native_media_response()
+	return native_media_response(ok=True, agents=allowed_transfer_agents(doc)[:24])
+
+
+@frappe.whitelist(allow_guest=True, methods=["POST"])
+def native_media_transfer(offer_id: str, target_user: str):
+	"""Transfer a single device-owned leg to a currently authorized agent."""
+	from onechat.calling.agent import transfer_locked
+	from onechat.calling.signaling import SignalError
+
+	if not isinstance(target_user, str) or not 0 < len(target_user) <= 140:
+		return native_media_response()
+	doc = _native_transfer_leg(offer_id)
+	if not doc:
+		return native_media_response()
+	try:
+		transfer_locked(doc, target_user=target_user, confirm_detach=True)
+	except (frappe.PermissionError, frappe.ValidationError, SignalError):
+		frappe.db.rollback()
+		return native_media_response()
+	return native_media_response(ok=True, status="Queued")

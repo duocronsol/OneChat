@@ -361,9 +361,6 @@ def teams(name: str):
 
 @frappe.whitelist(methods=["POST"])
 def transfer(name: str, team: str = None, target_user: str = None, device_token: str | None = None):
-	from onechat.calling.ivr import team_allowed
-	from onechat.calling.notify import incoming
-
 	guard()
 	doc = lock(name)
 	require_visible(doc)
@@ -373,6 +370,16 @@ def transfer(name: str, team: str = None, target_user: str = None, device_token:
 		frappe.throw(_("You do not own this active call."), frappe.PermissionError)
 	from onechat.calling.inbound_switch import check_token
 	check_token(doc,device_token)
+	transfer_locked(doc, team=team, target_user=target_user)
+	return {"ok": True} if target_user else public(doc)
+
+
+def transfer_locked(doc, *, team=None, target_user=None, confirm_detach=False):
+	"""Reassign this already-authorized and locked provider leg."""
+	from onechat.calling.ivr import team_allowed
+	from onechat.calling.notify import incoming
+	from onechat.calling.signaling import SignalError
+
 	if getattr(doc,"attended_phase",None) in ("offered","preparing","commit","abort"):
 		frappe.throw(_("Finish or cancel the attended transfer first."),frappe.PermissionError)
 	if bool(team)==bool(target_user):
@@ -385,7 +392,14 @@ def transfer(name: str, team: str = None, target_user: str = None, device_token:
 			frappe.throw(_("Team is unavailable."))
 		if not has_transfer_target(doc, team):
 			frappe.throw(_("No other authorized agent in this team can receive the call."))
-	control(doc, "detach_agent")
+	detach = control(doc, "detach_agent")
+	if confirm_detach:
+		if not isinstance(detach, dict) or detach.get("ok") is not True:
+			raise SignalError("Native transfer was not confirmed.")
+		state = control(doc, "status")
+		if not (isinstance(state, dict) and state.get("agent") == "absent"
+			and state.get("caller") == "connected" and state.get("outbound") is False):
+			raise SignalError("Native transfer was not confirmed.")
 	doc.last_transfer_agent = doc.agent
 	doc.assign_on_connect = 0
 	doc.agent = None
@@ -399,7 +413,7 @@ def transfer(name: str, team: str = None, target_user: str = None, device_token:
 	reservations.set_deadline(doc, 120, now=doc.queue_since, source="Transfer")
 	doc.save(ignore_permissions=True)
 	incoming(doc)
-	return {"ok":True} if target_user else public(doc)
+
 
 def individual_transfer_allowed(doc,user):
     from onechat.calling.direct_agent import registered
@@ -415,6 +429,12 @@ def transfer_destinations(name:str):
     require_visible(doc)
     if doc.agent!=frappe.session.user or doc.status not in ("Connected","Held") or not account_enabled(doc.account):
         return {"agents":[],"teams":[]}
-    users=frappe.get_all("OneChat User",filters={"enabled":1,"availability":"Available"},fields=["user","full_name"],order_by="full_name asc",limit_page_length=200)
-    return {"agents":[{"user":r.user,"label":r.full_name or r.user} for r in users if individual_transfer_allowed(doc,r.user)],
-        "teams":transfer_choices(doc)}
+    return {"agents": allowed_transfer_agents(doc), "teams": transfer_choices(doc)}
+
+
+def allowed_transfer_agents(doc, *, limit=200):
+    users = frappe.get_all(
+        "OneChat User", filters={"enabled": 1, "availability": "Available"}, fields=["user", "full_name"],
+        order_by="full_name asc", limit_page_length=limit,
+    )
+    return [{"user": row.user, "label": row.full_name or row.user} for row in users if individual_transfer_allowed(doc, row.user)]
