@@ -98,17 +98,19 @@ def _update(token, origin, platform, pattern, token_column, digest_column):
 	return native_devices.native_media_response(ok=True)
 
 
-def delivery_target(offer_id, key):
+def delivery_target(offer_id, key, *, expected_epoch=None):
 	"""Return an exact eligible recipient and bounded call frame to trusted code."""
-	return _delivery_target(offer_id, key, "iOS", TOKEN, TOKEN_COLUMN, DIGEST_COLUMN)
+	return _delivery_target(offer_id, key, "iOS", TOKEN, TOKEN_COLUMN, DIGEST_COLUMN, expected_epoch)
 
 
-def delivery_target_android(offer_id, key):
+def delivery_target_android(offer_id, key, *, expected_epoch=None):
 	"""Return a short-lived, Firebase data-only frame to first-party code."""
-	return _delivery_target(offer_id, key, "Android", FCM_TOKEN, ANDROID_TOKEN_COLUMN, ANDROID_DIGEST_COLUMN)
+	return _delivery_target(
+		offer_id, key, "Android", FCM_TOKEN, ANDROID_TOKEN_COLUMN, ANDROID_DIGEST_COLUMN, expected_epoch
+	)
 
 
-def _delivery_target(offer_id, key, platform, pattern, token_column, digest_column):
+def _delivery_target(offer_id, key, platform, pattern, token_column, digest_column, expected_epoch):
 	origin = pilot_origin(platform)
 	if not origin or not valid_id(offer_id) or not valid_id(key):
 		return None
@@ -116,7 +118,16 @@ def _delivery_target(offer_id, key, platform, pattern, token_column, digest_colu
 	row = frappe.db.get_value(
 		native_devices.DOCTYPE,
 		key,
-		["user", "platform", "expires_at", "session_ref", "secret_digest", digest_column, token_column],
+		[
+			"user",
+			"platform",
+			"expires_at",
+			"session_ref",
+			"secret_digest",
+			"modified",
+			digest_column,
+			token_column,
+		],
 		as_dict=True,
 	)
 	if not row or row.platform != platform or row.expires_at <= now or not row.get(token_column):
@@ -141,6 +152,17 @@ def _delivery_target(offer_id, key, platform, pattern, token_column, digest_colu
 		or frappe.db.count(native_devices.DOCTYPE, {digest_column: digest, "expires_at": [">", now]}) != 1
 	):
 		return None
+	if expected_epoch is not None:
+		from onechat.calling.native_push_outbox import epoch_for
+
+		if not doc.get("prepared") or not valid_id(expected_epoch) or epoch_for(doc) != expected_epoch:
+			return None
+	common = {
+		"push_token": token,
+		"token_digest": digest,
+		"enrollment_digest": row.secret_digest,
+		"enrollment_modified": row.modified,
+	}
 	seconds = min(30, int((get_datetime(reservations.deadline(doc)) - now).total_seconds()))
 	if seconds < 2:
 		return None
@@ -148,7 +170,7 @@ def _delivery_target(offer_id, key, platform, pattern, token_column, digest_colu
 	if platform == "Android":
 		binding = hashlib.sha256(("onechat-android-telecom-v1:" + row.secret_digest).encode()).hexdigest()
 		return {
-			"push_token": token,
+			**common,
 			"expires": expires,
 			"payload": {
 				"onechat_transport": "native-call-v1",
@@ -162,7 +184,7 @@ def _delivery_target(offer_id, key, platform, pattern, token_column, digest_colu
 	scope = native_offers.scoped_offer([binding, origin], doc)
 	identifier = str(uuid.uuid5(uuid.NAMESPACE_URL, json.dumps(scope, separators=(",", ":"))))
 	return {
-		"push_token": token,
+		**common,
 		"expires": expires,
 		"payload": {
 			"aps": {},
@@ -176,3 +198,28 @@ def _delivery_target(offer_id, key, platform, pattern, token_column, digest_colu
 			},
 		},
 	}
+
+
+def retire(platform, key, target):
+	"""Act only on an explicit provider unregistration for this exact enrollment."""
+	if platform == "iOS":
+		token_col, digest_col = TOKEN_COLUMN, DIGEST_COLUMN
+	elif platform == "Android":
+		token_col, digest_col = ANDROID_TOKEN_COLUMN, ANDROID_DIGEST_COLUMN
+	else:
+		return
+	row = frappe.db.get_value(
+		native_devices.DOCTYPE,
+		key,
+		["platform", "secret_digest", "modified", digest_col],
+		as_dict=True,
+		for_update=True,
+	)
+	if (
+		row
+		and row.platform == platform
+		and row.secret_digest == target.get("enrollment_digest")
+		and row.modified == target.get("enrollment_modified")
+		and row.get(digest_col) == target.get("token_digest")
+	):
+		frappe.db.set_value(native_devices.DOCTYPE, key, {token_col: None, digest_col: None})
