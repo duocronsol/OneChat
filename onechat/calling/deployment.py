@@ -21,6 +21,13 @@ def check():
 
 def after_sync():
     try:
+        from onechat.workspace.mobile_oauth import ensure as ensure_mobile_oauth
+        if not ensure_mobile_oauth():
+            print("OneChat Mobile: public client provisioning unavailable; check OAuth configuration.")
+    except Exception:
+        print("OneChat Mobile: public client provisioning unavailable.")
+
+    try:
         from onechat.calling.extensions import ensure_all
         ensure_all()
     except Exception:
