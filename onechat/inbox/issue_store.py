@@ -39,10 +39,10 @@ def read(name,user,lock=False):
     if not allowed(row,user):deny()
     return row
 
-def list_issues(user,limit=30,start=0,status=None):
+def list_issues(user,limit=30,start=0,status=None,verified_only=False):
     if not enabled_agent(user):deny()
     limit=min(100,max(1,int(limit)));start=max(0,min(5000,int(start)))
-    filters={}
+    filters={"issue_access_state":"Verified"} if verified_only else {}
     if not session.is_admin(user):
         filters.update(assigned_to=user,issue_access_state="Verified")
     hidden=set(numbers.hidden(user))|accounts.blocked(user)
@@ -135,6 +135,7 @@ def route_message(message_name,*,explicit=None,new=False):
     lock_contact(msg.whatsapp_contact,msg.whatsapp_account)
     current=frappe.db.get_value(MESSAGE,message_name,list(msg.keys()),as_dict=True,for_update=True)
     if not current or (current.whatsapp_contact,current.whatsapp_account)!=(msg.whatsapp_contact,msg.whatsapp_account):deny()
+    if current.issue_route_state=="Control":return {"action":"hold","reason":"control_message"}
     if current.issue_conversation:
         if current.issue_route_state!="Linked":return {"action":"hold","reason":"historical_review"}
         return {"action":"route","issue":current.issue_conversation,"reason":"already_linked"}
@@ -157,9 +158,9 @@ def route_message(message_name,*,explicit=None,new=False):
     key=decision.issue
     if decision.action=="create":
         key=create(msg.whatsapp_contact,msg.whatsapp_account,"New conversation",previous=decision.previous).name
-    row=frappe.db.get_value(ISSUE,key,["issue_unread_count","issue_last_message_at"],as_dict=True,for_update=True)
+    row=frappe.db.get_value(ISSUE,key,["issue_unread_count","issue_last_message_at","incoming_count"],as_dict=True,for_update=True)
     frappe.db.set_value(MESSAGE,message_name,{"issue_conversation":key,"issue_route_state":"Linked"},update_modified=False)
-    frappe.db.set_value(ISSUE,key,{"issue_unread_count":int(row.issue_unread_count or 0)+1,
+    frappe.db.set_value(ISSUE,key,{"issue_unread_count":int(row.issue_unread_count or 0)+1,"incoming_count":int(row.incoming_count or 0)+1,
         "issue_last_message_at":max(get_datetime(row.issue_last_message_at),get_datetime(msg.creation)) if row.issue_last_message_at else msg.creation},update_modified=False)
     return {"action":decision.action,"issue":key,"reason":decision.reason}
 

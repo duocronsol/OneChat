@@ -61,7 +61,7 @@ def _stage():
         if not messages:break
         for row in messages:
             cursor=row.name
-            if row.issue_route_state=="Linked" or row.issue_conversation:
+            if row.issue_route_state in ("Linked","Control") or row.issue_conversation:
                 counts["preserved"]+=1
                 continue
             result=historical_issue(row.whatsapp_contact,row.whatsapp_account,get_datetime(row.creation),by_contact[row.whatsapp_contact])

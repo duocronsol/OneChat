@@ -539,7 +539,7 @@
    "fieldname": "issue_route_state",
    "fieldtype": "Select",
    "label": "Issue Route State",
-   "options": "Unrouted\nLinked\nReview",
+   "options": "Unrouted\nLinked\nReview\nControl",
    "default": "Unrouted",
    "read_only": 1,
    "no_copy": 1,

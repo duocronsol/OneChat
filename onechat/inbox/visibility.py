@@ -85,8 +85,9 @@ def criterion(table, user=None):
 
 
 def shown(table, user=None):
+	from onechat.inbox.issue_security import legacy_criterion
 	condition = None
-	for part in (criterion(table, user), numbers.contact_condition(table, user)):
+	for part in (criterion(table, user), numbers.contact_condition(table, user),legacy_criterion(table)):
 		if part is not None:
 			condition = part if condition is None else condition & part
 	return condition
@@ -113,6 +114,8 @@ def allowed(row, user=None, teams=None):
 
 
 def can_see(contact, user=None):
+	from onechat.inbox.issue_security import managed
+	if managed(contact):return False
 	row = frappe.db.get_value(CONTACT, contact, ["assigned_to", "team", "whatsapp_account"], as_dict=True)
 	return allowed(row, user)
 
@@ -160,47 +163,58 @@ def sql_condition(user):
 
 def contact_query(user=None):
 	user = user or frappe.session.user
-	return " and ".join(part for part in (sql_condition(user), numbers.contact_sql(user)) if part)
+	from onechat.inbox.issue_security import legacy_sql
+	return " and ".join(part for part in (sql_condition(user), numbers.contact_sql(user),legacy_sql("`tabOneChat Contact`.name")) if part)
 
 
 def message_query(user=None):
 	user = user or frappe.session.user
 	if not can_use_app(user):
 		return "1=0"
-	condition = contact_query(user)
+	condition = " and ".join(part for part in (sql_condition(user),numbers.contact_sql(user)) if part)
 	parts = []
 	if condition:
 		parts.append(f"`tabOneChat Message`.whatsapp_contact in (select `tab{CONTACT}`.name from `tab{CONTACT}` where {condition})")
 	blocked = accounts.blocked(user)
 	if blocked:
 		parts.append(numbers.excluded_sql("OneChat Message","whatsapp_account",sorted(blocked)))
-	return " and ".join(parts)
+	from onechat.inbox.issue_security import message_sql
+	return message_sql(user," and ".join(parts))
 
 
 def note_query(user=None):
 	user = user or frappe.session.user
 	if not can_use_app(user):
 		return "1=0"
-	condition = contact_query(user)
+	condition = " and ".join(part for part in (sql_condition(user),numbers.contact_sql(user)) if part)
+	from onechat.inbox.issue_security import note_sql
 	if not condition:
-		return ""
-	return (
+		return note_sql(user,"")
+	return note_sql(user,(
 		f"(ifnull(`tabOneChat Note`.reference_doctype, '') != {frappe.db.escape(CONTACT)}"
 		f" or `tabOneChat Note`.reference_docname in (select `tab{CONTACT}`.name from `tab{CONTACT}` where {condition}))"
-	)
+	))
 
 
 def contact_permission(doc, ptype=None, user=None, debug=False):
-	return allowed(doc,user)
+	from onechat.inbox.issue_security import managed
+	return not managed(doc.name) and allowed(doc,user)
 
 
 def message_permission(doc, ptype=None, user=None, debug=False):
 	user = user or frappe.session.user
+	from onechat.inbox.issue_security import message_scope
+	scope=message_scope(doc,user,ptype)
+	if scope is not None:return scope
 	return bool(can_use_app(user) and accounts.can_use(doc.get("whatsapp_account"),user)
 		and (not doc.get("whatsapp_contact") or recipient(doc.whatsapp_contact,user)))
 
 
 def note_permission(doc, ptype=None, user=None, debug=False):
+	user = user or frappe.session.user
+	from onechat.inbox.issue_security import note_scope
+	scope=note_scope(doc,user,ptype)
+	if scope is not None:return scope
 	return bool(can_use_app(user) and (doc.get("reference_doctype") != CONTACT
 		or recipient(doc.reference_docname,user)))
 
@@ -229,6 +243,8 @@ def app_users():
 
 
 def audience(contact):
+	from onechat.inbox.issue_security import managed
+	if managed(contact):return [],app_users()
 	from onechat.workspace.session import can_read
 	row = frappe.db.get_value(CONTACT, contact, ["assigned_to", "team", "whatsapp_account"], as_dict=True)
 	memberships = {}

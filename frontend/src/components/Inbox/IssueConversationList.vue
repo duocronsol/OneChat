@@ -3,7 +3,7 @@
     <div class="space-y-2 border-b px-3 py-3">
       <div class="flex items-center gap-2">
         <h2 class="flex-1 text-lg font-semibold text-ink-gray-9">{{ __('Conversations') }}</h2>
-        <Button variant="ghost" icon="lucide-plus" :tooltip="__('New conversation')" @click="emit('new')"/>
+        <Button v-if="allowNew" variant="ghost" icon="lucide-plus" :tooltip="__('New conversation')" @click="emit('new')"/>
       </div>
       <FormControl v-model="query" type="search" :placeholder="__('Find a customer or issue')"/>
       <div class="flex items-center gap-1" role="group" :aria-label="__('Conversation status')">
@@ -33,6 +33,7 @@
           </div>
         </div>
       </button>
+      <Button v-if="hasMore && !loading" class="mx-auto mt-3" variant="subtle" :label="__('Load more')" @click="emit('more')"/>
     </div>
   </section>
 </template>
@@ -42,8 +43,8 @@ import {Avatar,Badge,Button,FormControl} from 'frappe-ui'
 import {shortTime,countLabel} from '@/utils/format'
 import {translate as __} from '@/translation'
 import {filterIssueRows} from '@/utils/issueList'
-const props=defineProps({rows:{type:Array,default:()=>[]},selected:String,loading:Boolean})
-const emit=defineEmits(['select','new','filter'])
+const props=defineProps({rows:{type:Array,default:()=>[]},selected:String,loading:Boolean,allowNew:Boolean,hasMore:Boolean})
+const emit=defineEmits(['select','new','filter','more'])
 const query=ref(''),status=ref('Open')
 const tabs=[{value:'Open',label:'Open'},{value:'Pending',label:'Pending'},{value:'Resolved',label:'Resolved'}]
 const visibleRows=computed(()=>filterIssueRows(props.rows,query.value,status.value))

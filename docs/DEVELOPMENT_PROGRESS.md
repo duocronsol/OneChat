@@ -2298,3 +2298,17 @@ candidates needing ownership review and 64 unmatched. No production
 conversation data changed. Remaining integration/cutover requirements are
 explicit in docs/CONVERSATION_CENTRIC_ROADMAP.md. Do not merge/activate the
 new issue writers before retiring contact-level message and file readers.
+
+### Conversation-centric access and transport adapters (2026-12-15)
+Built schema-aware Frappe issue/message/note/File permission queries and
+document checks, legacy managed-contact fences, new-share prevention,
+existing-share/public-file inventory, read-only scoped workspace RPCs and
+responsive history page. Added paginated customer selection with stale
+choice invalidation and a private inbound routing adapter producing
+WhatsApp menu intents, control callback isolation and reaction scope.
+No provider effects or live issue writer activation. Existing document
+shares/public URLs and all remaining old APIs must be reviewed before
+cutover. Disposable DB tests passed for cross-owner and cross-account
+denial, legacy fencing, uploader denial, reassignment, paging and callback
+replay; previous legacy security fixture suite also passed. 728 Python
+tests in 60 suites, 121 frontend tests and production build passed.
