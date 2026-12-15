@@ -2249,3 +2249,24 @@ chat privacy and membership rules remain unchanged.
 Validation: 688 Python tests, 111 frontend tests, production frontend
 build, real-schema consent/adoption/abort fixture and focused three-peer
 WebRTC tone/sequence test passed. Real browser/device acceptance remains.
+
+### 2026-12-15 — live call P0 regressions
+Portal testing showed that the legacy Send WhatsApp call invitation action
+sent a plain CTA without correlation, unlike the newer direct invitation
+dialog. It now delegates to the tracked service for the sending agent,
+with the same account, consent, message window, registration, expiry and
+recipient checks; failed sends do not stop the flow. The action is hidden
+if tracking is unavailable. Call journey records safe routing outcomes
+(no correlation payload, rejected correlation, unavailable destination,
+direct agent/team, flow, and timeout fallback); no customer identifiers
+or tokens are added.
+
+Actual production internal calls encountered MariaDB locking conflicts in
+incoming, ICE and polling. Ringing discovery is now a read-only snapshot
+with membership checks and deadline checks. Mutating RPCs retry bounded
+database-only preflight conflicts on a fresh transaction, before any
+external media effects. Shared coordinator helpers do not roll back
+callers' transactions. No server isolation settings changed. Disposable
+MariaDB reproduced error 1020 and exercised the actual retry boundary.
+689 Python tests, transfer/waiting/conversion DB fixtures passed.
+Live user-to-user audio and provider callback acceptance remain required.

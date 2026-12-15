@@ -246,6 +246,7 @@ def wait_then_fallback(name):
                 from onechat.calling.reservations import set_deadline
                 from onechat.calling.notify import incoming
                 doc.queue_user=None;doc.queue_team=team;doc.queue_since=now_datetime()
+                doc.invitation_outcome="Agent timeout; fallback team"
                 set_deadline(doc,30,now=doc.queue_since,source="Invitation")
                 doc.save(ignore_permissions=True);incoming(doc);schedule(doc,name)
                 frappe.db.commit();continue
@@ -253,10 +254,12 @@ def wait_then_fallback(name):
         doc.queue_user=None;doc.queue_team=None;doc.queue_since=None
         if doc.ivr_frozen_graph:
             doc.status="IVR"
+            doc.invitation_outcome="No answer; fallback IVR"
             doc.save(ignore_permissions=True)
             queues.enqueue_ivr(name)
         else:
             doc.status="Missed";doc.ended_at=now_datetime()
+            doc.invitation_outcome="No answer; no fallback"
             frozen.clear(doc);doc.save(ignore_permissions=True)
             frappe.enqueue("onechat.calling.ledger.terminate_media",name=name,queue="short",enqueue_after_commit=True)
         schedule(doc,name)

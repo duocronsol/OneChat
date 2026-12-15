@@ -128,6 +128,9 @@ def record(account, event):
 			from onechat.calling.invitation_tracking import claim
 			# Attribution is additive. Existing configured IVR routing is unchanged.
 			doc.call_invitation = claim(doc, event)
+			doc.invitation_outcome = "Correlated" if doc.call_invitation else "Correlation rejected"
+		if not getattr(doc,"invitation_outcome",None):
+			doc.invitation_outcome = "No correlation payload"
 		doc.save(ignore_permissions=True)
 		# A signed inbound offer may enter public IVR even without a matched
 		# contact. Agent queues and customer-specific effects stay gated.
@@ -225,6 +228,12 @@ def prepare(name):
 			send(account, doc.call_id, "accept", answer)
 			doc.provider_accepted = 1
 			doc.invitation_routed = int(bool(routed or direct))
+			if direct:
+				doc.invitation_outcome = "Direct agent" if direct.get("agent") else "Direct team"
+			elif routed:
+				doc.invitation_outcome = "Invitation flow"
+			elif getattr(doc,"call_invitation",None):
+				doc.invitation_outcome = "Destination unavailable"
 			doc.accepted_at = now_datetime()
 			if root:
 				doc.unified_flow = root[len(PREFIX):]

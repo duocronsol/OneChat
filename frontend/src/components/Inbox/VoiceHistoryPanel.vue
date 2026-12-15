@@ -41,6 +41,7 @@
         <Badge v-if="journey.invitation_routed" theme="green">{{ __('Routed from call invitation') }}</Badge>
         {{ journey.invited_from.flow }} <span v-if="journey.invited_from.revision">{{ __('Version {0}').format(journey.invited_from.revision) }}</span>
       </p>
+      <p v-if="journey.invitation_outcome" class="mt-2 text-xs text-ink-gray-6">{{ __('Invitation routing') }}: {{ __(journey.invitation_outcome) }}</p>
       <p v-if="journey.chat_handoff" class="mt-2 text-xs text-ink-gray-6">{{ __('Chat follow-up') }}: {{ __(journey.chat_handoff) }}</p>
       <p v-if="journey.steps.length" class="mt-2 break-words">{{ journey.steps.map(step => __(step.replaceAll('_', ' '))).join(' → ') }}</p>
       <p v-else class="mt-2 text-ink-gray-5">{{ __('No IVR steps recorded for this call.') }}</p>

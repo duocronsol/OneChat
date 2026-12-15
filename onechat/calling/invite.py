@@ -63,14 +63,11 @@ def send(contact, data):
 	row = frappe.get_doc("OneChat Contact", contact)
 	if not enabled_for(row.whatsapp_account):
 		frappe.throw(_("Calling invitations are not enabled for this account."))
-	# Reuse message creation, send, receipt and conversation rendering. The
-	# normal document hook performs the provider request; no separate inbox.
-	doc = frappe.get_doc({"doctype": "OneChat Message", "type": "Outgoing",
-		"message_type": "Manual", "source": "Agent", "content_type": "interactive",
-		"whatsapp_account": row.whatsapp_account, "to": row.wa_number,
-		"reference_doctype": "OneChat Contact", "reference_name": contact,
-		"message": data["message"], "buttons": frappe.as_json({"type": "voice_call", "button": "Call now", "ttl_minutes": 15})})
-	validate_message(doc)
-	doc.insert()
-	conversations.stop_for_agent(contact)
-	return {"reference": doc.name, "status": doc.status}
+	# The legacy conversation action must use the same durable correlation
+	# contract as the call dialog. Never silently send an ordinary IVR CTA.
+	from onechat.calling.direct_invitation import send as tracked_send
+	result = tracked_send(contact, data["message"], ttl_minutes=15,
+		agent=frappe.session.user, confirm="SEND")
+	if result.get("status") == "sent":
+		conversations.stop_for_agent(contact)
+	return result

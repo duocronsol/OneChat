@@ -41,7 +41,26 @@ def run():
             assert x.fetchone()[0]==1
             a.rollback()
             print("Fresh transaction sees current record and locks successfully: PASS")
+            # Exercise the same real MariaDB error through the actual
+            # Frappe connection and production RPC retry boundary.
+            from onechat.calling.internal_signal import retry_preflight
+            frappe.db.rollback()
+            frappe.db.sql("SET SESSION TRANSACTION ISOLATION LEVEL REPEATABLE READ")
+            frappe.db.sql("SET SESSION innodb_snapshot_isolation=ON")
+            attempts=[]
+            def preflight():
+                attempts.append(1)
+                value=frappe.db.sql(f"SELECT heartbeat FROM {table} WHERE id=1")[0][0]
+                if len(attempts)==1:
+                    assert value==1
+                    y.execute(f"UPDATE {table} SET heartbeat=2 WHERE id=1")
+                    b.commit()
+                return frappe.db.sql(f"SELECT heartbeat FROM {table} WHERE id=1 FOR UPDATE")[0][0]
+            assert retry_preflight(preflight)==2 and len(attempts)==2
+            frappe.db.rollback()
+            print("Production RPC preflight retries real Frappe snapshot error before any media effect: PASS")
     finally:
+        frappe.db.rollback()
         a.rollback();b.rollback()
         with a.cursor() as x:x.execute(f"DROP TABLE IF EXISTS {table}")
         a.commit();a.close();b.close()
