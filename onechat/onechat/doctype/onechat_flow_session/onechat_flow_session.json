@@ -18,7 +18,8 @@
   "stop_reason",
   "state_section",
   "execution_log",
-  "context_json"
+  "context_json",
+  "issue_conversation"
  ],
  "fields": [
   {
@@ -111,6 +112,15 @@
    "fieldtype": "Code",
    "label": "Context",
    "options": "JSON"
+  },
+  {
+   "fieldname": "issue_conversation",
+   "fieldtype": "Link",
+   "label": "Issue Conversation",
+   "options": "OneChat Conversation",
+   "read_only": 1,
+   "no_copy": 1,
+   "search_index": 1
   }
  ],
  "in_create": 1,

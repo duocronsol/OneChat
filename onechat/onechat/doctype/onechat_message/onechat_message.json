@@ -74,7 +74,9 @@
   "pricing_category",
   "pricing_column_1",
   "pricing_type",
-  "pricing_country"
+  "pricing_country",
+  "issue_conversation",
+  "issue_route_state"
  ],
  "fields": [
   {
@@ -523,6 +525,25 @@
    "fieldtype": "Data",
    "label": "Recipient Country",
    "read_only": 1
+  },
+  {
+   "fieldname": "issue_conversation",
+   "fieldtype": "Link",
+   "label": "Issue Conversation",
+   "options": "OneChat Conversation",
+   "read_only": 1,
+   "no_copy": 1,
+   "search_index": 1
+  },
+  {
+   "fieldname": "issue_route_state",
+   "fieldtype": "Select",
+   "label": "Issue Route State",
+   "options": "Unrouted\nLinked\nReview",
+   "default": "Unrouted",
+   "read_only": 1,
+   "no_copy": 1,
+   "search_index": 1
   }
  ],
  "index_web_pages_for_search": 1,
