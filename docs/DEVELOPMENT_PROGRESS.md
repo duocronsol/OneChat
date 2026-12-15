@@ -2284,3 +2284,17 @@ callers' transactions. No server isolation settings changed. Disposable
 MariaDB reproduced error 1020 and exercised the actual retry boundary.
 689 Python tests, transfer/waiting/conversion DB fixtures passed.
 Live user-to-user audio and provider callback acceptance remain required.
+
+### Conversation-centric inbox foundation (staged, 2026-12-15)
+Added separate issue data fields, message and dependent record links, private
+issue-scoped persistence and permission/alert policy, exact quote routing,
+one-use customer choice tokens, split/resolve/reassignment and linked
+follow-ups. Built a responsive issue list component with scoped previews.
+Isolated policy and database tests cover independent agents on the same
+contact, cross-account/foreign choice rejection, ambiguous hold, replay,
+review fences, predecessor redaction and migration idempotence. Read-only
+Portal audit: 1,290 messages, 35 legacy episodes; 1,226 unique interval
+candidates needing ownership review and 64 unmatched. No production
+conversation data changed. Remaining integration/cutover requirements are
+explicit in docs/CONVERSATION_CENTRIC_ROADMAP.md. Do not merge/activate the
+new issue writers before retiring contact-level message and file readers.

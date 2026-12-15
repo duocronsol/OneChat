@@ -13,7 +13,8 @@
   "only_if_no_reply",
   "sent_at",
   "onechat_reminder_1_section",
-  "note"
+  "note",
+  "issue_conversation"
  ],
  "fields": [
   {
@@ -76,6 +77,15 @@
    "fieldname": "note",
    "fieldtype": "Small Text",
    "label": "Note"
+  },
+  {
+   "fieldname": "issue_conversation",
+   "fieldtype": "Link",
+   "label": "Issue Conversation",
+   "options": "OneChat Conversation",
+   "read_only": 1,
+   "no_copy": 1,
+   "search_index": 1
   }
  ],
  "index_web_pages_for_search": 1,

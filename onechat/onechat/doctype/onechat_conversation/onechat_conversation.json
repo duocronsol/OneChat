@@ -36,7 +36,16 @@
   "csat_score",
   "satisfaction_column_1",
   "csat_asked_at",
-  "csat_at"
+  "csat_at",
+  "subject",
+  "previous_conversation",
+  "issue_access_state",
+  "issue_priority",
+  "issue_unread_count",
+  "issue_last_message_at",
+  "issue_sla_due_at",
+  "issue_bot_session",
+  "issue_snoozed_until"
  ],
  "fields": [
   {
@@ -236,6 +245,68 @@
    "fieldname": "csat_at",
    "fieldtype": "Datetime",
    "label": "Rated At",
+   "read_only": 1
+  },
+  {
+   "fieldname": "subject",
+   "fieldtype": "Data",
+   "label": "Subject",
+   "read_only": 1
+  },
+  {
+   "fieldname": "previous_conversation",
+   "fieldtype": "Link",
+   "label": "Previous Conversation",
+   "options": "OneChat Conversation",
+   "read_only": 1
+  },
+  {
+   "fieldname": "issue_access_state",
+   "fieldtype": "Select",
+   "label": "Issue Access State",
+   "options": "Legacy\nReview\nVerified",
+   "default": "Legacy",
+   "read_only": 1,
+   "search_index": 1
+  },
+  {
+   "fieldname": "issue_priority",
+   "fieldtype": "Select",
+   "label": "Issue Priority",
+   "options": "Low\nMedium\nHigh\nUrgent",
+   "default": "Medium"
+  },
+  {
+   "fieldname": "issue_unread_count",
+   "fieldtype": "Int",
+   "label": "Issue Unread Count",
+   "default": "0",
+   "read_only": 1
+  },
+  {
+   "fieldname": "issue_last_message_at",
+   "fieldtype": "Datetime",
+   "label": "Issue Last Message At",
+   "read_only": 1,
+   "search_index": 1
+  },
+  {
+   "fieldname": "issue_sla_due_at",
+   "fieldtype": "Datetime",
+   "label": "Issue Sla Due At",
+   "read_only": 1
+  },
+  {
+   "fieldname": "issue_bot_session",
+   "fieldtype": "Link",
+   "label": "Issue Bot Session",
+   "options": "OneChat Flow Session",
+   "read_only": 1
+  },
+  {
+   "fieldname": "issue_snoozed_until",
+   "fieldtype": "Datetime",
+   "label": "Issue Snoozed Until",
    "read_only": 1
   }
  ],

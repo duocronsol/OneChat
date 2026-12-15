@@ -1,0 +1,96 @@
+{
+ "doctype": "DocType",
+ "name": "OneChat Issue Choice",
+ "module": "OneChat",
+ "engine": "InnoDB",
+ "autoname": "field:record_key",
+ "naming_rule": "By fieldname",
+ "field_order": [
+  "record_key",
+  "batch_key",
+  "contact",
+  "account",
+  "pending_message",
+  "target_issue",
+  "action",
+  "expires_at",
+  "state"
+ ],
+ "fields": [
+  {
+   "fieldname": "record_key",
+   "fieldtype": "Data",
+   "label": "Record Key",
+   "unique": 1,
+   "reqd": 1
+  },
+  {
+   "fieldname": "batch_key",
+   "fieldtype": "Data",
+   "label": "Batch Key",
+   "reqd": 1,
+   "search_index": 1
+  },
+  {
+   "fieldname": "contact",
+   "fieldtype": "Link",
+   "label": "Contact",
+   "options": "OneChat Contact",
+   "reqd": 1
+  },
+  {
+   "fieldname": "account",
+   "fieldtype": "Link",
+   "label": "Account",
+   "options": "OneChat Account",
+   "reqd": 1
+  },
+  {
+   "fieldname": "pending_message",
+   "fieldtype": "Link",
+   "label": "Pending Message",
+   "options": "OneChat Message",
+   "reqd": 1,
+   "search_index": 1
+  },
+  {
+   "fieldname": "target_issue",
+   "fieldtype": "Link",
+   "label": "Target Issue",
+   "options": "OneChat Conversation"
+  },
+  {
+   "fieldname": "action",
+   "fieldtype": "Select",
+   "label": "Action",
+   "options": "Continue\nNew",
+   "reqd": 1
+  },
+  {
+   "fieldname": "expires_at",
+   "fieldtype": "Datetime",
+   "label": "Expires At",
+   "reqd": 1,
+   "search_index": 1
+  },
+  {
+   "fieldname": "state",
+   "fieldtype": "Select",
+   "label": "State",
+   "options": "Pending\nConsumed\nCancelled",
+   "default": "Pending",
+   "reqd": 1,
+   "search_index": 1
+  }
+ ],
+ "permissions": [],
+ "track_changes": 0,
+ "allow_rename": 0,
+ "creation": "2026-12-15 00:00:00.000000",
+ "modified": "2026-12-15 00:00:00.000000",
+ "modified_by": "Administrator",
+ "owner": "Administrator",
+ "sort_field": "creation",
+ "sort_order": "DESC",
+ "index_web_pages_for_search": 0
+}
