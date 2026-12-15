@@ -65,7 +65,7 @@ def public(doc):
     )}
 
 
-def create(caller, extension, nonce, held_kind=None, held_name=None, token=None):
+def create(caller, extension, nonce, held_kind=None, held_name=None, token=None, *, require_anchor=False):
     """Trusted caller identity supplied by the future authenticated adapter."""
     from onechat.calling.reservations import lock_user, available_agent
     extensions.validate_number(extension)
@@ -85,7 +85,9 @@ def create(caller, extension, nonce, held_kind=None, held_name=None, token=None)
         _deny()
     old = _lock(key)
     if old:
-        if old.caller != caller or old.callee != callee or old.callee_extension != extension:
+        if old.caller != caller or old.callee != callee or old.callee_extension != extension or (
+            require_anchor and not getattr(old, "anchored", 0)
+        ):
             _deny()
         return public(old)
     # Snapshot and revalidate the mapping after locking the extension rows.
@@ -109,22 +111,28 @@ def create(caller, extension, nonce, held_kind=None, held_name=None, token=None)
     elif not _capacity(callee,now):
         from onechat.calling.internal_waiting import source
         waiting=source(callee)
-        if not waiting:frappe.throw(_("Agent is busy."))
+        if require_anchor or not waiting:frappe.throw(_("Agent is busy."))
+    from onechat.calling import internal_anchor
+    if require_anchor and not internal_anchor.configured():
+        _deny()
+    if require_anchor and not internal_anchor.available():
+        _deny()
     from onechat.collaboration import threads, activity
     thread = threads.get_or_create_dm(caller, callee)
     doc = frappe.get_doc({"doctype": DOCTYPE, "session_key": key, "thread": thread,
         "transport": "Internal", "caller": caller, "callee": callee,
         "caller_extension": numbers[caller], "callee_extension": extension,
         "status": "Ringing", "deadline": state.phase_deadline("Ringing", now)})
-    from onechat.calling import internal_anchor
     if internal_anchor.configured():
-        if internal_anchor.available():
+        if require_anchor or internal_anchor.available():
             doc.anchored=1
         elif held_kind is not None or held_name is not None or waiting or frappe.conf.get(internal_anchor.GATE) is True:
             # Never use peer-to-peer for a paired/waiting call; ordinary
             # unpaired calls may retain the existing P2P path if an older
             # or temporarily unavailable sidecar has no anchor capability.
             frappe.throw(_("Internal media service is unavailable."))
+    if require_anchor and not getattr(doc, "anchored", 0):
+        _deny()
     if waiting:
         if not doc.anchored:_deny()
         doc.waiting_kind,doc.waiting_source=waiting[:2]

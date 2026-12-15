@@ -1,5 +1,6 @@
 import { io } from 'socket.io-client'
 import { reactive } from 'vue'
+import { installNativeRealtime } from './nativeRealtime.js'
 
 export const realtime = reactive({ connected: false, error: null })
 
@@ -28,6 +29,8 @@ export function useSocket() {
     reconnection: true,
     reconnectionDelayMax: 10000,
   })
+
+  installNativeRealtime(socket)
 
   socket.on('connect', () => {
     clearTimeout(retryTimer)

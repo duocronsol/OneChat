@@ -20,6 +20,13 @@ def incoming(doc):
 	except Exception:
 		pass
 
+	try:
+		from onechat.calling.native_push_outbox import schedule
+
+		schedule(doc)
+	except Exception:
+		pass
+
 	# Realtime is advisory; the call API repeats all permission checks.
 	# No caller name, number, SDP, or call identifier in the notification.
 	try:

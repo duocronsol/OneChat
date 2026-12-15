@@ -1,0 +1,74 @@
+{
+ "doctype": "DocType",
+ "name": "OneChat Native Ring Attempt",
+ "module": "OneChat",
+ "engine": "InnoDB",
+ "autoname": "field:attempt_id",
+ "naming_rule": "By fieldname",
+ "fields": [
+  {
+   "fieldname": "attempt_id",
+   "fieldtype": "Data",
+   "label": "Attempt ID",
+   "reqd": 1,
+   "unique": 1
+  },
+  {
+   "fieldname": "offer",
+   "fieldtype": "Data",
+   "label": "Opaque Offer",
+   "reqd": 1
+  },
+  {
+   "fieldname": "route_epoch",
+   "fieldtype": "Data",
+   "label": "Route Epoch",
+   "reqd": 1
+  },
+  {
+   "fieldname": "platform",
+   "fieldtype": "Select",
+   "label": "Platform",
+   "reqd": 1,
+   "options": "iOS\nAndroid"
+  },
+  {
+   "fieldname": "device_key",
+   "fieldtype": "Data",
+   "label": "Device Key",
+   "reqd": 1
+  },
+  {
+   "fieldname": "state",
+   "fieldtype": "Select",
+   "label": "State",
+   "reqd": 1,
+   "options": "Pending\nSending\nAccepted\nRetired\nFailed\nSkipped\nUnknown\nExpired",
+   "search_index": 1
+  },
+  {
+   "fieldname": "valid_until",
+   "fieldtype": "Datetime",
+   "label": "Valid Until",
+   "reqd": 1,
+   "search_index": 1
+  }
+ ],
+ "permissions": [],
+ "track_changes": 0,
+ "allow_rename": 0,
+ "modified": "2026-12-13 02:15:00.000000",
+ "creation": "2026-12-13 02:15:00.000000",
+ "modified_by": "Administrator",
+ "owner": "Administrator",
+ "index_web_pages_for_search": 0,
+ "field_order": [
+  "attempt_id",
+  "offer",
+  "route_epoch",
+  "platform",
+  "device_key",
+  "state",
+  "valid_until"
+ ]
+}
