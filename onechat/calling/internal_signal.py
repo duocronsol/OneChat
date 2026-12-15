@@ -4,6 +4,7 @@ No SDP persisted to the DB or emitted in events. Browser reports are not
 independent media certification. Gate remains off pending device UAT.
 """
 import frappe
+import time
 from frappe import _
 from frappe.utils import cint,now_datetime,get_datetime
 from onechat.calling import internal_sessions as calls,session_state as state,internal_signal_policy as policy
@@ -55,7 +56,7 @@ def call_sequence(doc):
     from onechat.collaboration import keys
     return frappe.db.get_value(threads.ACTIVITY,keys.digest("onechat:call-activity:v1",doc.thread,doc.name),"activity_seq")
 
-def current_membership(doc):
+def current_membership(doc,lock=True):
     if not doc.thread or not all(calls._registered(u) for u in (doc.caller,doc.callee)):
         return False
     from onechat.collaboration import keys
@@ -66,7 +67,7 @@ def current_membership(doc):
         ident=threads.identity(user)
         if not ident:
             return False
-        row=frappe.db.get_value(threads.MEMBER,keys.member_key(doc.thread,ident),["active","joined_seq"],as_dict=True,for_update=True)
+        row=frappe.db.get_value(threads.MEMBER,keys.member_key(doc.thread,ident),["active","joined_seq"],as_dict=True,for_update=lock)
         if not row or not row.active or int(seq)<=int(row.joined_seq or 0):
             return False
     return True
@@ -80,18 +81,25 @@ def terminate_revoked(doc):
         clear(doc)
         notice(doc)
 
-def locked(name,user):
-    doc=calls._lock(name)
-    if not doc:
+def authorize(doc,user,lock=True):
+    if not doc or not doc.thread:
         calls._deny()
     role=calls._role(doc,user)
-    if not doc.thread:
-        calls._deny()
-    _thread,_ident,member=threads.access(doc.thread,user,lock=True)
+    _thread,_ident,member=threads.access(doc.thread,user,lock=lock)
     seq=call_sequence(doc)
     if not seq or int(seq)<=int(member.joined_seq or 0):
         calls._deny()
-    if not current_membership(doc):
+    return role,current_membership(doc,lock=lock)
+
+
+def locked(name,user):
+    doc=calls._lock(name)
+    role,member_ok=authorize(doc,user)
+    return finalize_lock(doc,role,member_ok)
+
+
+def finalize_lock(doc,role,member_ok):
+    if not member_ok:
         terminate_revoked(doc)
         return doc,role
     if doc.status in ("Ringing","Connecting") and doc.deadline and get_datetime(doc.deadline)<=now_datetime():
@@ -99,6 +107,34 @@ def locked(name,user):
         clear(doc)
         notice(doc)
     return doc,role
+
+
+def retry_preflight(fn):
+    """Only top-level RPC database preflights; never retry media effects.
+
+    A failed MariaDB snapshot locking read requires a fresh transaction.
+    Callers must not have performed an external effect or unrelated write.
+    """
+    for attempt in range(4):
+        try:
+            return fn()
+        except (frappe.QueryDeadlockError,frappe.QueryTimeoutError):
+            frappe.db.rollback()
+            if attempt==3:raise
+            time.sleep(0.04*(attempt+1))
+
+
+def rpc_locked(name,user,lock_agent=False):
+    def preflight():
+        if actor()!=user:calls._deny()
+        if lock_agent:
+            from onechat.calling.reservations import lock_user
+            lock_user(user)
+        doc=calls._lock(name)
+        role,member_ok=authorize(doc,user)
+        return doc,role,member_ok
+    return finalize_lock(*retry_preflight(preflight))
+
 
 def token_digest(token):
     try:return policy.claim_digest(token)
@@ -155,8 +191,13 @@ def status():
 def start(extension:str,nonce:str,token:str,held_kind=None,held_name=None):
     user=actor()
     token_digest(token)
-    result=calls.create(user,extension,nonce,held_kind,held_name,token) if held_kind is not None or held_name is not None else calls.create(user,extension,nonce)
-    doc,role=locked(result["name"],user)
+    def preflight():
+        if actor()!=user:calls._deny()
+        result=calls.create(user,extension,nonce,held_kind,held_name,token) if held_kind is not None or held_name is not None else calls.create(user,extension,nonce)
+        doc=calls._lock(result["name"])
+        role,member_ok=authorize(doc,user)
+        return doc,role,member_ok
+    doc,role=finalize_lock(*retry_preflight(preflight))
     if role!="caller" or doc.status not in state.ACTIVE:
         return projection(doc,user)
     claim(doc,role,token,create=True)
@@ -171,8 +212,13 @@ def start_native(extension: str, nonce: str, token: str):
         calls._deny()
     user = actor()
     token_digest(token)
-    result = calls.create(user, extension, nonce, require_anchor=True)
-    doc, role = locked(result["name"], user)
+    def preflight():
+        if actor()!=user:calls._deny()
+        result=calls.create(user,extension,nonce,require_anchor=True)
+        doc=calls._lock(result["name"])
+        role,member_ok=authorize(doc,user)
+        return doc,role,member_ok
+    doc,role=finalize_lock(*retry_preflight(preflight))
     if role != "caller" or not getattr(doc, "anchored", 0):
         calls._deny()
     if doc.status in state.ACTIVE:
@@ -192,7 +238,7 @@ def close_native(nonce: str, token: str):
         calls._deny()
     token_digest(token)
     name = hashlib.sha256(f"{user}\n{nonce}".encode()).hexdigest()
-    doc, role = locked(name, user)
+    doc, role = rpc_locked(name, user)
     if role != "caller" or not getattr(doc, "anchored", 0):
         calls._deny()
     return action(name, token, "cancel" if doc.status == "Ringing" else "hangup")
@@ -206,10 +252,13 @@ def incoming():
     result=[]
     for name in rows:
         try:
-            doc,role=locked(name,user)
-        except frappe.PermissionError:
+            # Listing is advisory, not a reservation. No row/thread locks,
+            # expiry or heartbeat writes on the frequent ringing poll.
+            doc=frappe.get_doc(calls.DOCTYPE,name)
+            role,member_ok=authorize(doc,user,lock=False)
+        except (frappe.PermissionError,frappe.DoesNotExistError):
             continue
-        if doc.status=="Ringing":
+        if member_ok and doc.status=="Ringing" and doc.deadline and get_datetime(doc.deadline)>now_datetime():
             result.append(projection(doc,user))
     return {"rows":result}
 
@@ -218,10 +267,7 @@ def action(name:str,token:str,op:str,held_kind=None,held_name=None):
     user=actor()
     if op not in ("accept","reject","cancel","hangup"):
         calls._deny()
-    if op=="accept":
-        from onechat.calling.reservations import lock_user
-        lock_user(user)
-    doc,role=locked(name,user)
+    doc,role=rpc_locked(name,user,lock_agent=op=="accept")
     if getattr(doc,"transfer_intent",None):
         from onechat.calling.internal_transfer import guard
         guard(doc)
@@ -251,9 +297,7 @@ def set_hold(name:str,token:str,held,revision):
     """Only the claimed participant can change their own hold; no new leg."""
     from onechat.calling.hold_policy import change
     user=actor()
-    from onechat.calling.reservations import lock_user
-    lock_user(user)
-    doc,role=locked(name,user)
+    doc,role=rpc_locked(name,user,lock_agent=True)
     if getattr(doc,"transfer_intent",None):
         from onechat.calling.internal_transfer import guard
         guard(doc)
@@ -294,7 +338,7 @@ def set_hold(name:str,token:str,held,revision):
 @frappe.whitelist(methods=["POST"])
 def ice_config(name:str,token:str):
     user=actor()
-    doc,role=locked(name,user)
+    doc,role=rpc_locked(name,user)
     if doc.status not in state.ACTIVE:
         calls._deny()
     # Authorization still locks the session and checks current membership.
@@ -305,7 +349,7 @@ def ice_config(name:str,token:str):
 @frappe.whitelist(methods=["POST"])
 def put_description(name:str,token:str,kind:str,sdp:str):
     user=actor()
-    doc,role=locked(name,user)
+    doc,role=rpc_locked(name,user)
     if getattr(doc,"anchored",0) or doc.status not in ("Ringing","Connecting") or kind!=("offer" if role=="caller" else "answer"):
         calls._deny()
     if kind=="answer" and doc.status!="Connecting":
@@ -329,7 +373,7 @@ def anchor_offer(name:str,token:str,sdp:str):
     from onechat.calling import internal_anchor
     from onechat.calling.signaling import SignalError
     user=actor()
-    doc,role=locked(name,user)
+    doc,role=rpc_locked(name,user)
     if getattr(doc,"transfer_intent",None):
         from onechat.calling.internal_transfer import guard
         guard(doc)
@@ -348,7 +392,7 @@ def anchor_offer(name:str,token:str,sdp:str):
 @frappe.whitelist(methods=["POST"])
 def poll(name:str,token:str,media=0):
     user=actor()
-    doc,role=locked(name,user)
+    doc,role=rpc_locked(name,user)
     if getattr(doc,"conference_intent",None):
         from onechat.calling.conference_conversion import handoff as conversion_handoff
         result=conversion_handoff(doc,user,role,token)

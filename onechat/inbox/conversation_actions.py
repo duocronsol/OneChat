@@ -88,11 +88,12 @@ def configs():
 def available(contact: str):
 	scope(contact)
 	from onechat.calling.invite import enabled_for
+	from onechat.calling.invitation_tracking import enabled_for as tracking_enabled
 	account = frappe.db.get_value("OneChat Contact", contact, "whatsapp_account")
 	return [
 		{**SPECS[row.action_key].public(), "label": row.action_label}
 		for row in configs() if permitted(row.action_key, row.allowed_role)
-		and (row.action_key != "send_call_invitation" or enabled_for(account))
+		and (row.action_key != "send_call_invitation" or (enabled_for(account) and tracking_enabled(account)))
 	]
 
 

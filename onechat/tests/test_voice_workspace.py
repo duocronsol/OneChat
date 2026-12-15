@@ -113,3 +113,10 @@ class TestVoiceWorkspace(TestCase):
 			with self.assertRaises(PermissionError):
 				invite.send("chat", {"confirm":"SEND", "message":"Call our team"})
 			get.assert_called_once_with("OneChat Contact", "chat")
+
+	def test_legacy_invitation_uses_tracked_direct_service(self):
+		from onechat.calling import direct_invitation
+		with patch.object(invite.frappe,"get_doc",return_value=SimpleNamespace(whatsapp_account="a")),patch.object(invite,"enabled_for",return_value=True),patch.object(direct_invitation,"send",return_value={"status":"sent","reference":"inv"}) as send,patch.object(invite.conversations,"stop_for_agent") as stop:
+			self.assertEqual(invite.send("chat",{"confirm":"SEND","message":"Call me"})["reference"],"inv")
+			send.assert_called_once_with("chat","Call me",ttl_minutes=15,agent=invite.frappe.session.user,confirm="SEND")
+			stop.assert_called_once_with("chat")

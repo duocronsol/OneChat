@@ -92,4 +92,5 @@ def journey(name: str):
 		"invited_from": history_context(doc),
 		"chat_handoff": getattr(doc, "chat_handoff_status", None),
 		"invitation_routed": bool(getattr(doc, "invitation_routed", 0)),
+		"invitation_outcome": getattr(doc, "invitation_outcome", None),
 		"status": doc.status, "flow": getattr(doc, "unified_flow", None) or doc.ivr_flow, "revision": doc.ivr_revision or None}

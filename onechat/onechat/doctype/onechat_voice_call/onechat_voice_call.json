@@ -58,7 +58,8 @@
   "mobile_fallback_key",
   "attended_json",
   "attended_phase",
-  "attended_target"
+  "attended_target",
+  "invitation_outcome"
  ],
  "fields": [
   {
@@ -484,6 +485,13 @@
    "read_only": 1,
    "no_copy": 1,
    "search_index": 1
+  },
+  {
+   "fieldname": "invitation_outcome",
+   "fieldtype": "Data",
+   "label": "Invitation Routing Outcome",
+   "read_only": 1,
+   "no_copy": 1
   }
  ],
  "permissions": [
