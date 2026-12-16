@@ -6,6 +6,11 @@ from frappe.utils import cint
 
 class OneChatSettings(Document):
 	def validate(self):
+		if self.has_value_changed("issue_inbox_enabled"):
+			user = frappe.session.user
+			if user != "Administrator" and "OneChat Admin" not in frappe.get_roles(user):
+				frappe.throw(_("Only OneChat Admin can enable or disable the Issue Inbox."), frappe.PermissionError)
+
 		from onechat.automation import run_as
 
 		run_as.check_user(self.get("automation_user"))

@@ -12,6 +12,7 @@ export const SECTIONS = [
       {
         items: [
           { label: 'All conversations', icon: 'lucide-message-square-text', to: { name: 'Inbox' } },
+          { label: 'Issue Inbox', icon: 'lucide-inbox', to: { name: 'IssueWorkspace' }, doctype: 'OneChat Contact' },
           { label: 'WhatsApp calls', icon: 'lucide-phone-call', to: { name: 'VoiceCalls' } },
           { label: 'Unread', icon: 'lucide-mail', to: { name: 'Inbox', query: { view: 'unread' } } },
           { label: 'Assigned to me', icon: 'lucide-user-check', to: { name: 'Inbox', query: { view: 'mine' } } },

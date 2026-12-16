@@ -29,6 +29,19 @@ def is_admin(user=None):
 	return bool(ADMIN_ROLES & set(frappe.get_roles(user)))
 
 
+def is_onechat_admin(user=None):
+	user = user or frappe.session.user
+	return user == "Administrator" or "OneChat Admin" in frappe.get_roles(user)
+
+
+def issue_inbox_enabled():
+	if not frappe.db.exists("DocType", "OneChat Settings"):
+		return False
+	if not frappe.get_meta("OneChat Settings").has_field("issue_inbox_enabled"):
+		return False
+	return bool(cint(frappe.db.get_single_value("OneChat Settings", "issue_inbox_enabled")))
+
+
 def require_app_user():
 	if not can_use_app():
 		frappe.throw(_("You do not have access to OneChat."), frappe.PermissionError)
@@ -114,7 +127,9 @@ def me():
 		"full_name": user.full_name,
 		"image": user.user_image,
 		"is_admin": is_admin(),
+		"is_onechat_admin": is_onechat_admin(),
 		"is_system_manager": is_system_manager(),
+		"issue_inbox_enabled": issue_inbox_enabled(),
 		"voice_enabled": voice_enabled(),
 		"availability": frappe.db.get_value("OneChat User", {"user": user.name}, "availability")
 		or "Available",
