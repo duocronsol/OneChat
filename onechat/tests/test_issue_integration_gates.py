@@ -532,3 +532,15 @@ class TestIssueSelectorControlAuthorization(UnitTestCase):
         self.assertEqual(payload["issue_route_state"], "Control")
         self.assertEqual(payload["reference_name"], "MSG-1")
         self.assertNotIn("issue_conversation", payload)
+
+
+class TestFreshGreetingChoice(UnitTestCase):
+	def test_one_open_issue_greeting_offers_choice_but_normal_message_routes(self):
+		from onechat.inbox.issue_policy import Issue, decide
+
+		issue = Issue("ISSUE-1", "C", "A", datetime(2026, 12, 17))
+		self.assertEqual(decide("C", "A", [issue], choose_existing=True).action, "select")
+		self.assertEqual(decide("C", "A", [issue]).issue, "ISSUE-1")
+		self.assertEqual(decide("C", "A", [], choose_existing=True).action, "create")
+		self.assertEqual(decide("C", "A", [issue], reply="ISSUE-1", choose_existing=True).issue, "ISSUE-1")
+		self.assertEqual(decide("C", "A", [issue], explicit="ISSUE-1", choose_existing=True).issue, "ISSUE-1")

@@ -582,3 +582,40 @@ class TestIssueScopedFlows(UnitTestCase):
 			engine.on_message(doc)
 		resume.assert_not_called()
 		start.assert_not_called()
+
+
+class TestScopedFlowHandoff(UnitTestCase):
+	def test_verified_issue_handoff_and_cross_issue_denial(self):
+		from onechat.automation import composition
+		from onechat.inbox import issue_store
+
+		run = frappe._dict(
+			waiting=None, state={}, simulate=False, contact="CONTACT-1",
+			context={"contact": {"channel": "WhatsApp"}},
+			flow=frappe._dict(name="Routing Flow"),
+			session=frappe._dict(whatsapp_account="WA-1", issue_conversation="ISSUE-1"),
+		)
+		issue = frappe._dict(contact="CONTACT-1", whatsapp_account="WA-1", issue_access_state="Verified", status="Open")
+		target = frappe._dict(name="Technical Support Flow")
+		with (
+			patch.object(composition, "published", return_value=(target, frappe._dict(graph_json=json.dumps(MENU)), 1, {"channel": "WhatsApp"})),
+			patch("onechat.inbox.accounts.can_use", return_value=True),
+			patch("onechat.inbox.visibility.can_see", return_value=False) as legacy,
+			patch("onechat.workspace.session.can_read", return_value=True),
+			patch.object(issue_store, "allowed", return_value=True),
+			patch.object(frappe.db, "exists", return_value=True),
+			patch.object(frappe.db, "get_value", return_value=issue),
+		):
+			self.assertEqual(composition.next_target(run, target.name)[0], target)
+			legacy.assert_not_called()
+			issue.contact = "OTHER-CONTACT"
+			with self.assertRaisesRegex(ValueError, "not compatible"):
+				composition.next_target(run, target.name)
+			issue.contact = "CONTACT-1"
+			issue.whatsapp_account = "OTHER-ACCOUNT"
+			with self.assertRaisesRegex(ValueError, "not compatible"):
+				composition.next_target(run, target.name)
+			issue.whatsapp_account = "WA-1"
+			issue.status = "Resolved"
+			with self.assertRaisesRegex(ValueError, "not compatible"):
+				composition.next_target(run, target.name)

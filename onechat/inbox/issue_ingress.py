@@ -134,7 +134,8 @@ def route(message_name, contact, account):
 		and not row.is_reply
 		and (row.message or "").strip().casefold() == "start new conversation"
 	)
-	result = store.route_message(row.name, new=new)
+	greeting = bool(row.content_type == "text" and not row.is_reply and (row.message or "").strip().casefold().rstrip("!.") in {"hi", "hello", "hey", "good morning", "good afternoon", "good evening"})
+	result = store.route_message(row.name, new=new, fresh_greeting=True) if greeting else store.route_message(row.name, new=new)
 	if result["action"] == "select":
 		choices = selector.offer(contact, account, row.name)
 		return {"action": "menu", "pending_message": row.name, "menu": menu(choices)}
