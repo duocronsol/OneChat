@@ -1,6 +1,6 @@
 import hashlib
 import hmac
-from unittest.mock import MagicMock, patch
+from unittest.mock import MagicMock, call, patch
 
 import frappe
 
@@ -75,6 +75,94 @@ class TestWebhookSignature(UnitTestCase):
 
 	def test_rejects_missing_signature(self):
 		self.assertFalse(self.check({"s3cret"}, None))
+
+
+class TestWebhookSavepoints(UnitTestCase):
+	def test_nested_handlers_use_unique_savepoints(self):
+		with (
+			patch.object(webhook.frappe, "generate_hash", side_effect=["outer", "inner"]),
+			patch.object(webhook.frappe, "logger", return_value=MagicMock()),
+			patch.object(webhook.frappe.db, "savepoint") as savepoint,
+		):
+			webhook.safely(lambda value: webhook.safely(lambda nested: None, value), {"field": "messages"})
+
+		self.assertEqual(
+			savepoint.call_args_list,
+			[call("onechat_webhook_outer"), call("onechat_webhook_inner")],
+		)
+
+	def test_rollback_failure_does_not_mask_original_error(self):
+		with (
+			patch.object(webhook.frappe, "generate_hash", return_value="test"),
+			patch.object(webhook.frappe, "logger", return_value=MagicMock()),
+			patch.object(webhook.frappe.db, "savepoint"),
+			patch.object(
+				webhook.frappe.db,
+				"rollback",
+				side_effect=[RuntimeError("savepoint missing"), RuntimeError("rollback failed")],
+			) as rollback,
+			patch.object(
+				webhook.frappe,
+				"get_traceback",
+				side_effect=["original traceback", "savepoint rollback traceback", "full rollback traceback"],
+			),
+			patch.object(webhook.frappe, "log_error") as log_error,
+		):
+			webhook.safely(lambda value: (_ for _ in ()).throw(ValueError("original")), {"id": "test"})
+
+		self.assertEqual(rollback.call_count, 2)
+		message = log_error.call_args.kwargs["message"]
+		self.assertIn("original traceback", message)
+		self.assertIn("savepoint rollback traceback", message)
+		self.assertIn("full rollback traceback", message)
+
+
+class TestMessageStatusConcurrency(UnitTestCase):
+	def test_status_update_locks_and_refreshes_message_before_save(self):
+		modified = frappe.utils.get_datetime("2026-12-16 12:00:00")
+		row = frappe._dict(name="MSG-1", modified=modified, status="sent", message_id="wamid.test")
+		doc = frappe._dict(row)
+		doc.save = MagicMock()
+
+		with (
+			patch.object(webhook.frappe.db, "sql", return_value=[row]) as select,
+			patch.object(webhook.frappe, "get_doc", return_value=doc),
+			patch.object(webhook, "record_pricing", return_value=False),
+			patch.object(webhook, "announce") as announce,
+		):
+			webhook.update_message_status({"id": "wamid.test", "status": "delivered"})
+
+		self.assertIn("FOR UPDATE", select.call_args.args[0].upper())
+		self.assertEqual(select.call_args.args[1], ("wamid.test",))
+		self.assertEqual(doc._original_modified, modified)
+		self.assertEqual(doc.status, "delivered")
+		doc.save.assert_called_once_with(ignore_permissions=True)
+		announce.assert_not_called()
+
+	def test_status_update_does_not_regress_newer_status(self):
+		modified = frappe.utils.get_datetime("2026-12-16 12:00:00")
+		row = frappe._dict(name="MSG-2", modified=modified, status="read", message_id="wamid.read")
+		doc = frappe._dict(row)
+		doc.save = MagicMock()
+
+		with (
+			patch.object(webhook.frappe.db, "sql", return_value=[row]),
+			patch.object(webhook.frappe, "get_doc", return_value=doc),
+			patch.object(webhook, "record_pricing", return_value=False),
+		):
+			webhook.update_message_status({"id": "wamid.read", "status": "delivered"})
+
+		self.assertEqual(doc.status, "read")
+		doc.save.assert_not_called()
+
+	def test_unknown_status_message_is_ignored_without_loading_doc(self):
+		with (
+			patch.object(webhook.frappe.db, "sql", return_value=[]),
+			patch.object(webhook.frappe, "get_doc") as get_doc,
+		):
+			webhook.update_message_status({"id": "wamid.missing", "status": "read"})
+
+		get_doc.assert_not_called()
 
 
 class TestMessageStatus(IntegrationTestCase):

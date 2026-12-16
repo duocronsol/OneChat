@@ -163,15 +163,46 @@ def handle_change(change, entry_id=None):
 
 
 def safely(handler, value, *args):
-	frappe.db.savepoint("onechat_webhook")
+	savepoint = f"onechat_webhook_{frappe.generate_hash(length=12)}"
+	savepoint_created = False
+	logger = frappe.logger("onechat.whatsapp.webhook")
+	try:
+		frappe.db.savepoint(savepoint)
+		savepoint_created = True
+	except Exception:
+		logger.exception("Could not create an isolated WhatsApp webhook savepoint")
+
 	try:
 		handler(value, *args)
 	except Exception:
-		frappe.db.rollback(save_point="onechat_webhook")
-		frappe.log_error(
-			title=f"WhatsApp webhook: {handler.__name__}",
-			message=f"{frappe.get_traceback()}\n\n{json.dumps(value, default=str)[:20000]}",
-		)
+		error_traceback = frappe.get_traceback()
+		rollback_traceback = None
+		try:
+			if savepoint_created:
+				frappe.db.rollback(save_point=savepoint)
+			else:
+				frappe.db.rollback()
+		except Exception:
+			rollback_traceback = frappe.get_traceback()
+			if savepoint_created:
+				try:
+					frappe.db.rollback()
+				except Exception:
+					rollback_traceback += "\n\nFull transaction rollback also failed:\n" + frappe.get_traceback()
+
+		message = f"{error_traceback}\n\n{json.dumps(value, default=str)[:20000]}"
+		if rollback_traceback:
+			message += f"\n\nWebhook rollback failure:\n{rollback_traceback}"
+		try:
+			frappe.log_error(
+				title=f"WhatsApp webhook: {getattr(handler, '__name__', handler.__class__.__name__)}",
+				message=message,
+			)
+		except Exception:
+			try:
+				logger.error(message)
+			except Exception:
+				pass
 
 
 def handle_messages(value):
@@ -370,12 +401,26 @@ def failure_reason(status):
 
 
 def update_message_status(status):
-	name = frappe.db.get_value(MESSAGE, {"message_id": status.get("id")})
-	if not name:
+	message_id = status.get("id")
+	if not message_id:
 		return
 
+	# Meta can deliver several status callbacks for the same message concurrently.
+	# Lock and refresh the row before saving so Document.check_if_latest compares
+	# against the version protected by this transaction, not an earlier snapshot.
+	rows = frappe.db.sql(
+		f"SELECT * FROM `tab{MESSAGE}` WHERE message_id = %s LIMIT 1 FOR UPDATE",
+		(message_id,),
+		as_dict=True,
+	)
+	if not rows:
+		return
+
+	row = rows[0]
+	doc = frappe.get_doc(MESSAGE, row.name)
+	doc.update(row)
+	doc._original_modified = row.modified
 	new = (status.get("status") or "").lower()
-	doc = frappe.get_doc(MESSAGE, name)
 	priced = record_pricing(doc, status)
 	if new != "failed" and STATUS_RANK.get((doc.status or "").lower(), 0) >= STATUS_RANK.get(new, 0):
 		if priced:
