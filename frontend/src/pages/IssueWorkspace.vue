@@ -1,92 +1,102 @@
 <template>
-  <div class="flex h-full min-h-0 bg-surface-base">
-    <IssueConversationList
-      v-if="!compact || !selected"
-      :rows="rows"
-      :selected="selected"
-      :loading="loading"
-      :has-more="hasMore"
-      class="min-w-0"
-      :class="compact ? 'flex-1' : 'w-80 shrink-0 border-r'"
-      @select="select"
-      @filter="filter"
-      @more="loadList(true)"
-    />
-    <section v-if="selected" class="flex min-w-0 flex-1 flex-col">
-      <ConversationHeaderFrame :compact="compact">
-        <template #navigation
-          ><Button v-if="compact" variant="ghost" icon="lucide-arrow-left" :tooltip="__('Back')" @click="select(null)"
-        /></template>
-        <template #avatar><Avatar :label="detail?.contact_name || __('Conversation')" size="xl" /></template>
-        <template #identity>
-          <p class="truncate text-sm font-semibold">{{ detail?.subject || __('Conversation') }}</p>
-          <p class="truncate text-xs text-ink-gray-5">
-            {{ detail?.contact_name }}<span v-if="detail"> · {{ detail.name }}</span>
-          </p>
-        </template>
-        <template #actions>
-          <select
-            v-if="detail && agents.length"
-            v-model="assignee"
-            :disabled="assigning || threadLoading"
-            class="max-w-40 rounded-lg border border-outline-gray-2 bg-surface-white px-2 py-1.5 text-xs text-ink-gray-8"
-            :aria-label="__('Assigned agent')"
-            @change="assignOwner"
-          >
-            <option value="">{{ __('Unassigned') }}</option>
-            <option v-for="agent in agents" :key="agent.value" :value="agent.value">{{ agent.label }}</option>
-          </select>
-          <Badge v-if="detail" :label="detail.status" />
-          <Button variant="ghost" icon="lucide-refresh-cw" :tooltip="__('Refresh')" @click="refresh" />
-        </template>
-      </ConversationHeaderFrame>
-      <div v-if="error" class="p-4 text-sm text-ink-red-6" role="alert">{{ error }}</div>
-      <div v-else-if="threadLoading" class="p-5 text-sm text-ink-gray-5" role="status">{{ __('Loading conversation…') }}</div>
-      <div v-else class="min-h-0 flex-1 overflow-y-auto p-4">
-        <div class="mx-auto flex max-w-3xl flex-col gap-3">
-          <Button
-            v-if="moreMessages"
-            class="self-center"
-            variant="subtle"
-            :loading="olderLoading"
-            :label="__('Earlier messages')"
-            @click="loadOlder"
-          />
-          <p v-if="!messages.length" class="py-8 text-center text-sm text-ink-gray-5">{{ __('No messages in this conversation') }}</p>
-          <div
-            v-for="item in messages"
-            :key="item.name"
-            class="max-w-[85%] rounded-xl px-3 py-2 text-sm"
-            :class="item.type === 'Outgoing' ? 'self-end bg-surface-green-1' : 'self-start bg-surface-gray-2'"
-          >
-            <p class="whitespace-pre-wrap break-words">{{ item.message || __(item.content_type || 'Message') }}</p>
-            <p class="mt-1 text-right text-xs text-ink-gray-5">{{ clock(item.creation) }}</p>
+  <div class="flex h-full min-h-0 flex-col bg-surface-base">
+    <div
+      v-if="!session.user.issue_inbox_enabled"
+      class="border-b border-outline-gray-1 bg-surface-amber-1 px-4 py-2 text-sm text-ink-gray-7"
+    >
+      {{
+        __('Issue Inbox routing is currently disabled. A OneChat Admin can enable it in Settings → Administration → Inbox rules. Existing legacy conversations are not moved automatically.')
+      }}
+    </div>
+    <div class="flex min-h-0 flex-1">
+      <IssueConversationList
+        v-if="!compact || !selected"
+        :rows="rows"
+        :selected="selected"
+        :loading="loading"
+        :has-more="hasMore"
+        class="min-w-0"
+        :class="compact ? 'flex-1' : 'w-80 shrink-0 border-r'"
+        @select="select"
+        @filter="filter"
+        @more="loadList(true)"
+      />
+      <section v-if="selected" class="flex min-w-0 flex-1 flex-col">
+        <ConversationHeaderFrame :compact="compact">
+          <template #navigation
+            ><Button v-if="compact" variant="ghost" icon="lucide-arrow-left" :tooltip="__('Back')" @click="select(null)"
+          /></template>
+          <template #avatar><Avatar :label="detail?.contact_name || __('Conversation')" size="xl" /></template>
+          <template #identity>
+            <p class="truncate text-sm font-semibold">{{ detail?.subject || __('Conversation') }}</p>
+            <p class="truncate text-xs text-ink-gray-5">
+              {{ detail?.contact_name }}<span v-if="detail"> · {{ detail.name }}</span>
+            </p>
+          </template>
+          <template #actions>
+            <select
+              v-if="detail && agents.length"
+              v-model="assignee"
+              :disabled="assigning || threadLoading"
+              class="max-w-40 rounded-lg border border-outline-gray-2 bg-surface-white px-2 py-1.5 text-xs text-ink-gray-8"
+              :aria-label="__('Assigned agent')"
+              @change="assignOwner"
+            >
+              <option value="">{{ __('Unassigned') }}</option>
+              <option v-for="agent in agents" :key="agent.value" :value="agent.value">{{ agent.label }}</option>
+            </select>
+            <Badge v-if="detail" :label="detail.status" />
+            <Button variant="ghost" icon="lucide-refresh-cw" :tooltip="__('Refresh')" @click="refresh" />
+          </template>
+        </ConversationHeaderFrame>
+        <div v-if="error" class="p-4 text-sm text-ink-red-6" role="alert">{{ error }}</div>
+        <div v-else-if="threadLoading" class="p-5 text-sm text-ink-gray-5" role="status">{{ __('Loading conversation…') }}</div>
+        <div v-else class="min-h-0 flex-1 overflow-y-auto p-4">
+          <div class="mx-auto flex max-w-3xl flex-col gap-3">
+            <Button
+              v-if="moreMessages"
+              class="self-center"
+              variant="subtle"
+              :loading="olderLoading"
+              :label="__('Earlier messages')"
+              @click="loadOlder"
+            />
+            <p v-if="!messages.length" class="py-8 text-center text-sm text-ink-gray-5">{{ __('No messages in this conversation') }}</p>
+            <div
+              v-for="item in messages"
+              :key="item.name"
+              class="max-w-[85%] rounded-xl px-3 py-2 text-sm"
+              :class="item.type === 'Outgoing' ? 'self-end bg-surface-green-1' : 'self-start bg-surface-gray-2'"
+            >
+              <p class="whitespace-pre-wrap break-words">{{ item.message || __(item.content_type || 'Message') }}</p>
+              <p class="mt-1 text-right text-xs text-ink-gray-5">{{ clock(item.creation) }}</p>
+            </div>
           </div>
         </div>
+        <form v-if="detail?.assigned_to === currentUser && detail?.status !== 'Resolved'" class="border-t p-3" @submit.prevent="sendText">
+          <div class="mx-auto flex max-w-3xl items-end gap-2">
+            <textarea
+              v-model="draft"
+              rows="2"
+              maxlength="4096"
+              :disabled="sending || threadLoading"
+              :placeholder="__('Write a reply…')"
+              class="min-h-11 max-h-36 min-w-0 flex-1 resize-y rounded-lg border border-outline-gray-2 bg-surface-white px-3 py-2 text-sm text-ink-gray-9 outline-none focus:border-outline-gray-4"
+              @keydown.ctrl.enter.prevent="sendText"
+              @keydown.meta.enter.prevent="sendText"
+            />
+            <Button type="submit" icon="lucide-send" :label="__('Send')" :loading="sending" :disabled="!draft.trim() || sending || threadLoading" />
+          </div>
+          <p class="mx-auto mt-1 max-w-3xl text-xs text-ink-gray-5">{{ __('Replies are sent only within this assigned conversation.') }}</p>
+        </form>
+        <div v-else class="border-t px-4 py-3 text-center text-xs text-ink-gray-5">{{ detail?.status === 'Resolved' ? __('This conversation is resolved.') : __('Only the assigned agent can reply.') }}</div>
+      </section>
+      <div v-else-if="!compact" class="flex flex-1 flex-col items-center justify-center gap-2 p-6 text-center">
+        <EmptyStateIllustration name="conversation" :size="140" />
+        <p class="text-base font-medium">{{ __('Pick a conversation') }}</p>
+        <p class="max-w-xs text-sm text-ink-gray-5">{{ __('Each issue has its own history and assigned agent.') }}</p>
+        <p v-if="error" class="text-sm text-ink-red-6" role="alert">{{ error }}</p>
       </div>
-      <form v-if="detail?.assigned_to === currentUser && detail?.status !== 'Resolved'" class="border-t p-3" @submit.prevent="sendText">
-        <div class="mx-auto flex max-w-3xl items-end gap-2">
-          <textarea
-            v-model="draft"
-            rows="2"
-            maxlength="4096"
-            :disabled="sending || threadLoading"
-            :placeholder="__('Write a reply…')"
-            class="min-h-11 max-h-36 min-w-0 flex-1 resize-y rounded-lg border border-outline-gray-2 bg-surface-white px-3 py-2 text-sm text-ink-gray-9 outline-none focus:border-outline-gray-4"
-            @keydown.ctrl.enter.prevent="sendText"
-            @keydown.meta.enter.prevent="sendText"
-          />
-          <Button type="submit" icon="lucide-send" :label="__('Send')" :loading="sending" :disabled="!draft.trim() || sending || threadLoading" />
-        </div>
-        <p class="mx-auto mt-1 max-w-3xl text-xs text-ink-gray-5">{{ __('Replies are sent only within this assigned conversation.') }}</p>
-      </form>
-      <div v-else class="border-t px-4 py-3 text-center text-xs text-ink-gray-5">{{ detail?.status === 'Resolved' ? __('This conversation is resolved.') : __('Only the assigned agent can reply.') }}</div>
-    </section>
-    <div v-else-if="!compact" class="flex flex-1 flex-col items-center justify-center gap-2 p-6 text-center">
-      <EmptyStateIllustration name="conversation" :size="140" />
-      <p class="text-base font-medium">{{ __('Pick a conversation') }}</p>
-      <p class="max-w-xs text-sm text-ink-gray-5">{{ __('Each issue has its own history and assigned agent.') }}</p>
-      <p v-if="error" class="text-sm text-ink-red-6" role="alert">{{ error }}</p>
     </div>
   </div>
 </template>
@@ -100,6 +110,7 @@ import EmptyStateIllustration from '@/components/Common/EmptyStateIllustration.v
 import { clock } from '@/utils/format'
 import { useSocket } from '@/data/socket'
 import { translate as __ } from '@/translation'
+import { session } from '@/data/session'
 defineProps({ compact: Boolean })
 const route = useRoute(),
   router = useRouter(),

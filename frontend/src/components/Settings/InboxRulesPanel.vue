@@ -19,6 +19,18 @@
     </div>
 
     <template v-else>
+      <p class="mt-6 text-sm font-medium text-ink-gray-5">{{ __('Issue-based conversations') }}</p>
+      <div class="divide-y divide-outline-gray-1">
+        <SettingsRow
+          :title="__('Enable Issue Inbox')"
+          :description="
+            __('Separate customer conversations into independently owned issues. Existing legacy conversations are not automatically migrated. Only a OneChat Admin can change this setting.')
+          "
+        >
+          <Switch v-model="form.issue_inbox_enabled" :disabled="!session.user.is_onechat_admin" />
+        </SettingsRow>
+      </div>
+
       <p class="mt-6 text-sm font-medium text-ink-gray-5">{{ __('Visibility') }}</p>
       <div class="divide-y divide-outline-gray-1">
         <SettingsRow :title="__('Agents can see')" :description="visibilityHint">
@@ -247,6 +259,7 @@ import {
 } from 'frappe-ui'
 import { errorMessage } from '@/utils/format'
 import { translate as __ } from '@/translation'
+import { session } from '@/data/session'
 
 const SETTINGS = 'OneChat Settings'
 const WEEKDAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday']
@@ -279,6 +292,7 @@ const VISIBILITY_HINTS = {
 }
 
 const form = reactive({
+  issue_inbox_enabled: false,
   agent_visibility: 'Own conversations',
   assign_method: 'Round robin',
   assign_capacity: 0,
@@ -420,6 +434,7 @@ const visibilityHint = computed(() => __(VISIBILITY_HINTS[form.agent_visibility]
 
 function values() {
   return {
+    issue_inbox_enabled: form.issue_inbox_enabled ? 1 : 0,
     agent_visibility: form.agent_visibility || 'Own conversations',
     assign_method: form.assign_method || 'Round robin',
     assign_capacity: Math.max(0, parseInt(form.assign_capacity, 10) || 0),
@@ -474,6 +489,8 @@ function copyMonday() {
 }
 
 function apply(doc) {
+  form.issue_inbox_enabled = !!doc.issue_inbox_enabled
+  session.user.issue_inbox_enabled = form.issue_inbox_enabled
   form.agent_visibility = doc.agent_visibility || 'Own conversations'
   form.assign_method = doc.assign_method || 'Round robin'
   form.assign_capacity = doc.assign_capacity || 0

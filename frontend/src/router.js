@@ -15,7 +15,7 @@ const routes = [
     path: '/issues/:issue?',
     name: 'IssueWorkspace',
     component: () => import('@/pages/IssueWorkspace.vue'),
-    meta: { section: 'inbox', title: 'Conversation history', fixed: true },
+    meta: { section: 'inbox', title: 'Issue Inbox', fixed: true },
   },
   {
     path: '/internal/:thread?',

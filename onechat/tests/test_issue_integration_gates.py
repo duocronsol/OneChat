@@ -224,9 +224,10 @@ class TestIssueInboundIntegration(UnitTestCase):
         route.assert_not_called()
 
     def test_enabled_issue_inbox_routes_first_inbound_message(self):
+        settings_meta = frappe._dict(has_field=lambda field: field == "issue_inbox_enabled")
         with (
             patch.object(frappe.db, "exists", return_value=True),
-            patch.object(frappe.db, "has_column", return_value=True),
+            patch.object(frappe, "get_meta", return_value=settings_meta),
             patch.object(frappe.db, "get_value", side_effect=["WhatsApp", frappe._dict(whatsapp_account="ACCOUNT-1", team="TEAM-1"), "agent@example.invalid"]),
             patch.object(issue_security, "ready", return_value=True),
             patch.object(issue_security, "managed", return_value=False),

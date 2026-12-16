@@ -7,7 +7,9 @@ const GUEST = {
   full_name: 'Guest',
   image: null,
   is_admin: false,
+  is_onechat_admin: false,
   is_system_manager: false,
+  issue_inbox_enabled: false,
   availability: 'Available',
 }
 
