@@ -400,3 +400,21 @@ welcome text and interactive menu; no provider message was sent. Five
 verified active Portal issues were reassigned to the requested eligible
 administrator through the existing assignment service. Live provider and UI
 acceptance remain separate from unit and rollback-only verification.
+
+## 2026-12-17 — chained flow and unified inbox regression
+Live execution Routing Flow-kl9ie64mnj failed at the go-to-flow step with
+"Destination is not compatible with this conversation/account." The legacy
+contact visibility guard rejects every managed contact, including for the
+configured automation administrator. The handoff now checks an exact open
+verified issue, same contact/account, permitted account and issue read access.
+A full rollback-only replay of the actual inbound greeting and Technical
+Support selection reached the Technical Support Flow's next interactive
+menu. 106 focused automated tests passed including cross-issue/account scope
+and fresh greeting choice. The unified inbox now lists verified issue
+threads separately beside legacy contacts, preserving the issue-scoped
+reader and assignment guard. Fresh greetings with a single active issue
+offer continue/new unless a bot is waiting or the message is explicitly
+quoted; ordinary follow-ups route without prompts.
+The General Enquiries Flow destination on the Portal Routing Flow was already
+inactive; this deployment does not silently activate or modify the user's
+published configurations.

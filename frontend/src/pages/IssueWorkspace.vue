@@ -9,8 +9,15 @@
       }}
     </div>
     <div class="flex min-h-0 flex-1">
+      <ConversationList
+        v-if="route.query.from === 'inbox' && (!compact || !selected)"
+        :active-issue="selected"
+        :compact="compact"
+        class="min-w-0"
+        :class="compact ? 'flex-1' : 'w-72 shrink-0 border-r 2xl:w-80'"
+      />
       <IssueConversationList
-        v-if="!compact || !selected"
+        v-else-if="!compact || !selected"
         :rows="rows"
         :selected="selected"
         :loading="loading"
@@ -105,12 +112,14 @@ import { onMounted, onBeforeUnmount, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { Avatar, Badge, Button, call } from 'frappe-ui'
 import IssueConversationList from '@/components/Inbox/IssueConversationList.vue'
+import ConversationList from '@/components/Inbox/ConversationList.vue'
 import ConversationHeaderFrame from '@/components/Inbox/ConversationHeaderFrame.vue'
 import EmptyStateIllustration from '@/components/Common/EmptyStateIllustration.vue'
 import { clock } from '@/utils/format'
 import { useSocket } from '@/data/socket'
 import { translate as __ } from '@/translation'
 import { session } from '@/data/session'
+import { startInbox, setFilters, STATUSES } from '@/data/inbox'
 defineProps({ compact: Boolean })
 const route = useRoute(),
   router = useRouter(),
@@ -255,7 +264,7 @@ async function loadOlder() {
   }
 }
 function select(name) {
-  router.replace({ name: 'IssueWorkspace', params: { issue: name || '' } })
+  router.replace({ name: 'IssueWorkspace', params: { issue: name || '' }, query: route.query })
 }
 function filter(value) {
   status.value = value
@@ -279,8 +288,13 @@ watch(
   { immediate: true },
 )
 onMounted(() => {
+  if (route.query.from === 'inbox') {
+    startInbox()
+    setFilters({view: ['unread','mine','mentions','overdue','followups','snoozed'].includes(route.query.view)?route.query.view:'all',link:route.query.link||null,status:route.query.status in STATUSES?route.query.status:null,label:route.query.label||null})
+  }
   void loadList()
   socket.on('onechat_access_changed', refresh)
+  socket.on('onechat_issue_message', refresh)
   socket.on('connect', refresh)
 })
 onBeforeUnmount(() => {
@@ -288,6 +302,7 @@ onBeforeUnmount(() => {
   listGeneration++
   threadGeneration++
   socket.off('onechat_access_changed', refresh)
+  socket.off('onechat_issue_message', refresh)
   socket.off('connect', refresh)
   rows.value = []
   messages.value = []

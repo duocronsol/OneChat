@@ -75,7 +75,7 @@ def send_selector(contact, account, pending_message, menu):
 		"whatsapp_contact": contact,
 		"whatsapp_account": account,
 		"to": contact_row.mobile_no,
-		"message": _("Please choose which conversation your message belongs to."),
+		"message": _("Is this about an existing conversation, or would you like to start a new one?"),
 		"buttons": json.dumps(menu),
 		"reference_doctype": store.MESSAGE,
 		"reference_name": pending_message,

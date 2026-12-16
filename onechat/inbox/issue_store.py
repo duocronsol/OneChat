@@ -75,7 +75,7 @@ def read(name, user, lock=False):
 	return row
 
 
-def list_issues(user, limit=30, start=0, status=None, verified_only=False):
+def list_issues(user, limit=30, start=0, status=None, verified_only=False, view="all", search=""):
 	if not enabled_agent(user):
 		deny()
 	limit = min(100, max(1, int(limit)))
@@ -88,11 +88,21 @@ def list_issues(user, limit=30, start=0, status=None, verified_only=False):
 		filters["whatsapp_account"] = ["not in", sorted(hidden)]
 	if status in ("Open", "Pending", "Resolved"):
 		filters["status"] = status
+	if view == "mine":
+		filters["assigned_to"] = user
+	elif view == "unread":
+		filters["issue_unread_count"] = [">", 0]
+	or_filters = None
+	if search:
+		term = "%" + search[:100] + "%"
+		found = frappe.get_all(CONTACT, or_filters={"contact_name": ["like", term], "mobile_no": ["like", term]}, pluck="name", limit_page_length=500)
+		or_filters = {"subject": ["like", term], "name": ["like", term], "contact": ["in", found or [""]]}
 	rows = frappe.get_all(
 		ISSUE,
 		filters=filters,
+		or_filters=or_filters,
 		fields=FIELDS,
-		order_by="opened_at desc,name desc",
+		order_by="issue_last_message_at desc,opened_at desc,name desc",
 		limit_start=start,
 		limit_page_length=limit,
 	)
@@ -241,7 +251,7 @@ def resolve(name, actor):
 	)
 
 
-def route_message(message_name, *, explicit=None, new=False):
+def route_message(message_name, *, explicit=None, new=False, fresh_greeting=False):
 	"""Link an already persisted authenticated incoming message exactly once.
 	Ambiguity remains private review state, not the contact's latest issue.
 	Selector token verification is required before supplying explicit.
@@ -284,7 +294,7 @@ def route_message(message_name, *, explicit=None, new=False):
 			"whatsapp_account": msg.whatsapp_account,
 			"issue_access_state": "Verified",
 		},
-		["name", "contact", "whatsapp_account", "opened_at", "resolved_at", "status"],
+		["name", "contact", "whatsapp_account", "opened_at", "resolved_at", "status", "issue_bot_session"],
 		as_dict=True,
 		for_update=True,
 	)
@@ -318,8 +328,22 @@ def route_message(message_name, *, explicit=None, new=False):
 			)
 			if len(found) == 1 and found[0]:
 				reply = found[0]
+	# A fresh greeting with an existing open issue offers the customer an
+	# explicit new/continue choice, except while a verified bot awaits input.
+	active = [x for x in rows if x.status in ("Open", "Pending")]
+	choose_existing = bool(fresh_greeting and len(active) == 1)
+	if choose_existing and active[0].issue_bot_session:
+		session = frappe.db.get_value(
+			"OneChat Flow Session", active[0].issue_bot_session,
+			["status", "issue_conversation", "contact", "whatsapp_account"], as_dict=True,
+		)
+		if session and session.status in ("Waiting", "Running") and (
+			session.issue_conversation, session.contact, session.whatsapp_account
+		) == (active[0].name, msg.whatsapp_contact, msg.whatsapp_account):
+			choose_existing = False
 	decision = decide(
-		msg.whatsapp_contact, msg.whatsapp_account, issues, reply=reply, explicit=explicit, new=new
+		msg.whatsapp_contact, msg.whatsapp_account, issues, reply=reply, explicit=explicit,
+		new=new, choose_existing=choose_existing
 	)
 	if decision.action in ("select", "hold"):
 		frappe.db.set_value(MESSAGE, message_name, "issue_route_state", "Review", update_modified=False)

@@ -102,7 +102,7 @@ def offer(contact, account, message, *, offset=0):
 	for target in rows[:PAGE_SIZE]:
 		add(
 			"Continue",
-			(target.subject or "Conversation")[:15] + " · " + target.name[-5:],
+			"Continue existing" if len(rows) == 1 and not offset else (target.subject or "Conversation")[:15] + " · " + target.name[-5:],
 			target.subject or "",
 			target.name,
 		)

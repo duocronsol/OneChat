@@ -21,17 +21,17 @@ def guard():
 
 
 @frappe.whitelist(methods=["POST"])
-def list_issues(status: str = "Open", start: str | int = 0, limit: str | int = 30):
+def list_issues(status: str = "Open", start: str | int = 0, limit: str | int = 30, view: str = "all", search: str = ""):
 	user = guard()
 	session.require_read(store.MESSAGE)
-	if status not in ("Open", "Pending", "Resolved"):
+	if status not in ("All", "Open", "Pending", "Resolved") or view not in ("all", "mine", "unread"):
 		store.deny()
 	try:
 		start = max(0, min(5000, int(start)))
 		limit = min(100, max(1, int(limit)))
 	except (TypeError, ValueError):
 		store.deny()
-	return {"rows": store.list_issues(user, limit, start, status, verified_only=True)}
+	return {"rows": store.list_issues(user, limit, start, status, verified_only=True, view=view, search=search.strip()[:100])}
 
 
 @frappe.whitelist(methods=["POST"])

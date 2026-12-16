@@ -36,18 +36,49 @@
     </div>
 
     <ScrollArea ref="scrollArea" class="min-h-0 flex-1" :viewport-class="compact ? 'px-1 pb-4' : 'px-1.5 pb-4'">
-      <ListSkeleton v-if="!showInternal&&!externalRows.length&&inbox.loading" :rows="8" class="px-1.5" />
-      <div v-else-if="!showInternal&&!externalRows.length&&showExternal&&inbox.error" class="px-1.5 pt-2">
+      <ListSkeleton v-if="!showInternal&&!externalRows.length&&!showIssues&&inbox.loading" :rows="8" class="px-1.5" />
+      <div v-else-if="!showInternal&&!externalRows.length&&!showIssues&&showExternal&&inbox.error" class="px-1.5 pt-2">
         <EmptyState compact icon="lucide-cloud-off" :title="__('Could not load conversations')" :description="inbox.error">
           <Button variant="subtle" :label="__('Try again')" @click="loadConversations()" />
         </EmptyState>
       </div>
-      <div v-else-if="!showInternal&&!externalRows.length" class="px-1.5 pt-2">
+      <div v-else-if="!showInternal&&!externalRows.length&&!showIssues" class="px-1.5 pt-2">
         <EmptyState compact :icon="empty.icon" :title="empty.title" :description="empty.description">
           <Button v-if="inbox.search" variant="subtle" :label="__('Clear search')" @click="query = ''" />
         </EmptyState>
       </div>
       <template v-else>
+        <section v-if="showIssues" class="pt-2" :aria-label="__('Issue conversations')">
+          <div class="flex items-center gap-1 px-2 pb-1">
+            <button type="button" class="flex min-w-0 flex-1 items-center gap-1.5 rounded-4 px-1 py-1 text-left text-sm font-medium text-ink-gray-7 hover:bg-surface-gray-2" :aria-expanded="expanded('Issue',issueRows,activeIssue)" @click="toggleSection('Issue')">
+              <span :class="expanded('Issue',issueRows,activeIssue)?'lucide-chevron-down':'lucide-chevron-right'" class="size-3.5 shrink-0" />
+              <span class="lucide-inbox size-4 shrink-0" />
+              <span class="truncate">{{ __('Issue conversations') }}</span>
+            </button>
+          </div>
+          <template v-if="expanded('Issue',issueRows,activeIssue)">
+            <RouterLink v-for="row in issueRows" :key="row.name" :to="{name:'IssueWorkspace',params:{issue:row.name},query:{...route.query,from:'inbox'}}"
+              class="flex items-center gap-2.5 rounded-4 px-2.5 py-2.5 hover:bg-surface-gray-2"
+              :class="row.name===activeIssue?'bg-surface-gray-3':''">
+              <Avatar :label="row.contact_name" size="lg" class="shrink-0" />
+              <div class="min-w-0 flex-1">
+                <div class="flex items-center gap-1">
+                  <p class="min-w-0 flex-1 truncate text-sm font-medium text-ink-gray-9">{{ row.contact_name }}</p>
+                  <span class="shrink-0 text-xs text-ink-gray-5">{{ shortTime(row.issue_last_message_at||row.opened_at) }}</span>
+                </div>
+                <p class="truncate text-xs text-ink-gray-6">{{ row.subject || __('Conversation') }} · {{ __(row.status) }}</p>
+                <div class="flex items-center gap-1">
+                  <p class="min-w-0 flex-1 truncate text-xs text-ink-gray-5">{{ row.preview }}</p>
+                  <Badge v-if="row.issue_unread_count>0" theme="green" variant="solid" size="sm">{{ countLabel(row.issue_unread_count) }}</Badge>
+                </div>
+              </div>
+            </RouterLink>
+            <ListSkeleton v-if="issuesLoading&&!issueRows.length" :rows="2" />
+            <p v-else-if="issuesError" class="px-4 py-2 text-xs text-ink-red-7">{{ __('Unable to load issue conversations.') }} <button class="underline" @click="loadIssues()">{{ __('Retry') }}</button></p>
+            <p v-else-if="!issueRows.length" class="px-4 py-2 text-xs text-ink-gray-5">{{ __('No matching issue conversations') }}</p>
+            <Button v-if="issuesMore" class="w-full" variant="ghost" size="sm" :label="__('Load more')" :loading="issuesLoading" @click="loadIssues(true)" />
+          </template>
+        </section>
         <section v-if="showExternal" :aria-label="__('Contact conversations')">
           <div v-if="showInternal" class="flex items-center gap-1 px-2 pb-1 pt-2">
             <button type="button" class="flex min-w-0 flex-1 items-center gap-1.5 rounded-4 px-1 py-1 text-left text-sm font-medium text-ink-gray-7 hover:bg-surface-gray-2" :aria-expanded="expanded('External',externalRows,active)" @click="toggleSection('External')">
@@ -139,7 +170,7 @@
 
 <script setup>
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import { Button, Dropdown, FormControl, ScrollArea, Spinner, debounce, toast } from 'frappe-ui'
+import { Avatar, Badge, Button, Dropdown, FormControl, ScrollArea, Spinner, call, debounce, toast } from 'frappe-ui'
 import ConversationRow from './ConversationRow.vue'
 import InternalConversationRow from './InternalConversationRow.vue'
 import {useRoute,useRouter} from 'vue-router'
@@ -165,13 +196,14 @@ import {
   setChannel,
 } from '@/data/inbox'
 import { session } from '@/data/session'
-import { errorMessage } from '@/utils/format'
+import { errorMessage, shortTime, countLabel } from '@/utils/format'
 import { linkMeta } from '@/data/integrations'
 import { translate as __ } from '@/translation'
 
 defineProps({
   active: { type: String, default: null },
   activeInternal: { type: String, default: null },
+  activeIssue: { type: String, default: null },
   compact: { type: Boolean, default: false },
 })
 
@@ -182,6 +214,30 @@ const types=[{value:'all',label:'All'},{value:'internal',label:'Internal'},{valu
 const showInternal=computed(()=>internalAllowed(inbox)&&!selecting.value)
 const showExternal=computed(()=>externalAllowed(inbox))
 const externalRows=computed(()=>showExternal.value?inbox.rows:[])
+const showIssues=computed(()=>showExternal.value&&!selecting.value&&!inbox.link&&!inbox.label&&(!inbox.channel||inbox.channel==='WhatsApp')&&['all','chats'].includes(inbox.activity)&&['all','mine','unread'].includes(inbox.view)&&session.user.name!=='Guest')
+const issueRows=ref([]),issuesLoading=ref(false),issuesMore=ref(false),issuesError=ref(false)
+let issueGeneration=0
+async function loadIssues(append=false){
+  if(append&&issuesLoading.value)return
+  const generation=++issueGeneration
+  if(!showIssues.value){issueRows.value=[];issuesMore.value=false;issuesLoading.value=false;return}
+  issuesLoading.value=true;issuesError.value=false
+  try{
+    const result=await call('onechat.inbox.issue_workspace.list_issues',{
+      status:inbox.status?inbox.status[0].toUpperCase()+inbox.status.slice(1):'All',
+      view:inbox.view,search:inbox.search||'',start:append?issueRows.value.length:0,limit:30
+    })
+    if(generation!==issueGeneration||!alive)return
+    const fresh=result.rows||[]
+    issueRows.value=append?[...new Map([...issueRows.value,...fresh].map(row=>[row.name,row])).values()]:fresh
+    issuesMore.value=fresh.length===30
+  }catch{
+    if(generation===issueGeneration&&alive){issueRows.value=[];issuesMore.value=false;issuesError.value=true}
+  }finally{if(generation===issueGeneration&&alive)issuesLoading.value=false}
+}
+function refreshIssues(){if(document.visibilityState==='visible')void loadIssues()}
+function invalidateIssues(){issueRows.value=[];void loadIssues()}
+
 const visibleSections=computed(()=>showInternal.value?INTERNAL_SECTIONS.map(section=>{
   const state=internalInbox.sections[section.kind],totals=internalInbox.counts.by_kind?.[section.kind]
   const exactUnread=!!totals&&!inbox.search&&inbox.activity==='all'&&['all','unread'].includes(inbox.view)
@@ -397,9 +453,18 @@ watch(
   { flush: 'post' },
 )
 
-let socket,timer,alive=true
+let socket,timer,issueTimer,alive=true
 function refreshInternal(){if(document.visibilityState==='visible'){loadInternal(inbox);refreshInternalCounts()}}
 watch(()=>[inbox.view,inbox.status,inbox.link,inbox.label,inbox.channel,inbox.activity,inbox.search,internalInbox.type],()=>{if(!compatibleScope(inbox)&&internalInbox.type==='internal')setConversationType('all');loadInternal(inbox)})
-onMounted(async()=>{if(!agents.data)agents.fetch();if(await checkInternal()&&alive){refreshInternal();socket=useSocket();socket.on('onechat_internal_activity',refreshInternal);timer=setInterval(refreshInternal,15000)}})
-onBeforeUnmount(()=>{alive=false;observer?.disconnect();clearInterval(timer);socket?.off('onechat_internal_activity',refreshInternal)})
+watch(()=>[showIssues.value,inbox.view,inbox.status,inbox.search],()=>{issueRows.value=[];void loadIssues()})
+onMounted(async()=>{
+  socket=useSocket()
+  socket.on('onechat_issue_message',refreshIssues)
+  socket.on('onechat_access_changed',invalidateIssues)
+  void loadIssues()
+  issueTimer=setInterval(refreshIssues,15000)
+  if(!agents.data)agents.fetch()
+  if(await checkInternal()&&alive){refreshInternal();socket.on('onechat_internal_activity',refreshInternal);timer=setInterval(refreshInternal,15000)}
+})
+onBeforeUnmount(()=>{alive=false;issueGeneration++;observer?.disconnect();clearInterval(timer);clearInterval(issueTimer);socket?.off('onechat_internal_activity',refreshInternal);socket?.off('onechat_issue_message',refreshIssues);socket?.off('onechat_access_changed',invalidateIssues)})
 </script>

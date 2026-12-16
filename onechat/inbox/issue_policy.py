@@ -26,7 +26,7 @@ class Decision:
     reason: str = ""
 
 
-def decide(contact, account, issues, *, reply=None, explicit=None, new=False):
+def decide(contact, account, issues, *, reply=None, explicit=None, new=False, choose_existing=False):
     """Resolve only exact verified signals. Never guess when multiple issues exist.
 
     reply and explicit are trusted *issue keys*, resolved by a scoped provider
@@ -53,6 +53,8 @@ def decide(contact, account, issues, *, reply=None, explicit=None, new=False):
         return Decision("hold", reason="invalid_issue_state")
     active = [i for i in scoped.values() if i.status in ("Open","Pending")]
     if len(active) == 1:
+        if choose_existing:
+            return Decision("select", reason="customer_requested_choice")
         return Decision("route", issue=active[0].key, reason="single_active_issue")
     if not active:
         return Decision("create", reason="no_active_issue")

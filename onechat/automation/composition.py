@@ -118,9 +118,24 @@ def next_target(run,name):
     if not run.simulate:
         from onechat.inbox import accounts,visibility
         from onechat.workspace.session import can_read
-        if (not run.contact or not account or not compatible(cfg,channel,account)
-            or not accounts.can_use(account) or not visibility.can_see(run.contact)
-            or not can_read("OneChat Contact",run.contact)):
+        if not run.contact or not account or not compatible(cfg,channel,account) or not accounts.can_use(account):
+            raise ValueError("Destination is not compatible with this conversation/account.")
+        issue_name = run.session.get("issue_conversation") if run.session else None
+        if issue_name:
+            # Do not consult the legacy contact visibility gate: it deliberately
+            # rejects managed contacts, including for admins. Validate the exact
+            # issue/account/contact and the running automation principal instead.
+            from onechat.inbox import issue_store as store
+
+            issue = frappe.db.get_value(store.ISSUE, issue_name, store.FIELDS, as_dict=True)
+            if (
+                not issue or issue.contact != run.contact or issue.whatsapp_account != account
+                or issue.issue_access_state != "Verified" or issue.status not in ("Open", "Pending")
+                or not store.allowed(issue, frappe.session.user)
+                or not can_read(store.ISSUE, issue_name)
+            ):
+                raise ValueError("Destination is not compatible with this conversation/account.")
+        elif not visibility.can_see(run.contact) or not can_read("OneChat Contact",run.contact):
             raise ValueError("Destination is not compatible with this conversation/account.")
         if not frappe.db.exists("OneChat Contact",{"name":run.contact,"disable":0,"opted_out":0}):
             raise ValueError("The conversation is not available for automation.")
