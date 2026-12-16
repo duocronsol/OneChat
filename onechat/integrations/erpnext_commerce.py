@@ -270,6 +270,9 @@ def products(contact: str, search: str | None = None):
 
 
 def send_products(contact, payload=None):
+	from onechat.inbox import issue_security
+
+	issue_security.require_legacy_contact(contact.name)
 	payload = frappe.parse_json(payload or {})
 	codes = list(dict.fromkeys(code for code in payload.get("items") or [] if code))
 	if not codes:
@@ -1343,6 +1346,9 @@ def payment_url(invoice):
 
 
 def send_text(contact, text, reference=None, reply_to=None):
+	from onechat.inbox import issue_security
+
+	issue_security.require_legacy_contact(contact.name)
 	frappe.get_doc(
 		{
 			"doctype": MESSAGE,

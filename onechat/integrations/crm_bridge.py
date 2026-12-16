@@ -38,6 +38,8 @@ FIELDS = (
 	"profile_name",
 	"error_message",
 	"whatsapp_contact",
+	"issue_conversation",
+	"issue_route_state",
 )
 STATUS = {"sent": "Sent", "success": "Sent", "delivered": "Delivered", "read": "Read", "failed": "Failed"}
 MEDIA = {"image": "image/jpeg", "video": "video/mp4", "audio": "audio/ogg", "document": "application/pdf"}
@@ -99,7 +101,7 @@ def fetch(refs, contacts):
 	for doctype, name in refs:
 		pair = (table.reference_doctype == doctype) & (table.reference_name == name)
 		condition = pair if condition is None else condition | pair
-	return (
+	rows = (
 		frappe.qb.from_(table)
 		.select(*[table[field] for field in FIELDS])
 		.where(condition)
@@ -107,6 +109,20 @@ def fetch(refs, contacts):
 		.orderby(table.name)
 		.run(as_dict=True)
 	)
+	return filter_issue_rows(rows, frappe.session.user)
+
+
+def filter_issue_rows(rows, user):
+	from onechat.inbox import issue_security
+
+	visible = []
+	for row in rows:
+		# This connector is still contact-scoped. It must not expose issue
+		# messages, even to an agent who can read them in the issue workspace.
+		if issue_security.message_scope(row, user, "read") is not None:
+			continue
+		visible.append(row)
+	return visible
 
 
 def messages_for(refs, doc):
@@ -290,6 +306,9 @@ def contact_for(doc, to):
 			.insert(ignore_permissions=True)
 			.name
 		)
+	from onechat.inbox import issue_security
+
+	issue_security.require_legacy_contact(contact)
 	if not links.has(contact, doc.doctype, doc.name):
 		links.add(contact, doc.doctype, doc.name)
 	return contact
@@ -346,6 +365,9 @@ def react(name, emoji):
 		frappe.throw(_("Referenced WhatsApp message does not exist."), frappe.DoesNotExistError)
 	target = frappe.get_doc(MESSAGE, name)
 	contact = target.whatsapp_contact
+	from onechat.inbox import issue_security
+
+	issue_security.require_legacy_contact(contact, target)
 	if not any(
 		doctype in REFERENCES and frappe.has_permission(doctype, doc=link)
 		for doctype, link in ((row.doctype, row.name) for row in links.of(contact))
@@ -554,6 +576,12 @@ def notify_crm(doc, contact):
 
 def on_message(doc, method=None):
 	contact = doc.get("whatsapp_contact")
+	if not contact:
+		return
+	from onechat.inbox import issue_security
+
+	if issue_security.managed_for(doc, contact):
+		return
 	publish(doc, contact)
 	try:
 		notify_crm(doc, contact)
@@ -562,5 +590,10 @@ def on_message(doc, method=None):
 
 
 def on_status(doc, method=None):
+	contact = doc.get("whatsapp_contact")
+	from onechat.inbox import issue_security
+
+	if issue_security.managed_for(doc, contact):
+		return
 	if doc.has_value_changed("status"):
-		publish(doc, doc.get("whatsapp_contact"))
+		publish(doc, contact)

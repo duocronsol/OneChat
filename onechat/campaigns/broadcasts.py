@@ -58,6 +58,9 @@ def broadcast(name: str, limit: int | str = 500):
 		order_by="creation desc",
 		limit_page_length=cint(limit) or 500,
 	)
+	from onechat.inbox.issue_security import managed_number
+
+	messages = [row for row in messages if not managed_number(row.to)]
 
 	return {
 		"doc": {
@@ -220,9 +223,11 @@ def audiences(name):
 		.where((message.bulk_message_reference == name) & (message.type == "Outgoing"))
 		.run(as_dict=True)
 	)
+	from onechat.inbox.issue_security import managed_number
+
 	sent = {}
 	for row in rows:
-		if row.status in REACHED and digits(row.to):
+		if row.status in REACHED and digits(row.to) and not managed_number(row.to):
 			sent[digits(row.to)] = row
 	if not sent:
 		return {key: [] for key in AUDIENCES}
@@ -241,6 +246,8 @@ def audiences(name):
 			.groupby(sender)
 			.run(as_dict=True)
 		):
+			if managed_number(row.sender):
+				continue
 			key = digits(row.sender)
 			last[key] = max(last.get(key) or row.at, row.at)
 

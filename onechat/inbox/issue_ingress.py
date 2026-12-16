@@ -1,9 +1,7 @@
-"""Private adapter for authenticated inbound messages, with no network effects.
+"""Route authenticated inbound messages before legacy contact-wide handlers.
 
-Call only from a verified provider ingress after exact account/contact
-resolution and persistence, before any legacy routing or notifications.
-The returned menu is an intent for the future after-commit delivery
-adapter. This module does not activate itself or send provider requests.
+The provider webhook must resolve the exact account and contact and persist
+the message before this hook runs. Selector delivery is queued after commit.
 """
 
 import json
@@ -141,3 +139,92 @@ def route(message_name, contact, account):
 		choices = selector.offer(contact, account, row.name)
 		return {"action": "menu", "pending_message": row.name, "menu": menu(choices)}
 	return result
+
+
+def on_message(doc, method=None):
+	"""Route authenticated inbound WhatsApp messages before legacy handlers."""
+	if doc.get("type") != "Incoming":
+		return
+	account = doc.get("whatsapp_account")
+	if not account or frappe.db.get_value("OneChat Account", account, "channel") != "WhatsApp":
+		return
+	from onechat.inbox import accounts, conversations, issue_security
+
+	if not issue_security.ready():
+		return
+	contact = (
+		doc.get("whatsapp_contact")
+		or (doc.reference_name if doc.reference_doctype == store.CONTACT else None)
+		or conversations.ensure_contact(doc)
+	)
+	if not contact or not frappe.db.exists(store.CONTACT, contact):
+		return
+	# Resolve and persist the contact/account pair before issue routing. The
+	# legacy contact hook normally does this later in the chain; issue routing
+	# runs first so it must establish the same exact provider scope itself.
+	doc.whatsapp_contact = contact
+	refs = {"whatsapp_contact": contact}
+	if not doc.reference_doctype:
+		refs.update({"reference_doctype": store.CONTACT, "reference_name": contact})
+	if doc.get("whatsapp_contact") != contact or not doc.reference_doctype:
+		frappe.db.set_value(store.MESSAGE, doc.name, refs, update_modified=False)
+	doc.update(refs)
+	contact_row = frappe.db.get_value(store.CONTACT, contact, ["whatsapp_account", "team"], as_dict=True)
+	contact_updates = {}
+	if doc.type == "Incoming" and contact_row.whatsapp_account != account:
+		contact_updates["whatsapp_account"] = account
+	if doc.type == "Incoming" and not contact_row.team:
+		team = accounts.team_for(account)
+		if team:
+			contact_updates["team"] = team
+	if contact_updates:
+		frappe.db.set_value(store.CONTACT, contact, contact_updates, update_modified=False)
+	managed = issue_security.managed(contact)
+	settings_exists = frappe.db.exists("DocType", "OneChat Settings")
+	settings_has_flag = (
+		frappe.get_meta("OneChat Settings").has_field("issue_inbox_enabled") if settings_exists else False
+	)
+	enabled = bool(
+		frappe.db.get_single_value("OneChat Settings", "issue_inbox_enabled") if settings_has_flag else 0
+	)
+	if not managed and not enabled:
+		return
+	if not account:
+		store.deny()
+	from onechat.inbox import contact_accounts
+
+	# Record the exact account association before issue_store takes its contact
+	# lock. A contact can legitimately have more than one WhatsApp account.
+	contact_accounts.touch(contact, doc, (doc.get("message") or "")[:240], unread=False)
+	# Consent keywords are processed by the existing consent handler later in
+	# this hook chain. They must not create a customer issue or enter a bot flow.
+	from onechat.inbox.consent import START_WORDS, STOP_WORDS, keyword
+	word = keyword(doc.get("message") or "") if doc.get("content_type") == "text" else ""
+	if word in START_WORDS | STOP_WORDS:
+		frappe.db.set_value(store.MESSAGE, doc.name, "issue_route_state", "Control", update_modified=False)
+		result = {"action": "control", "reason": "consent_keyword"}
+	else:
+		try:
+			result = route(doc.name, contact, account)
+		except Exception:
+			# A failed route must never fall through to contact-wide handlers.
+			# Keep the message in the private review queue for an agent to inspect.
+			frappe.db.set_value(store.MESSAGE, doc.name, "issue_route_state", "Review", update_modified=False)
+			frappe.log_error(title="OneChat issue routing")
+			result = {"action": "hold", "reason": "routing_error"}
+	if result.get("action") == "menu":
+		frappe.enqueue(
+			"onechat.inbox.issue_delivery.send_selector",
+			contact=contact,
+			account=account,
+			pending_message=result["pending_message"],
+			menu=result["menu"],
+			queue="short",
+			enqueue_after_commit=True,
+			timeout=60,
+		)
+	issue = result.get("issue")
+	if issue:
+		owner = frappe.db.get_value(store.ISSUE, issue, "assigned_to")
+		if owner:
+			frappe.publish_realtime("onechat_issue_message", {"issue": issue}, user=owner, after_commit=True)

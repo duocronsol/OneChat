@@ -30,11 +30,21 @@ def preferred_hours(numbers):
 	hour = Extract(DatePart.hour, message.creation)
 	since = add_days(now_datetime(), -LOOKBACK_DAYS)
 	hours = defaultdict(Counter)
+	from onechat.inbox.issue_security import legacy_message_criterion
+	from onechat.workspace.numbers import condition as account_condition
+
+	scope = legacy_message_criterion(message)
+	account_scope = account_condition(message)
 	for batch in sender_batches(numbers):
+		condition = (message.type == "Incoming") & (message.creation >= since) & sender.isin(batch)
+		if scope is not None:
+			condition = condition & scope
+		if account_scope is not None:
+			condition = condition & account_scope
 		for row in (
 			frappe.qb.from_(message)
 			.select(sender.as_("sender"), hour.as_("hour"), Count("*").as_("count"))
-			.where((message.type == "Incoming") & (message.creation >= since) & sender.isin(batch))
+			.where(condition)
 			.groupby(sender, hour)
 			.run(as_dict=True)
 		):

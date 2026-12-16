@@ -402,6 +402,9 @@ def record_events(contact, before, limit):
 @frappe.whitelist()
 def timeline(contact: str, before: str | None = None, kinds: JSON = None, limit: int | str = PAGE):
 	guard()
+	from onechat.inbox.issue_security import require_legacy_contact
+
+	require_legacy_contact(contact)
 	check_visible(contact)
 	if not frappe.db.exists(CONTACT, contact):
 		frappe.throw(_("Contact not found."))
@@ -423,6 +426,9 @@ def timeline(contact: str, before: str | None = None, kinds: JSON = None, limit:
 
 
 def scores(contact):
+	from onechat.inbox.issue_security import require_legacy_contact
+
+	require_legacy_contact(contact)
 	if not frappe.get_meta(CONTACT).has_field("value_group"):
 		return {}
 	summary = score_summary(contact)
@@ -438,6 +444,9 @@ def scores(contact):
 @frappe.whitelist()
 def profile(contact: str):
 	guard()
+	from onechat.inbox.issue_security import require_legacy_contact
+
+	require_legacy_contact(contact)
 	check_visible(contact)
 	row = frappe.db.get_value(CONTACT, contact, PROFILE_FIELDS, as_dict=True)
 	if not row:

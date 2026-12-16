@@ -29,6 +29,8 @@
   "sla_column_1",
   "sla_first_response_minutes",
   "conversations_tab",
+  "issue_conversations_section",
+  "issue_inbox_enabled",
   "resolve_section",
   "resolve_require_reason",
   "resolve_require_note",
@@ -245,6 +247,18 @@
    "fieldname": "conversations_tab",
    "fieldtype": "Tab Break",
    "label": "Conversations"
+  },
+  {
+   "fieldname": "issue_conversations_section",
+   "fieldtype": "Section Break",
+   "label": "Issue-based Conversations"
+  },
+  {
+   "default": "0",
+   "description": "Route new inbound WhatsApp messages into separate issue conversations. Enable only after the migration and agent access review is complete.",
+   "fieldname": "issue_inbox_enabled",
+   "fieldtype": "Check",
+   "label": "Enable Issue-based Conversations"
   },
   {
    "fieldname": "resolve_section",

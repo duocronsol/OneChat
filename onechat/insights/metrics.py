@@ -125,7 +125,19 @@ def scoped(field, condition):
 	if field.table and field.table.get_table_name() in SCOPED:
 		shown = numbers.condition(field.table)
 		if shown is not None:
-			return condition & shown
+			condition = condition & shown
+		from onechat.inbox import issue_security
+
+		table_name = field.table.get_table_name()
+		issue_scope = (
+			issue_security.message_criterion(field.table)
+			if table_name == f"tab{MESSAGE}"
+			else issue_security.legacy_criterion(field.table)
+			if table_name == f"tab{CONTACT}"
+			else None
+		)
+		if issue_scope is not None:
+			condition = condition & issue_scope
 	return condition
 
 

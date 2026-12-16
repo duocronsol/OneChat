@@ -151,7 +151,13 @@ def lock_contact(contact, account):
 	row = frappe.db.get_value(
 		CONTACT, contact, ["name", "disable", "channel", "whatsapp_account"], as_dict=True, for_update=True
 	)
-	if not row or row.disable or not account or row.whatsapp_account != account:
+	from onechat.inbox import contact_accounts
+
+	linked_account = frappe.db.exists(
+		contact_accounts.ROW,
+		{"parent": contact, "parenttype": CONTACT, "account": account},
+	)
+	if not row or row.disable or not account or (not linked_account and row.whatsapp_account != account):
 		deny()
 	return row
 
@@ -320,8 +326,16 @@ def route_message(message_name, *, explicit=None, new=False):
 		return {"action": decision.action, "reason": decision.reason}
 	key = decision.issue
 	if decision.action == "create":
+		from onechat.inbox.issue_assignment import pick
+
+		owner, team = pick(msg.whatsapp_contact, msg.whatsapp_account)
 		key = create(
-			msg.whatsapp_contact, msg.whatsapp_account, "New conversation", previous=decision.previous
+			msg.whatsapp_contact,
+			msg.whatsapp_account,
+			"New conversation",
+			previous=decision.previous,
+			assigned_to=owner,
+			team=team,
 		).name
 	row = frappe.db.get_value(
 		ISSUE,

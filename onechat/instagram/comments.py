@@ -119,7 +119,9 @@ def receive(value, account):
 	)
 
 	contact = doc.get("whatsapp_contact")
-	if contact:
+	from onechat.inbox import issue_security
+
+	if contact and not issue_security.managed_for(doc, contact):
 		if sender.get("username") and not frappe.db.get_value(CONTACT, contact, "instagram_username"):
 			frappe.db.set_value(
 				CONTACT,
@@ -154,7 +156,10 @@ def process(message):
 				reference_name=comment.name,
 			)
 		return
-	check(comment)
+	from onechat.inbox import issue_security
+
+	if not issue_security.managed_for(comment, comment.get("whatsapp_contact")):
+		check(comment)
 
 
 def show_in_inbox(comment):
@@ -164,6 +169,10 @@ def show_in_inbox(comment):
 	config = settings()
 	contact = comment.get("whatsapp_contact")
 	if config.ig_comments_in_inbox != MATCHED or not contact:
+		return
+	from onechat.inbox import issue_security
+
+	if issue_security.managed_for(comment, contact):
 		return
 	surface(comment, contact, unread=bool(cint(config.ig_comment_unread)))
 	route(comment, contact)
@@ -189,6 +198,9 @@ def authorized(name, permission="create"):
 	guard()
 	require(MESSAGE, permission)
 	comment = comment_of(name)
+	from onechat.inbox.issue_security import require_legacy_contact
+
+	require_legacy_contact(comment.whatsapp_contact, comment)
 	check_visible(comment.whatsapp_contact)
 	return comment
 
@@ -240,6 +252,9 @@ def set_hidden(message: str, hidden: int | str = 1):
 
 
 def post_public_reply(comment, text, source):
+	from onechat.inbox.issue_security import require_legacy_contact
+
+	require_legacy_contact(comment.whatsapp_contact, comment)
 	response = graph.reply_to_comment(graph.account_doc(comment.whatsapp_account), comment.message_id, text)
 	reply = frappe.get_doc(
 		{
@@ -277,10 +292,16 @@ def hide(comment, hidden=1, auto=False):
 		update_modified=False,
 	)
 	if comment.get("whatsapp_contact"):
-		publish(comment.whatsapp_contact, comment.name)
+		from onechat.inbox.issue_security import managed
+
+		if not managed(comment.whatsapp_contact):
+			publish(comment.whatsapp_contact, comment.name)
 
 
 def run_flow_actions(config, comment):
+	from onechat.inbox.issue_security import require_legacy_contact
+
+	require_legacy_contact(comment.whatsapp_contact, comment)
 	replies = [
 		str(item.get("value") if isinstance(item, dict) else item).strip()
 		for item in config.get("public_replies") or []
@@ -354,6 +375,9 @@ def status_condition(message, status):
 
 
 def replied_before(comment, contact):
+	from onechat.inbox.issue_security import require_legacy_contact
+
+	require_legacy_contact(contact)
 	message = frappe.qb.DocType(MESSAGE)
 	return bool(
 		frappe.qb.from_(message)

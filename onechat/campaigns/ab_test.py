@@ -38,10 +38,20 @@ def variant_stats(name):
 		}
 		for variant in ("A", "B")
 	}
+	condition = (message.bulk_message_reference == name) & message.ab_variant.isin(["A", "B"])
+	from onechat.inbox.issue_security import legacy_message_criterion
+	from onechat.workspace.numbers import condition as account_condition
+
+	scope = legacy_message_criterion(message)
+	account_scope = account_condition(message)
+	if scope is not None:
+		condition = condition & scope
+	if account_scope is not None:
+		condition = condition & account_scope
 	for variant, status, count, first in (
 		frappe.qb.from_(message)
 		.select(message.ab_variant, Lower(message.status), Count("*"), Min(message.creation))
-		.where((message.bulk_message_reference == name) & message.ab_variant.isin(["A", "B"]))
+		.where(condition)
 		.groupby(message.ab_variant, Lower(message.status))
 		.run()
 	):
@@ -57,7 +67,7 @@ def variant_stats(name):
 			row["first_sent"] = first
 
 	for variant, row in out.items():
-		contacts = frappe.get_all(
+		contacts = frappe.get_list(
 			MESSAGE,
 			filters={
 				"bulk_message_reference": name,
@@ -69,15 +79,17 @@ def variant_stats(name):
 			limit_page_length=0,
 		)
 		if contacts and row["first_sent"]:
+			condition = (
+				(message.type == "Incoming")
+				& message.whatsapp_contact.isin(contacts)
+				& (message.creation >= row["first_sent"])
+			)
+			if scope is not None:
+				condition = condition & scope
+			if account_scope is not None:
+				condition = condition & account_scope
 			row["replied"] = cint(
-				frappe.qb.from_(message)
-				.select(Count(message.whatsapp_contact).distinct())
-				.where(
-					(message.type == "Incoming")
-					& message.whatsapp_contact.isin(contacts)
-					& (message.creation >= row["first_sent"])
-				)
-				.run()[0][0]
+				frappe.qb.from_(message).select(Count(message.whatsapp_contact).distinct()).where(condition).run()[0][0]
 			)
 		base = max(row["sent"] - row["failed"], 0)
 		row["read_rate"] = round(row["read"] * 100 / base, 1) if base else 0

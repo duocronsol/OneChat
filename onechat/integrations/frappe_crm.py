@@ -253,6 +253,10 @@ def shared():
 def claim(contact, doctype, name):
 	if doctype not in (LEAD, DEAL) or not shared():
 		return
+	from onechat.inbox import issue_security
+
+	if issue_security.managed(contact):
+		return
 
 	message = frappe.qb.DocType(MESSAGE)
 	(
@@ -267,6 +271,10 @@ def claim(contact, doctype, name):
 
 def on_message(doc, contact):
 	if doc.reference_doctype not in CRM_REFERENCES or not shared():
+		return
+	from onechat.inbox import issue_security
+
+	if issue_security.managed_for(doc, contact):
 		return
 
 	if doc.type == "Outgoing" and not doc.get("source") and frappe.session.user != "Guest":

@@ -173,6 +173,10 @@ def on_message(doc, method=None):
 	contact, account = contact_of(doc), doc.get("whatsapp_account")
 	if not contact or not frappe.db.exists(CONTACT, contact):
 		return
+	from onechat.inbox import issue_security
+
+	if issue_security.managed_for(doc, contact):
+		return
 	row = frappe.db.get_value(CONTACT, contact, ["whatsapp_account", "team"], as_dict=True)
 	updates = {}
 	if account and row.whatsapp_account != account and (not row.whatsapp_account or doc.type == "Incoming"):

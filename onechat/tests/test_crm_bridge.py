@@ -30,6 +30,8 @@ def row(**values):
 		"profile_name": "Asha",
 		"error_message": None,
 		"whatsapp_contact": "WC-26-1",
+		"issue_conversation": None,
+		"issue_route_state": None,
 	}
 	base.update(values)
 	return frappe._dict(base)
@@ -159,3 +161,17 @@ class TestInactive(UnitTestCase):
 			crm_bridge.send_message(
 				"919000000001", "Hi", reference_doctype="CRM Lead", reference_docname="L1"
 			)
+
+
+class TestIssueScopeFilter(UnitTestCase):
+	def test_contact_scoped_crm_connector_excludes_all_issue_messages(self):
+		rows = [
+			row(name="legacy", attach="/files/legacy.pdf"),
+			row(name="linked", attach="/files/issue.pdf", issue_conversation="ISSUE-1", issue_route_state="Linked"),
+			row(name="blocked", attach="/files/blocked.pdf", issue_conversation="ISSUE-2", issue_route_state="Linked"),
+		]
+		with patch("onechat.inbox.issue_security.message_scope", side_effect=[None, True, False]):
+			result = crm_bridge.filter_issue_rows(rows, "agent@example.com")
+
+		self.assertEqual([item.name for item in result], ["legacy"])
+		self.assertEqual(result[0].attach, "/files/legacy.pdf")

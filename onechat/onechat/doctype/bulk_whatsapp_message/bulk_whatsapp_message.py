@@ -23,21 +23,23 @@ class BulkWhatsAppMessage(Document):
 				frappe.throw(_("Choose a segment to send to"))
 			from onechat.inbox.segments import recipients
 
-			self.recipient_count = len(recipients(self.segment))
+			self.recipient_count = len(self.all_recipients())
 			if not self.recipient_count:
-				frappe.throw(_("No subscribed contacts match this segment right now"))
+				frappe.throw(_("No eligible contacts match this segment right now"))
 			return
 
 		if not self.recipients and not self.recipient_list:
 			frappe.throw(_("At least one recipient or a recipient list is required"))
 
 		if self.recipient_type == "Recipient List" and self.recipient_list:
-			recipient_count = frappe.db.count("WhatsApp Recipient", {"parent": self.recipient_list})
+			recipient_count = len(self.all_recipients())
 			if recipient_count == 0:
-				frappe.throw(_("Selected recipient list has no recipients"))
+				frappe.throw(_("No eligible recipients remain in the selected list"))
 			self.recipient_count = recipient_count
 		elif self.recipients:
-			self.recipient_count = len(self.recipients)
+			self.recipient_count = len(self.all_recipients())
+			if not self.recipient_count:
+				frappe.throw(_("All selected recipients are already managed through issues"))
 
 	def on_submit(self):
 		self.db_set("status", "Queued")
@@ -87,18 +89,35 @@ class BulkWhatsAppMessage(Document):
 		if cint(self.recipient_count) < 20:
 			frappe.throw(_("A/B tests need at least 20 recipients"))
 
+	def filter_legacy_recipients(self, rows):
+		from onechat.inbox import issue_security
+
+		eligible = []
+		for row in rows:
+			data = frappe.parse_json(row.get("recipient_data") or "{}")
+			contact = data.get("contact") if isinstance(data, dict) else None
+			managed = (
+				issue_security.managed(contact)
+				if contact
+				else issue_security.managed_number(row.get("mobile_number"))
+			)
+			if not managed:
+				eligible.append(row)
+		return eligible
+
 	def all_recipients(self):
 		if self.recipient_type == "Segment" and self.segment:
 			from onechat.inbox.segments import recipients
 
-			return recipients(self.segment)
+			return self.filter_legacy_recipients(recipients(self.segment))
 		if self.recipient_type == "Recipient List" and self.recipient_list:
-			return frappe.get_all(
+			rows = frappe.get_all(
 				"WhatsApp Recipient",
 				filters={"parent": self.recipient_list},
 				fields=["mobile_number", "name", "recipient_name", "recipient_data"],
 			)
-		return [
+			return self.filter_legacy_recipients(rows)
+		rows = [
 			{
 				"mobile_number": row.mobile_number,
 				"recipient_name": row.recipient_name,
@@ -106,6 +125,7 @@ class BulkWhatsAppMessage(Document):
 			}
 			for row in self.recipients
 		]
+		return self.filter_legacy_recipients(rows)
 
 	def enqueue_recipient(self, recipient, variant=None):
 		frappe.enqueue_doc(

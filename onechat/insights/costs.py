@@ -438,7 +438,12 @@ def billable_rows(since, until, extra=None):
 
 def shown(table, condition):
 	part = numbers.condition(table)
-	return condition if part is None else condition & part
+	if part is not None:
+		condition = condition & part
+	from onechat.inbox import issue_security
+
+	issue_scope = issue_security.message_criterion(table)
+	return condition if issue_scope is None else condition & issue_scope
 
 
 def actual_rows(since, until):

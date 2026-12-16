@@ -100,6 +100,11 @@ def activity(names):
 	out = {name: {} for name in names}
 	message = frappe.qb.DocType(MESSAGE)
 	incoming = (message.type == "Incoming") & message.whatsapp_contact.isin(names)
+	from onechat.inbox.issue_security import legacy_message_criterion
+
+	issue_scope = legacy_message_criterion(message)
+	if issue_scope is not None:
+		incoming = incoming & issue_scope
 	for contact, last in (
 		frappe.qb.from_(message)
 		.select(message.whatsapp_contact, Max(message.creation))
@@ -116,12 +121,13 @@ def activity(names):
 		.run()
 	):
 		out[contact]["replies"] = count
+	outgoing = (message.type == "Outgoing") & (message.creation >= since) & message.whatsapp_contact.isin(names)
+	if issue_scope is not None:
+		outgoing = outgoing & issue_scope
 	for contact, status, count in (
 		frappe.qb.from_(message)
 		.select(message.whatsapp_contact, Lower(message.status), Count("*"))
-		.where(
-			(message.type == "Outgoing") & (message.creation >= since) & message.whatsapp_contact.isin(names)
-		)
+		.where(outgoing)
 		.groupby(message.whatsapp_contact, Lower(message.status))
 		.run()
 	):
@@ -177,6 +183,9 @@ def top_value(stats):
 
 
 def update(contacts, top=None):
+	from onechat.inbox.issue_security import managed
+
+	contacts = [row for row in contacts if not managed(row.name)]
 	if not contacts:
 		return 0
 	now = now_datetime()
@@ -202,7 +211,7 @@ def update(contacts, top=None):
 
 
 def contact_rows(filters=None, start=0, size=BATCH):
-	return frappe.get_all(
+	return frappe.get_list(
 		CONTACT,
 		filters=filters,
 		fields=["name", "reference_doctype", "reference_docname"],
@@ -214,12 +223,13 @@ def contact_rows(filters=None, start=0, size=BATCH):
 
 def linked_rows():
 	names = set(frappe.get_all(links.LINK, filters={"parenttype": CONTACT}, pluck="parent", distinct=True))
-	names.update(frappe.get_all(CONTACT, filters={"reference_docname": ["is", "set"]}, pluck="name"))
+	names.update(frappe.get_list(CONTACT, filters={"reference_docname": ["is", "set"]}, pluck="name", limit_page_length=0))
 	return (
-		frappe.get_all(
+		frappe.get_list(
 			CONTACT,
 			filters={"name": ["in", list(names)]},
 			fields=["name", "reference_doctype", "reference_docname"],
+			limit_page_length=0,
 		)
 		if names
 		else []
@@ -278,6 +288,9 @@ def refresh_all():
 
 
 def summary(contact):
+	from onechat.inbox.issue_security import require_legacy_contact
+
+	require_legacy_contact(contact)
 	row = frappe.db.get_value(
 		CONTACT,
 		contact,
