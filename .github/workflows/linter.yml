@@ -20,19 +20,35 @@ jobs:
 
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - uses: actions/setup-python@v5
         with:
           python-version: '3.10'
           cache: pip
-      - uses: pre-commit/action@v3.0.1
+
+      - name: Lint changed files
+        env:
+          BASE_REF: ${{ github.base_ref }}
+        run: |
+          pip install pre-commit
+          git fetch origin "$BASE_REF:refs/remotes/origin/$BASE_REF"
+          mapfile -t changed_files < <(git diff --name-only --diff-filter=ACMR "origin/$BASE_REF...HEAD")
+          if ((${#changed_files[@]})); then
+            pre-commit run --show-diff-on-failure --color=always --files "${changed_files[@]}"
+          else
+            echo "No changed files to lint."
+          fi
 
       - name: Download Semgrep rules
         run: git clone --depth 1 https://github.com/frappe/semgrep-rules.git frappe-semgrep-rules
 
       - name: Run Semgrep rules
+        env:
+          BASE_REF: ${{ github.base_ref }}
         run: |
           pip install semgrep
-          semgrep ci --config ./frappe-semgrep-rules/rules --config r/python.lang.correctness \
+          semgrep ci --baseline-commit "origin/$BASE_REF" --config ./frappe-semgrep-rules/rules --config r/python.lang.correctness \
             --exclude setup.py \
             --exclude-rule frappe-semgrep-rules.rules.frappe-manual-commit \
             --exclude-rule frappe-semgrep-rules.rules.security.frappe-setuser \

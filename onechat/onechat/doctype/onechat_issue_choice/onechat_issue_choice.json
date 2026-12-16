@@ -14,7 +14,8 @@
   "target_issue",
   "action",
   "expires_at",
-  "state"
+  "state",
+  "page_offset"
  ],
  "fields": [
   {
@@ -63,7 +64,7 @@
    "fieldname": "action",
    "fieldtype": "Select",
    "label": "Action",
-   "options": "Continue\nNew",
+   "options": "Continue\nNew\nNext\nPrevious",
    "reqd": 1
   },
   {
@@ -81,6 +82,13 @@
    "default": "Pending",
    "reqd": 1,
    "search_index": 1
+  },
+  {
+   "fieldname": "page_offset",
+   "fieldtype": "Int",
+   "label": "Page Offset",
+   "default": "0",
+   "read_only": 1
   }
  ],
  "permissions": [],

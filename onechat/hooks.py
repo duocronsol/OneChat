@@ -39,6 +39,8 @@ app_include_css = "onechat_desk.bundle.css"
 boot_session = "onechat.workspace.desk.boot_session"
 
 permission_query_conditions = {
+	"OneChat Conversation": "onechat.inbox.issue_security.issue_query",
+	"File": "onechat.inbox.issue_security.file_query",
 	"Notification Log": "onechat.workspace.notifications.notification_query",
 	"OneChat Contact": "onechat.inbox.visibility.contact_query",
 	"OneChat Message": "onechat.inbox.visibility.message_query",
@@ -50,6 +52,8 @@ permission_query_conditions = {
 }
 
 has_permission = {
+	"OneChat Conversation": "onechat.inbox.issue_security.issue_permission",
+	"File": "onechat.inbox.issue_security.file_permission",
 	"Notification Log": "onechat.workspace.notifications.notification_permission",
 	"OneChat Contact": "onechat.inbox.visibility.contact_permission",
 	"OneChat Message": "onechat.inbox.visibility.message_permission",
@@ -58,6 +62,7 @@ has_permission = {
 
 
 doc_events = {
+	"DocShare": {"validate": "onechat.inbox.issue_security.prevent_share"},
 	"*": {
 		"before_insert": [
 			"onechat.utils.run_server_script_for_doc_event",
@@ -129,8 +134,10 @@ doc_events = {
 			"onechat.integrations.crm_bridge.on_status",
 		],
 	},
-	"OneChat User": {"on_update": "onechat.calling.extensions.ensure_agent",
-		"on_trash": "onechat.calling.extensions.remove_agent"},
+	"OneChat User": {
+		"on_update": "onechat.calling.extensions.ensure_agent",
+		"on_trash": "onechat.calling.extensions.remove_agent",
+	},
 	"OneChat Contact": {"after_insert": "onechat.inbox.duplicates.on_contact_insert"},
 	"OneChat Note": {
 		"on_update": "onechat.inbox.conversations.note_saved",
