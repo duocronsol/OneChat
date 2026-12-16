@@ -65,6 +65,59 @@ def legacy_criterion(table):
 	return table.name.notin(scoped) & table.name.notin(reviewed)
 
 
+
+def legacy_message_criterion(table):
+	"""Return only unscoped messages belonging to legacy contacts."""
+	if not ready():
+		return None
+	issue = frappe.qb.DocType(store.ISSUE)
+	message = frappe.qb.DocType(store.MESSAGE)
+	managed_contacts = (
+		frappe.qb.from_(issue)
+		.select(issue.contact)
+		.where(issue.contact.isnotnull() & issue.issue_access_state.isin(["Review", "Verified"]))
+	)
+	reviewed_contacts = (
+		frappe.qb.from_(message)
+		.select(message.whatsapp_contact)
+		.where(message.whatsapp_contact.isnotnull() & message.issue_route_state.isin(["Linked", "Review", "Control"]))
+	)
+	return (
+		(table.issue_conversation.isnull() | (table.issue_conversation == ""))
+		& (table.issue_route_state.isnull() | table.issue_route_state.notin(["Linked", "Review", "Control"]))
+		& table.whatsapp_contact.notin(managed_contacts)
+		& table.whatsapp_contact.notin(reviewed_contacts)
+	)
+
+
+def message_criterion(table, user=None):
+	"""Return a QueryBuilder filter for legacy and issue-scoped message rows."""
+	legacy = legacy_message_criterion(table)
+	if legacy is None:
+		return None
+	user = user or frappe.session.user
+	issue = frappe.qb.DocType(store.ISSUE)
+	issue_scope = (
+		(issue.name == table.issue_conversation)
+		& (issue.contact == table.whatsapp_contact)
+		& (issue.whatsapp_account == table.whatsapp_account)
+		& issue.whatsapp_account.isnotnull()
+		& (issue.whatsapp_account != "")
+	)
+	if not store.enabled_agent(user):
+		issue_scope = issue_scope & (issue.name == "__no_issue__")
+	else:
+		if session.is_admin(user):
+			issue_scope = issue_scope & issue.issue_access_state.isin(["Verified", "Review"])
+		else:
+			issue_scope = issue_scope & (issue.issue_access_state == "Verified") & (issue.assigned_to == user)
+		hidden = set(numbers.hidden(user)) | accounts.blocked(user)
+		if hidden:
+			issue_scope = issue_scope & issue.whatsapp_account.notin(sorted(hidden))
+	issue_rows = frappe.qb.from_(issue).select(issue.name).where(issue_scope)
+	current = (table.issue_route_state == "Linked") & table.issue_conversation.isin(issue_rows)
+	return legacy | current
+
 def issue_predicate(alias, user, review=False):
 	if not store.enabled_agent(user):
 		return "1=0"
@@ -96,6 +149,179 @@ def issue_permission(doc, ptype=None, user=None, debug=False):
 	if ptype not in READ:
 		return False
 	return store.allowed(doc, user)
+
+
+def managed_for(doc, contact=None):
+	"""Resolve issue-managed state once for all callbacks handling a message."""
+	flags = getattr(doc, "flags", None) if doc is not None else None
+	checked = flags.get("onechat_managed_contact_checked") if flags is not None else None
+	if checked is not None:
+		return bool(flags.get("onechat_managed_contact"))
+
+	if not contact and doc is not None:
+		contact = doc.get("whatsapp_contact")
+		if not contact and doc.get("reference_doctype") == store.CONTACT:
+			contact = doc.get("reference_name")
+		if not contact:
+			number = doc.get("to") or doc.get("from")
+			if number:
+				from onechat.inbox.conversations import find_contact
+
+				contact = find_contact(number)
+
+	if not contact:
+		return False
+	result = managed(contact)
+	if flags is not None:
+		flags.onechat_managed_contact_checked = True
+		flags.onechat_managed_contact = bool(result)
+	return bool(result)
+
+
+def managed_number(number):
+	"""Return whether a phone number belongs to an issue-managed contact."""
+	if not number:
+		return False
+	from onechat.inbox.conversations import digits, find_contact
+
+	key = digits(number) or str(number).strip()
+	cache = getattr(frappe.local, "onechat_managed_number_cache", None)
+	if cache is None:
+		cache = {}
+		frappe.local.onechat_managed_number_cache = cache
+	if key in cache:
+		return cache[key]
+
+	contact = find_contact(number)
+	result = bool(contact and managed(contact))
+	cache[key] = result
+	return result
+
+
+def require_legacy_contact(contact, doc=None):
+	"""Fail closed when a legacy contact-scoped integration targets an issue."""
+	if managed_for(doc, contact):
+		store.deny()
+	return True
+
+
+def prevent_legacy_write(doc, method=None):
+	"""Reject old contact-scoped outgoing writers for issue-managed contacts."""
+	if doc.get("type") != "Outgoing":
+		return
+
+	flags = getattr(doc, "flags", None)
+	if flags is not None and flags.get("consent_message"):
+		return
+
+	if flags is not None and flags.get("onechat_issue_control_writer"):
+		validate_control_message(doc)
+		return
+
+	if flags is not None and flags.get("onechat_issue_writer"):
+		contact = doc.get("whatsapp_contact") or (
+			doc.get("reference_name") if doc.get("reference_doctype") == store.CONTACT else None
+		)
+		issue_name = doc.get("issue_conversation")
+		issue = (
+			frappe.db.get_value(
+				store.ISSUE,
+				issue_name,
+				["contact", "whatsapp_account", "issue_access_state"],
+				as_dict=True,
+			)
+			if issue_name
+			else None
+		)
+		if (
+			not issue
+			or doc.get("issue_route_state") != "Linked"
+			or issue.contact != contact
+			or issue.whatsapp_account != doc.get("whatsapp_account")
+			or issue.issue_access_state != "Verified"
+		):
+			store.deny()
+		return
+
+	require_legacy_contact(doc.get("whatsapp_contact"), doc)
+
+
+def validate_control_message(doc):
+	"""Allow only a genuine, pending issue-selector control message."""
+	import json
+
+	from frappe.utils import get_datetime, now_datetime
+
+	from onechat.inbox import issue_selector as selector
+
+	contact = doc.get("whatsapp_contact")
+	account = doc.get("whatsapp_account")
+	pending_name = doc.get("reference_name") if doc.get("reference_doctype") == store.MESSAGE else None
+	if (
+		doc.get("type") != "Outgoing"
+		or doc.get("content_type") != "interactive"
+		or doc.get("issue_route_state") != "Control"
+		or not contact
+		or not account
+		or not pending_name
+		or not managed(contact)
+	):
+		store.deny()
+	pending = frappe.db.get_value(
+		store.MESSAGE,
+		pending_name,
+		["type", "whatsapp_contact", "whatsapp_account", "issue_conversation", "issue_route_state"],
+		as_dict=True,
+	)
+	if (
+		not pending
+		or pending.type != "Incoming"
+		or pending.issue_route_state != "Review"
+		or pending.issue_conversation
+		or (pending.whatsapp_contact, pending.whatsapp_account) != (contact, account)
+	):
+		store.deny()
+	try:
+		payload = json.loads(doc.get("buttons") or "{}") if isinstance(doc.get("buttons"), str) else doc.get("buttons")
+	except (TypeError, ValueError):
+		store.deny()
+	options = payload.get("options") if isinstance(payload, dict) and payload.get("type") == "list" else None
+	if not isinstance(options, list) or not 1 <= len(options) <= 10:
+		store.deny()
+	tokens = [row.get("id") for row in options if isinstance(row, dict)]
+	if len(tokens) != len(options) or len(set(tokens)) != len(tokens) or not all(
+		isinstance(token, str) and selector.TOKEN.fullmatch(token) for token in tokens
+	):
+		store.deny()
+	keys = [selector.digest(token) for token in tokens]
+	choices = frappe.get_all(
+		selector.DOCTYPE,
+		filters={"record_key": ["in", keys]},
+		fields=["record_key", "contact", "account", "pending_message", "state", "expires_at"],
+	)
+	if {row.record_key for row in choices} != set(keys) or any(
+		(row.contact, row.account, row.pending_message, row.state) != (contact, account, pending_name, "Pending")
+		or get_datetime(row.expires_at) <= now_datetime()
+		for row in choices
+	):
+		store.deny()
+	from onechat.inbox import contact_accounts
+
+	window = next((x for x in contact_accounts.rows_of(contact) if x.account == account), None)
+	if not window or not contact_accounts.window_open(window):
+		store.deny()
+	account_row = frappe.db.get_value("OneChat Account", account, ["status", "channel"], as_dict=True)
+	contact_row = frappe.db.get_value(store.CONTACT, contact, ["mobile_no", "disable"], as_dict=True)
+	if (
+		not account_row
+		or account_row.status != "Active"
+		or account_row.channel != "WhatsApp"
+		or not contact_row
+		or contact_row.disable
+		or not contact_row.mobile_no
+		or doc.get("to") != contact_row.mobile_no
+	):
+		store.deny()
 
 
 def message_scope(doc, user, ptype=None):
@@ -195,10 +421,26 @@ def file_scope(doc, user, ptype=None):
 
 def file_permission(doc, ptype=None, user=None, debug=False):
 	result = file_scope(doc, user or frappe.session.user, ptype)
-	# Frappe's normal File controller still evaluates legacy files. For
-	# scoped files the OneChat denial applies even to the uploader.
+	# Frappe's controller hook can only deny; True does not bypass role/share
+	# permissions. For legacy files, let the normal File permission checks run.
 	return result is not False
 
+
+
+def call_query(user=None):
+	"""Hide legacy call records for contacts managed through issues."""
+	if not ready():
+		return None
+	return legacy_sql("`tabOneChat Voice Call`.`contact`")
+
+
+def call_permission(doc, user=None, ptype=None):
+	if not ready() or ptype not in READ:
+		return None
+	contact = doc.get("contact")
+	if contact and managed(contact):
+		return False
+	return None
 
 def file_query(user=None):
 	user = user or frappe.session.user
@@ -271,6 +513,12 @@ def prevent_share(doc, method=None):
 		frappe.throw(
 			_("Conversation access follows assignment, not document sharing."), frappe.PermissionError
 		)
+
+
+def force_private_scoped_file(doc, method=None):
+	"""Never create or update a publicly served file for scoped conversation data."""
+	if scoped_reference(doc.get("attached_to_doctype"), doc.get("attached_to_name")):
+		doc.is_private = 1
 
 
 def cutover_inventory():

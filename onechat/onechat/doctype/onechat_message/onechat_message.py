@@ -44,6 +44,9 @@ class OneChatMessage(Document):
 			)
 
 	def before_insert(self):
+		from onechat.inbox.issue_security import prevent_legacy_write
+
+		prevent_legacy_write(self)
 		from onechat.inbox.consent import check_outgoing
 
 		if self.flags.skip_send:

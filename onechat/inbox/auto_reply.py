@@ -30,6 +30,10 @@ def on_message(doc, method=None):
 	text = normalize(strip_html(doc.message or ""))
 	if not contact or not text:
 		return
+	from onechat.inbox import issue_security
+
+	if issue_security.managed_for(doc, contact):
+		return
 
 	frappe.db.savepoint("onechat_auto_reply")
 	try:

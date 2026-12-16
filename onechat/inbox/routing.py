@@ -37,6 +37,10 @@ def on_message(doc, method=None):
 		doc.reference_name if doc.reference_doctype == CONTACT else None
 	)
 	if contact:
+		from onechat.inbox import issue_security
+
+		if issue_security.managed_for(doc, contact):
+			return
 		route(doc, contact)
 
 
@@ -137,12 +141,16 @@ def open_load(users):
 	if not users:
 		return {}
 	contact = frappe.qb.DocType(CONTACT)
+	condition = contact.assigned_to.isin(users) & contact.conversation_status.isin(BUSY) & (contact.disable == 0)
+	from onechat.inbox.issue_security import legacy_criterion
+
+	scope = legacy_criterion(contact)
+	if scope is not None:
+		condition = condition & scope
 	rows = (
 		frappe.qb.from_(contact)
 		.select(contact.assigned_to, Count("*"))
-		.where(
-			contact.assigned_to.isin(users) & contact.conversation_status.isin(BUSY) & (contact.disable == 0)
-		)
+		.where(condition)
 		.groupby(contact.assigned_to)
 		.run()
 	)
@@ -152,6 +160,9 @@ def open_load(users):
 def previous_agent(contact):
 	if not contact:
 		return None
+	from onechat.inbox.issue_security import require_legacy_contact
+
+	require_legacy_contact(contact)
 	rows = frappe.get_all(
 		CONVERSATION,
 		filters={"contact": contact, "assigned_to": ["is", "set"]},

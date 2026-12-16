@@ -44,6 +44,7 @@ permission_query_conditions = {
 	"Notification Log": "onechat.workspace.notifications.notification_query",
 	"OneChat Contact": "onechat.inbox.visibility.contact_query",
 	"OneChat Message": "onechat.inbox.visibility.message_query",
+	"OneChat Voice Call": "onechat.inbox.issue_security.call_query",
 	"OneChat Note": "onechat.inbox.visibility.note_query",
 	"WhatsApp Templates": "onechat.workspace.numbers.template_query",
 	"WhatsApp Flow": "onechat.workspace.numbers.form_query",
@@ -57,12 +58,17 @@ has_permission = {
 	"Notification Log": "onechat.workspace.notifications.notification_permission",
 	"OneChat Contact": "onechat.inbox.visibility.contact_permission",
 	"OneChat Message": "onechat.inbox.visibility.message_permission",
+	"OneChat Voice Call": "onechat.inbox.issue_security.call_permission",
 	"OneChat Note": "onechat.inbox.visibility.note_permission",
 }
 
 
 doc_events = {
 	"DocShare": {"validate": "onechat.inbox.issue_security.prevent_share"},
+	"File": {
+		"before_insert": "onechat.inbox.issue_security.force_private_scoped_file",
+		"before_save": "onechat.inbox.issue_security.force_private_scoped_file",
+	},
 	"*": {
 		"before_insert": [
 			"onechat.utils.run_server_script_for_doc_event",
@@ -119,6 +125,7 @@ doc_events = {
 	},
 	"OneChat Message": {
 		"after_insert": [
+			"onechat.inbox.issue_ingress.on_message",
 			"onechat.inbox.accounts.on_message",
 			"onechat.inbox.conversations.on_message",
 			"onechat.inbox.consent.on_message",

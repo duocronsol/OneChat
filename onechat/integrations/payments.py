@@ -373,6 +373,9 @@ def first_name(contact):
 
 
 def request_payment(contact, payload=None):
+	from onechat.inbox import issue_security
+
+	issue_security.require_legacy_contact(contact.name)
 	payload = frappe._dict(payload or {})
 	if payload.get("method") == "whatsapp":
 		from onechat.whatsapp.pay import send_order
@@ -452,6 +455,10 @@ def send_link(contact, doctype, name):
 
 
 def can_link(contact, doctype, name):
+	from onechat.inbox import issue_security
+
+	if issue_security.managed(contact.name):
+		return False
 	customers = customers_of(contact)
 	if doctype not in PAYABLE or not customers or not contact.get("mobile_no"):
 		return False
@@ -469,10 +476,20 @@ def can_link(contact, doctype, name):
 
 
 def has_payables(contact):
-	return bool(contact.get("mobile_no")) and bool(customers_of(contact))
+	from onechat.inbox import issue_security
+
+	return (
+		not issue_security.managed(contact.name)
+		and bool(contact.get("mobile_no"))
+		and bool(customers_of(contact))
+	)
 
 
 def receipt(contact, doc):
+	from onechat.inbox import issue_security
+
+	if issue_security.managed(contact.name):
+		return False
 	settings = config()
 	if not cint(settings.get("payment_receipts") if settings.get("payment_receipts") is not None else 1):
 		return False
@@ -498,6 +515,10 @@ def receipt(contact, doc):
 
 
 def link_message_id(contact, request):
+	from onechat.inbox import issue_security
+
+	if issue_security.managed(contact):
+		return None
 	names = [row.name for row in link_messages(request) if row.whatsapp_contact == contact] if request else []
 	if not names:
 		return None
@@ -593,11 +614,14 @@ def desk_link_options(doctype: str, name: str):
 
 	number = customer_mobile(doc)
 	contact = find_contact(number) if number else None
+	from onechat.inbox import issue_security
+
+	eligible = bool(contact and not issue_security.managed(contact))
 	due = due_of(doctype, doc)
 	from onechat.whatsapp.pay import available
 
 	whatsapp = False
-	if contact:
+	if eligible:
 		view = frappe.get_doc(CONTACT, contact)
 		whatsapp = available(view) and (doc.get("currency") or "INR") == "INR"
 	return {
@@ -609,8 +633,8 @@ def desk_link_options(doctype: str, name: str):
 		"currency": doc.currency,
 		"customer": doc.customer,
 		"customer_name": doc.get("customer_name") or doc.customer,
-		"window": bool(contact and window(contact)),
-		"template": bool(config().get("payment_template")),
+		"window": bool(eligible and window(contact)),
+		"template": bool(eligible and config().get("payment_template")),
 		"gateway": gateway_ready(),
 	}
 
@@ -649,6 +673,9 @@ def desk_send_link(
 			.insert(ignore_permissions=True)
 			.name
 		)
+	from onechat.inbox import issue_security
+
+	issue_security.require_legacy_contact(contact)
 	if not links.has(contact, "Customer", doc.customer):
 		links.add(contact, "Customer", doc.customer)
 
@@ -811,6 +838,10 @@ def alert_request(doc):
 
 			contact = next(iter(links.contacts_for("Customer", doc.get("party"))), None)
 		if not contact:
+			return
+		from onechat.inbox import issue_security
+
+		if issue_security.managed(contact):
 			return
 		amount = money(flt(doc.get("grand_total")), doc.get("currency"))
 		payment_alert(

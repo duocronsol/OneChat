@@ -122,7 +122,14 @@ def keeper(first, second):
 
 
 def all_rows():
-	return frappe.get_all(CONTACT, fields=FIELDS, limit_page_length=0)
+	contact = frappe.qb.DocType(CONTACT)
+	from onechat.inbox.issue_security import legacy_criterion
+
+	query = frappe.qb.from_(contact).select(*[contact[field] for field in FIELDS])
+	scope = legacy_criterion(contact)
+	if scope is not None:
+		query = query.where(scope)
+	return query.run(as_dict=True)
 
 
 @frappe.whitelist()
@@ -162,10 +169,16 @@ def message_counts(names):
 	if not names:
 		return {}
 	message = frappe.qb.DocType(MESSAGE)
+	from onechat.inbox.issue_security import legacy_message_criterion
+
+	condition = message.whatsapp_contact.isin(list(names))
+	scope = legacy_message_criterion(message)
+	if scope is not None:
+		condition = condition & scope
 	rows = (
 		frappe.qb.from_(message)
 		.select(message.whatsapp_contact, Count(message.name).as_("total"))
-		.where(message.whatsapp_contact.isin(list(names)))
+		.where(condition)
 		.groupby(message.whatsapp_contact)
 		.run(as_dict=True)
 	)
@@ -237,6 +250,10 @@ def merge(keep: str, duplicate: str):
 
 
 def merge_contacts(keep, duplicate):
+	from onechat.inbox.issue_security import require_legacy_contact
+
+	require_legacy_contact(keep)
+	require_legacy_contact(duplicate)
 	if keep == duplicate:
 		frappe.throw(_("Pick two different contacts."))
 	first = frappe.get_doc(CONTACT, keep)
@@ -361,6 +378,9 @@ def on_contact_insert(doc, method=None):
 @frappe.whitelist()
 def for_contact(contact: str):
 	guard()
+	from onechat.inbox.issue_security import require_legacy_contact
+
+	require_legacy_contact(contact)
 	check_visible(contact)
 	row = frappe.db.get_value(CONTACT, contact, FIELDS, as_dict=True)
 	if not row:

@@ -239,9 +239,10 @@ class Run:
 				continue
 
 			result = self.step(node_id, node)
-			if getattr(result,"destination",None):
+			if getattr(result, "destination", None):
 				from onechat.automation.composition import apply_target
-				entry=apply_target(self,result.destination)
+
+				entry = apply_target(self, result.destination)
 				queue.clear()
 				queue.append(entry)
 				continue
@@ -287,7 +288,12 @@ class Run:
 				self.log(node_id, kind, "Success", output=result.output)
 				return result
 			except Exception as error:
-				if kind not in ("invite_customer_call","go_to_flow") and attempt < RETRIES and not self.simulate and safety.transient(error):
+				if (
+					kind not in ("invite_customer_call", "go_to_flow")
+					and attempt < RETRIES
+					and not self.simulate
+					and safety.transient(error)
+				):
 					attempt += 1
 					time.sleep(attempt)
 					continue
@@ -376,6 +382,7 @@ def trigger_index():
 		except (ValueError, KeyError, TypeError):
 			continue
 		from onechat.calling.unified import has_voice
+
 		if has_voice(flow.graph_json or "{}"):
 			continue
 		node_id = graph.trigger()
@@ -524,14 +531,20 @@ def start(flow_name, context, contact=None, phone=None, account=None, version=No
 
 
 def start_run(flow_name, context, contact=None, phone=None, account=None, version=None):
+	if contact:
+		from onechat.inbox import issue_security
+
+		issue_security.require_legacy_contact(contact)
 	flow = load_flow(flow_name)
 	from onechat.calling.unified import require_chat_graph
+
 	require_chat_graph(flow.graph_json or "{}")
 	graph = Graph(flow.graph_json or "{}")
 	if version is not None:
 		from onechat.automation.composition import published
-		_row,revision,_number,_config=published(flow_name,version)
-		graph=Graph(revision.graph_json)
+
+		_row, revision, _number, _config = published(flow_name, version)
+		graph = Graph(revision.graph_json)
 	trigger = graph.trigger()
 	if not trigger:
 		raise FlowError(_("Flow {0} has no trigger.").format(flow_name))
@@ -559,8 +572,8 @@ def start_run(flow_name, context, contact=None, phone=None, account=None, versio
 	context.setdefault("vars", {})
 	run = Run(flow, graph, context, session=session)
 	if version is not None:
-		run.state["flow_origin"]=flow.name
-		run.state["flow_origin_version"]=version
+		run.state["flow_origin"] = flow.name
+		run.state["flow_origin_version"] = version
 	error = None
 	try:
 		run.execute([trigger])
@@ -577,24 +590,32 @@ def resume(session, event):
 
 
 def resume_run(session, event):
+	if session.contact:
+		from onechat.inbox import issue_security
+
+		if issue_security.managed(session.contact):
+			frappe.db.set_value(SESSION, session.name, "status", "Stopped", update_modified=False)
+			return session
 	flow = load_flow(session.flow)
 	from onechat.calling.unified import has_voice
+
 	if has_voice(flow.graph_json or "{}"):
 		end_session(session, "Stopped", _("The flow now requires the voice runtime."))
 		return session
 	graph = Graph(flow.graph_json or "{}")
 	saved = json.loads(session.context_json or "{}")
-	saved_state=saved.get("state") or {}
-	from onechat.automation.composition import pinned_graph,published
+	saved_state = saved.get("state") or {}
+	from onechat.automation.composition import pinned_graph, published
+
 	try:
-		pinned=pinned_graph(session.flow,saved_state)
+		pinned = pinned_graph(session.flow, saved_state)
 		if pinned is not None:
-			graph=pinned
+			graph = pinned
 		elif saved_state.get("flow_origin_version"):
-			_row,revision,_v,_cfg=published(session.flow,saved_state["flow_origin_version"])
-			graph=Graph(revision.graph_json)
+			_row, revision, _v, _cfg = published(session.flow, saved_state["flow_origin_version"])
+			graph = Graph(revision.graph_json)
 	except ValueError:
-		end_session(session,"Stopped",_("The linked flow publication is unavailable."))
+		end_session(session, "Stopped", _("The linked flow publication is unavailable."))
 		return session
 	if session.current_node and session.current_node not in graph.nodes:
 		end_session(
@@ -930,6 +951,10 @@ def on_message(doc, method=None):
 	contact = doc.get("whatsapp_contact")
 	if not contact:
 		return
+	from onechat.inbox import issue_security
+
+	if issue_security.managed_for(doc, contact):
+		return
 
 	if doc.content_type == "comment":
 		if not doc.flags.get("onechat_skip_flow"):
@@ -1248,6 +1273,7 @@ def test_context(contact, live):
 
 def simulate(graph_json, state=None, reply=None, contact=None, live=False):
 	from onechat.calling.unified import require_chat_graph
+
 	require_chat_graph(graph_json)
 	graph = Graph(graph_json)
 	flow = frappe._dict(name="test", reply_timeout_hours=DEFAULT_TIMEOUT_HOURS)
@@ -1273,13 +1299,19 @@ def simulate(graph_json, state=None, reply=None, contact=None, live=False):
 	if fresh and trigger and Graph.kind(graph.nodes[trigger]) == "order_placed":
 		context["order"] = sample_order()
 	from onechat.automation.composition import pinned_graph
-	history=(state.get("state") or {}).get("flow_handoffs") or []
+
+	history = (state.get("state") or {}).get("flow_handoffs") or []
 	if history:
 		try:
-			graph=pinned_graph(history[-1]["flow"],state["state"])
-			flow=load_flow(history[-1]["flow"])
+			graph = pinned_graph(history[-1]["flow"], state["state"])
+			flow = load_flow(history[-1]["flow"])
 		except ValueError as exc:
-			return {"messages":[{"from":"error","text":str(exc)}],"done":True,"state":None,"path":[]}
+			return {
+				"messages": [{"from": "error", "text": str(exc)}],
+				"done": True,
+				"state": None,
+				"path": [],
+			}
 	run = Run(flow, graph, context, state=state.get("state"), simulate=True)
 
 	try:

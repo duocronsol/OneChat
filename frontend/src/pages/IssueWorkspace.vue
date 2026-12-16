@@ -25,6 +25,17 @@
           </p>
         </template>
         <template #actions>
+          <select
+            v-if="detail && agents.length"
+            v-model="assignee"
+            :disabled="assigning || threadLoading"
+            class="max-w-40 rounded-lg border border-outline-gray-2 bg-surface-white px-2 py-1.5 text-xs text-ink-gray-8"
+            :aria-label="__('Assigned agent')"
+            @change="assignOwner"
+          >
+            <option value="">{{ __('Unassigned') }}</option>
+            <option v-for="agent in agents" :key="agent.value" :value="agent.value">{{ agent.label }}</option>
+          </select>
           <Badge v-if="detail" :label="detail.status" />
           <Button variant="ghost" icon="lucide-refresh-cw" :tooltip="__('Refresh')" @click="refresh" />
         </template>
@@ -53,7 +64,23 @@
           </div>
         </div>
       </div>
-      <div class="border-t px-4 py-3 text-center text-xs text-ink-gray-5">{{ __('Conversation history · read-only preview') }}</div>
+      <form v-if="detail?.assigned_to === currentUser && detail?.status !== 'Resolved'" class="border-t p-3" @submit.prevent="sendText">
+        <div class="mx-auto flex max-w-3xl items-end gap-2">
+          <textarea
+            v-model="draft"
+            rows="2"
+            maxlength="4096"
+            :disabled="sending || threadLoading"
+            :placeholder="__('Write a reply…')"
+            class="min-h-11 max-h-36 min-w-0 flex-1 resize-y rounded-lg border border-outline-gray-2 bg-surface-white px-3 py-2 text-sm text-ink-gray-9 outline-none focus:border-outline-gray-4"
+            @keydown.ctrl.enter.prevent="sendText"
+            @keydown.meta.enter.prevent="sendText"
+          />
+          <Button type="submit" icon="lucide-send" :label="__('Send')" :loading="sending" :disabled="!draft.trim() || sending || threadLoading" />
+        </div>
+        <p class="mx-auto mt-1 max-w-3xl text-xs text-ink-gray-5">{{ __('Replies are sent only within this assigned conversation.') }}</p>
+      </form>
+      <div v-else class="border-t px-4 py-3 text-center text-xs text-ink-gray-5">{{ detail?.status === 'Resolved' ? __('This conversation is resolved.') : __('Only the assigned agent can reply.') }}</div>
     </section>
     <div v-else-if="!compact" class="flex flex-1 flex-col items-center justify-center gap-2 p-6 text-center">
       <EmptyStateIllustration name="conversation" :size="140" />
@@ -77,10 +104,16 @@ defineProps({ compact: Boolean })
 const route = useRoute(),
   router = useRouter(),
   socket = useSocket()
-const rows = ref([]),
+const currentUser = window.frappe?.session?.user || '',
+  rows = ref([]),
   selected = ref(null),
   detail = ref(null),
-  messages = ref([])
+  messages = ref([]),
+  draft = ref(''),
+  assignee = ref(''),
+  agents = ref([])
+const sending = ref(false),
+  assigning = ref(false)
 const loading = ref(false),
   threadLoading = ref(false),
   olderLoading = ref(false),
@@ -128,8 +161,10 @@ async function loadThread(name) {
     const result = await call(api + 'thread', { name, limit: 40 })
     if (disposed || generation !== threadGeneration || name !== selected.value) return
     detail.value = result.conversation
+    assignee.value = detail.value.assigned_to || ''
     messages.value = [...(result.messages || [])].reverse()
     moreMessages.value = messages.value.length === 40
+    void loadAgents(name)
   } catch {
     if (generation === threadGeneration && !disposed) {
       error.value = __('This conversation is unavailable or no longer assigned to you.')
@@ -138,6 +173,52 @@ async function loadThread(name) {
     }
   } finally {
     if (generation === threadGeneration && !disposed) threadLoading.value = false
+  }
+}
+async function loadAgents(name) {
+  try {
+    const result = await call(api + 'agents', { name })
+    if (!disposed && name === selected.value) agents.value = result || []
+  } catch {
+    if (!disposed && name === selected.value) agents.value = []
+  }
+}
+async function assignOwner() {
+  const name = selected.value
+  if (!name || assigning.value || !detail.value) return
+  assigning.value = true
+  error.value = ''
+  try {
+    const result = await call(api + 'assign', { name, owner: assignee.value || null })
+    if (disposed || name !== selected.value) return
+    detail.value = result.conversation
+    assignee.value = detail.value.assigned_to || ''
+    void loadList()
+  } catch {
+    if (!disposed && name === selected.value) {
+      assignee.value = detail.value?.assigned_to || ''
+      error.value = __('Assignment could not be changed. Check team and account access.')
+    }
+  } finally {
+    assigning.value = false
+  }
+}
+async function sendText() {
+  const text = draft.value.trim()
+  const name = selected.value
+  if (!text || !name || sending.value || detail.value?.assigned_to !== currentUser) return
+  sending.value = true
+  error.value = ''
+  try {
+    await call(api + 'send', { name, message: text, content_type: 'text' })
+    if (disposed || name !== selected.value) return
+    draft.value = ''
+    await loadThread(name)
+    void loadList()
+  } catch {
+    if (!disposed && name === selected.value) error.value = __('Message could not be sent. Check the WhatsApp window and conversation assignment.')
+  } finally {
+    sending.value = false
   }
 }
 async function loadOlder() {
@@ -200,5 +281,7 @@ onBeforeUnmount(() => {
   rows.value = []
   messages.value = []
   detail.value = null
+  draft.value = ''
+  agents.value = []
 })
 </script>

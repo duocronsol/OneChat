@@ -25,7 +25,16 @@ def window(days):
 
 def sent_filter(message, templates, start):
 	condition = (message.type == "Outgoing") & message.template.isin(templates)
-	return condition & (message.creation >= start) if start else condition
+	if start:
+		condition = condition & (message.creation >= start)
+	from onechat.inbox.issue_security import legacy_message_criterion
+	from onechat.workspace.numbers import condition as account_condition
+
+	scope = legacy_message_criterion(message)
+	account_scope = account_condition(message)
+	if scope is not None:
+		condition = condition & scope
+	return condition if account_scope is None else condition & account_scope
 
 
 def status_rows(templates, start):
@@ -119,10 +128,20 @@ def stats(template: str, days: int | str = 30):
 
 def last_sent(template):
 	message = frappe.qb.DocType(MESSAGE)
+	condition = (message.type == "Outgoing") & (message.template == template)
+	from onechat.inbox.issue_security import legacy_message_criterion
+	from onechat.workspace.numbers import condition as account_condition
+
+	scope = legacy_message_criterion(message)
+	account_scope = account_condition(message)
+	if scope is not None:
+		condition = condition & scope
+	if account_scope is not None:
+		condition = condition & account_scope
 	rows = (
 		frappe.qb.from_(message)
 		.select(Max(message.creation).as_("at"))
-		.where((message.type == "Outgoing") & (message.template == template))
+		.where(condition)
 		.run(as_dict=True)
 	)
 	return rows[0].at if rows else None

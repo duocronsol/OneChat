@@ -28,6 +28,12 @@ def on_message(doc, method=None):
 
 
 def latest_incoming(contact):
+	if not contact:
+		return None
+	from onechat.inbox import issue_security
+
+	if issue_security.managed(contact):
+		return None
 	rows = frappe.get_all(
 		MESSAGE,
 		filters={

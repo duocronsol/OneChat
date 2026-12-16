@@ -24,6 +24,15 @@ def response_query(names, from_date=None, to_date=None, search=None):
 	query = frappe.qb.from_(incoming).where(
 		(incoming.type == "Incoming") & (incoming.content_type == "flow") & incoming.flow.isin(names)
 	)
+	from onechat.inbox.issue_security import legacy_message_criterion
+	from onechat.workspace.numbers import condition as account_condition
+
+	scope = legacy_message_criterion(incoming)
+	account_scope = account_condition(incoming)
+	if scope is not None:
+		query = query.where(scope)
+	if account_scope is not None:
+		query = query.where(account_scope)
 	if from_date:
 		query = query.where(incoming.creation >= getdate(from_date))
 	if to_date:
@@ -51,15 +60,27 @@ def count_responses(name, **filters):
 def resolve_form(response, reply_to=None):
 	token = response.get("flow_token")
 	if token and token != "unused":
-		flow = frappe.db.get_value(MESSAGE, {"flow_token": token, "flow": ["is", "set"]}, "flow")
-		if flow:
-			return flow
+		parent = frappe.db.get_value(
+			MESSAGE, {"flow_token": token, "flow": ["is", "set"]}, ["flow", "whatsapp_contact"], as_dict=True
+		)
+		if parent and parent.whatsapp_contact:
+			from onechat.inbox.issue_security import managed
+
+			if managed(parent.whatsapp_contact):
+				return None
+		if parent and parent.flow:
+			return parent.flow
 
 	sent = (
-		frappe.db.get_value(MESSAGE, {"message_id": reply_to}, ["flow", "template"], as_dict=True)
+		frappe.db.get_value(MESSAGE, {"message_id": reply_to}, ["flow", "template", "whatsapp_contact"], as_dict=True)
 		if reply_to
 		else None
 	)
+	if sent and sent.whatsapp_contact:
+		from onechat.inbox.issue_security import managed
+
+		if managed(sent.whatsapp_contact):
+			return None
 	if sent and sent.flow:
 		return sent.flow
 	if sent and sent.template:

@@ -327,6 +327,11 @@ def build(rules, match="all"):
 	contact = frappe.qb.DocType(CONTACT)
 	parts = [part for part in (criterion(contact, rule) for rule in parse_rules(rules)) if part is not None]
 	condition = contact.disable == 0
+	from onechat.inbox import issue_security
+
+	issue_scope = issue_security.legacy_criterion(contact)
+	if issue_scope is not None:
+		condition = condition & issue_scope
 	scope = visibility.shown(contact)
 	if scope is not None:
 		condition = condition & scope
@@ -566,6 +571,11 @@ def forget_overview():
 def count_overview():
 	contact = frappe.qb.DocType(CONTACT)
 	base = contact.disable == 0
+	from onechat.inbox import issue_security
+
+	issue_scope = issue_security.legacy_criterion(contact)
+	if issue_scope is not None:
+		base = base & issue_scope
 	scope = visibility.shown(contact)
 	if scope is not None:
 		base = base & scope

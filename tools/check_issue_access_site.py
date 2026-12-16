@@ -107,6 +107,21 @@ def run():
 				owner=a,
 			)
 			assert sec.ready() and sec.managed(contact) and not sec.managed(legacy)
+			legacy_outbound = frappe.get_doc(
+				{
+					"doctype": s.MESSAGE,
+					"name": tag + "-legacy-outbound",
+					"type": "Outgoing",
+					"content_type": "text",
+					"message": "This must not be sent through a legacy writer",
+					"to": "+15555550123",
+					"whatsapp_contact": contact,
+					"whatsapp_account": account,
+					"reference_doctype": s.CONTACT,
+					"reference_name": contact,
+				}
+			)
+			deny(lambda: legacy_outbound.insert(ignore_permissions=True))
 			frappe.clear_cache()
 			frappe.set_user(a)
 			assert visibility.can_see(legacy) and not visibility.can_see(contact)

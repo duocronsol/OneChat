@@ -138,7 +138,7 @@ class TestSamePerson(UnitTestCase):
 		with (
 			patch.object(frappe, "get_all", side_effect=[twins, accounts]) as get_all,
 			patch.object(numbers, "hidden", return_value=["Hidden"]),
-			patch.object(visibility, "allowed", return_value=True),
+			patch.object(visibility, "recipient", return_value=True),
 		):
 			result = conversations.same_person(doc)
 

@@ -274,6 +274,11 @@ def on_message(doc, method=None):
 		name = frappe.db.get_value(LINK, {"ref_code": legacy.group(1).upper()}, "name") if legacy else None
 
 	contact = doc.get("whatsapp_contact") or frappe.db.get_value(MESSAGE, doc.name, "whatsapp_contact")
+	from onechat.inbox import issue_security
+
+	if issue_security.managed_for(doc, contact):
+		return
+
 	if not name:
 		if referral and contact:
 			remember_source(contact, ad_source(referral))

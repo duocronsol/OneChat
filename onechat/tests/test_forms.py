@@ -30,7 +30,8 @@ class TestFormByFields(UnitTestCase):
 
 class TestResolveForm(UnitTestCase):
 	def test_real_token_wins(self):
-		with patch.object(forms.frappe.db, "get_value", return_value="Lead Address") as get_value:
+		parent = frappe._dict(flow="Lead Address", whatsapp_contact=None)
+		with patch.object(forms.frappe.db, "get_value", return_value=parent) as get_value:
 			self.assertEqual(forms.resolve_form({"flow_token": "abc123"}), "Lead Address")
 			get_value.assert_called_once()
 

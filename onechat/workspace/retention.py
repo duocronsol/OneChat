@@ -2,6 +2,7 @@ import json
 
 import frappe
 from frappe import _
+from frappe.query_builder.functions import Count
 from frappe.utils import add_days, cint, now_datetime
 
 from onechat.workspace.session import is_admin
@@ -122,21 +123,42 @@ def protected_files():
 
 
 def old_messages(before, limit):
-	return frappe.get_all(
-		MESSAGE,
-		filters={"creation": ["<", before]},
-		fields=["name", "attach"],
-		limit_page_length=limit,
-	)
+	message = frappe.qb.DocType(MESSAGE)
+	query = frappe.qb.from_(message).select(message.name, message.attach).where(message.creation < before)
+	from onechat.inbox.issue_security import legacy_message_criterion
+
+	scope = legacy_message_criterion(message)
+	if scope is not None:
+		query = query.where(scope)
+	return query.limit(limit).run(as_dict=True)
 
 
 def old_media(before, limit):
-	return frappe.get_all(
-		MESSAGE,
-		filters={"creation": ["<", before], "attach": ["is", "set"]},
-		fields=["name", "attach"],
-		limit_page_length=limit,
+	message = frappe.qb.DocType(MESSAGE)
+	query = (
+		frappe.qb.from_(message)
+		.select(message.name, message.attach)
+		.where((message.creation < before) & message.attach.isnotnull())
 	)
+	from onechat.inbox.issue_security import legacy_message_criterion
+
+	scope = legacy_message_criterion(message)
+	if scope is not None:
+		query = query.where(scope)
+	return query.limit(limit).run(as_dict=True)
+
+
+def old_message_count(before, media=False):
+	message = frappe.qb.DocType(MESSAGE)
+	condition = message.creation < before
+	if media:
+		condition = condition & message.attach.isnotnull()
+	from onechat.inbox.issue_security import legacy_message_criterion
+
+	scope = legacy_message_criterion(message)
+	if scope is not None:
+		condition = condition & scope
+	return cint(frappe.qb.from_(message).select(Count("*")).where(condition).run()[0][0])
 
 
 def delete_files(urls, keep):
@@ -219,11 +241,8 @@ def preview():
 	settings = frappe.get_single(SETTINGS)
 	return {
 		**rules,
-		"messages": frappe.db.count(MESSAGE, {"creation": ["<", cutoff(rules["message_days"])]}),
-		"media": frappe.db.count(
-			MESSAGE,
-			{"creation": ["<", cutoff(rules["media_days"])], "attach": ["is", "set"]},
-		),
+		"messages": old_message_count(cutoff(rules["message_days"])),
+		"media": old_message_count(cutoff(rules["media_days"]), media=True),
 		"last_run": settings.get("retention_last_run"),
 		"last_summary": settings.get("retention_last_summary"),
 		"min_message_days": MIN_MESSAGE_DAYS,
