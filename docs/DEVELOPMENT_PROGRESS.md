@@ -386,3 +386,17 @@ Thirty consolidated implementation increments (not independent deployments):
 | B12.01 | Calling tab on existing WhatsApp account editor |
 | B12.02 | Native published flow selector and version display |
 | B12.03 | Accoun
+## 2026-12-17 — issue inbox inbound automation regression
+Portal HTTP and database inspection confirmed new inbound WhatsApp messages
+were persisted and linked, but managed-contact legacy flow gates prevented
+automation and the legacy inbox correctly excluded issue-scoped messages.
+Issue-scoped flow sessions, verified same-account/contact outbound links,
+selector callback isolation, scoped conversation handover, and human reply
+stop rules restore the intended integration without bypassing access checks.
+104 focused flow, webhook and issue integration unit tests passed in the
+isolated checkout. A rollback-only rehearsal using the actual Portal Routing
+Flow and a recent inbound row selected the correct flow and generated the
+welcome text and interactive menu; no provider message was sent. Five
+verified active Portal issues were reassigned to the requested eligible
+administrator through the existing assignment service. Live provider and UI
+acceptance remain separate from unit and rollback-only verification.
