@@ -170,4 +170,4 @@ def consume(contact, account, token):
 		(row.batch_key,),
 	)
 	frappe.db.set_value(DOCTYPE, key, "state", "Consumed", update_modified=False)
-	return result
+	return {**result, "pending_message": msg.name}

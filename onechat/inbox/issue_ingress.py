@@ -125,7 +125,7 @@ def route(message_name, contact, account):
 		frappe.db.set_value(store.MESSAGE, row.name, "issue_route_state", "Control", update_modified=False)
 		if result["action"] == "page":
 			return {"action": "menu", "pending_message": result["pending_message"], "menu": menu(result)}
-		return {"action": result["action"], "issue": result["issue"], "reason": "customer_choice"}
+		return {"action": result["action"], "issue": result["issue"], "reason": "customer_choice", "pending_message": result["pending_message"]}
 	if row.content_type == "reaction":
 		return reaction(row)
 	# Exact customer command only; not an AI guess and not a substring.
@@ -144,6 +144,19 @@ def route(message_name, contact, account):
 def on_message(doc, method=None):
 	"""Route authenticated inbound WhatsApp messages before legacy handlers."""
 	if doc.get("type") != "Incoming":
+		if (
+			doc.get("type") == "Outgoing"
+			and doc.get("issue_conversation")
+			and doc.get("issue_route_state") == "Linked"
+			and doc.flags.get("onechat_issue_writer")
+			and doc.flags.get("onechat_flow")
+		):
+			issue = doc.issue_conversation
+			row = frappe.db.get_value(store.ISSUE, issue, ["bot_replies", "assigned_to"], as_dict=True, for_update=True)
+			if row:
+				frappe.db.set_value(store.ISSUE, issue, {"bot_replies": int(row.bot_replies or 0) + 1, "issue_last_message_at": doc.creation}, update_modified=False)
+				if row.assigned_to:
+					frappe.publish_realtime("onechat_issue_message", {"issue": issue}, user=row.assigned_to, after_commit=True)
 		return
 	account = doc.get("whatsapp_account")
 	if not account or frappe.db.get_value("OneChat Account", account, "channel") != "WhatsApp":
@@ -162,7 +175,6 @@ def on_message(doc, method=None):
 	# Resolve and persist the contact/account pair before issue routing. The
 	# legacy contact hook normally does this later in the chain; issue routing
 	# runs first so it must establish the same exact provider scope itself.
-	doc.whatsapp_contact = contact
 	refs = {"whatsapp_contact": contact}
 	if not doc.reference_doctype:
 		refs.update({"reference_doctype": store.CONTACT, "reference_name": contact})
@@ -212,6 +224,27 @@ def on_message(doc, method=None):
 			frappe.db.set_value(store.MESSAGE, doc.name, "issue_route_state", "Review", update_modified=False)
 			frappe.log_error(title="OneChat issue routing")
 			result = {"action": "hold", "reason": "routing_error"}
+	issue = result.get("issue")
+	# All managed messages, including selection controls and review messages,
+	# must bypass legacy contact-wide hooks.
+	doc.flags.onechat_managed_contact_checked = True
+	doc.flags.onechat_managed_contact = True
+	if result.get("reason") == "customer_choice":
+		# The selector callback is control data. Run automation for the actual
+		# pending message now that it has been explicitly placed in an issue.
+		doc.issue_route_state = "Control"
+		from onechat.automation import engine
+
+		pending = frappe.get_doc(store.MESSAGE, result["pending_message"])
+		engine.on_message(pending)
+	elif issue:
+		doc.issue_conversation = issue
+		doc.issue_route_state = "Linked"
+	elif result.get("action") == "control":
+		doc.issue_route_state = "Control"
+	else:
+		doc.issue_route_state = "Review"
+
 	if result.get("action") == "menu":
 		frappe.enqueue(
 			"onechat.inbox.issue_delivery.send_selector",

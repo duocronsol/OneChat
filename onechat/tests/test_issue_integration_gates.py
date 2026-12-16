@@ -46,6 +46,29 @@ class TestIssueLegacyWriterGate(UnitTestCase):
 			issue_security.prevent_legacy_write(doc)
 		managed.assert_not_called()
 
+	def test_issue_flow_writer_can_send_only_to_its_verified_issue(self):
+		doc = frappe._dict(
+			{
+				"type": "Outgoing",
+				"whatsapp_contact": "CONTACT-1",
+				"whatsapp_account": "ACCOUNT-1",
+				"issue_conversation": "ISSUE-1",
+				"issue_route_state": "Linked",
+				"flags": frappe._dict(onechat_issue_writer=True),
+			}
+		)
+		issue = frappe._dict(
+			contact="CONTACT-1",
+			whatsapp_account="ACCOUNT-1",
+			issue_access_state="Verified",
+			status="Open",
+		)
+		with (
+			patch.object(issue_security, "managed_for", return_value=True),
+			patch.object(frappe.db, "get_value", return_value=issue),
+		):
+			issue_security.prevent_legacy_write(doc)
+
 	def test_managed_contact_resolution_is_cached_per_message(self):
 		doc = frappe._dict({"whatsapp_contact": "WC-ISSUE-1", "flags": frappe._dict()})
 		with patch.object(issue_security, "managed", return_value=True) as managed:
@@ -179,7 +202,7 @@ class TestIssueInboundIntegration(UnitTestCase):
         self.doc = frappe._dict(
             name="MSG-IN-1", type="Incoming", content_type="text", message="Need help",
             whatsapp_contact="CONTACT-1", whatsapp_account="ACCOUNT-1", creation="2026-12-16 10:00:00",
-            reference_doctype="OneChat Contact", reference_name="CONTACT-1"
+            reference_doctype="OneChat Contact", reference_name="CONTACT-1", flags=frappe._dict()
         )
 
     def test_disabled_issue_inbox_leaves_unmanaged_contacts_on_legacy_path(self):
@@ -238,8 +261,32 @@ class TestIssueInboundIntegration(UnitTestCase):
         ):
             issue_ingress.on_message(self.doc)
         route.assert_called_once_with("MSG-IN-1", "CONTACT-1", "ACCOUNT-1")
+        self.assertEqual(self.doc.issue_conversation, "ISSUE-1")
+        self.assertEqual(self.doc.issue_route_state, "Linked")
+        self.assertTrue(self.doc.flags.onechat_managed_contact_checked)
+        self.assertTrue(self.doc.flags.onechat_managed_contact)
         touch.assert_called_once()
         publish.assert_called_once_with("onechat_issue_message", {"issue": "ISSUE-1"}, user="agent@example.invalid", after_commit=True)
+
+    def test_customer_choice_runs_original_message_not_control_token(self):
+        pending = frappe._dict(name="PENDING-MSG")
+        with (
+            patch.object(frappe.db, "exists", return_value=True),
+            patch.object(frappe, "get_meta", return_value=frappe._dict(has_field=lambda _: True)),
+            patch.object(frappe.db, "get_value", side_effect=["WhatsApp", frappe._dict(whatsapp_account="ACCOUNT-1", team="TEAM-1"), "agent@example.invalid"]),
+            patch.object(issue_security, "ready", return_value=True),
+            patch.object(issue_security, "managed", return_value=True),
+            patch.object(frappe.db, "get_single_value", return_value=1),
+            patch.object(issue_ingress, "route", return_value={"action": "route", "issue": "ISSUE-1", "reason": "customer_choice", "pending_message": "PENDING-MSG"}),
+            patch("onechat.inbox.contact_accounts.touch"),
+            patch.object(frappe, "get_doc", return_value=pending),
+            patch("onechat.automation.engine.on_message") as flow,
+            patch.object(frappe, "publish_realtime"),
+        ):
+            issue_ingress.on_message(self.doc)
+        self.assertEqual(self.doc.issue_route_state, "Control")
+        self.assertFalse(self.doc.get("issue_conversation"))
+        flow.assert_called_once_with(pending)
 
     def test_selector_menu_is_queued_after_commit(self):
         menu = {"type": "list", "options": [{"id": "oci_example"}]}

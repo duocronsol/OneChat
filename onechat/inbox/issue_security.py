@@ -227,7 +227,7 @@ def prevent_legacy_write(doc, method=None):
 			frappe.db.get_value(
 				store.ISSUE,
 				issue_name,
-				["contact", "whatsapp_account", "issue_access_state"],
+				["contact", "whatsapp_account", "issue_access_state", "status"],
 				as_dict=True,
 			)
 			if issue_name
@@ -239,6 +239,7 @@ def prevent_legacy_write(doc, method=None):
 			or issue.contact != contact
 			or issue.whatsapp_account != doc.get("whatsapp_account")
 			or issue.issue_access_state != "Verified"
+			or issue.status == "Resolved"
 		):
 			store.deny()
 		return

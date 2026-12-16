@@ -17,6 +17,7 @@ FLOW = "OneChat Flow"
 SESSION = "OneChat Flow Session"
 LOG = "Automation Execution Log"
 CONTACT = "OneChat Contact"
+ISSUE = "OneChat Conversation"
 MESSAGE = "OneChat Message"
 TRIGGER_CACHE = "onechat:flow-triggers"
 MAX_STEPS = 200
@@ -162,6 +163,25 @@ class Run:
 	def note(self, text):
 		self.outbox.append({"from": "system", "text": text})
 
+	def issue_message_fields(self, phone):
+		issue_name = self.session.get("issue_conversation") if self.session else None
+		contact = self.session.get("contact") if self.session else None
+		if not issue_name or not contact:
+			return {}
+		def digits(value):
+			return "".join(character for character in str(value or "") if character.isdigit())
+		expected = digits((self.session.get("phone") if self.session else None) or self.phone)
+		actual = digits(phone)
+		if not expected or not actual or expected != actual:
+			return {}
+		return {
+			"whatsapp_contact": contact,
+			"issue_conversation": issue_name,
+			"issue_route_state": "Linked",
+			"reference_doctype": ISSUE,
+			"reference_name": issue_name,
+		}
+
 	def send(self, options=None, kind=None, **values):
 		if self.simulate:
 			bubble = {
@@ -192,7 +212,16 @@ class Run:
 				)
 			)
 
-		references = {"reference_doctype": CONTACT, "reference_name": self.contact} if self.contact else {}
+		issue_fields = self.issue_message_fields(self.phone)
+		if issue_fields:
+			references = {
+				"reference_doctype": ISSUE,
+				"reference_name": issue_fields["reference_name"],
+			}
+		elif self.session and self.session.get("issue_conversation"):
+			references = {}
+		else:
+			references = {"reference_doctype": CONTACT, "reference_name": self.contact} if self.contact else {}
 		return self.send_to(self.phone, **references, **values)
 
 	def send_to(self, phone, **values):
@@ -201,6 +230,15 @@ class Run:
 		if comment and not comment.get("replied"):
 			values["reply_to_comment"] = comment["id"]
 			comment["replied"] = True
+		issue_fields = self.issue_message_fields(phone)
+		if issue_fields:
+			values.update(issue_fields)
+		elif self.session and self.session.get("issue_conversation"):
+			for field in ("whatsapp_contact", "issue_conversation", "issue_route_state"):
+				values.pop(field, None)
+			if values.get("reference_doctype") == ISSUE:
+				values.pop("reference_doctype", None)
+				values.pop("reference_name", None)
 		doc = frappe.get_doc(
 			{
 				"doctype": MESSAGE,
@@ -213,6 +251,8 @@ class Run:
 			}
 		)
 		doc.flags.onechat_flow = True
+		if issue_fields:
+			doc.flags.onechat_issue_writer = True
 		doc.insert(ignore_permissions=True)
 		return doc.name
 
@@ -447,6 +487,21 @@ def contact_context(name):
 	return contact
 
 
+
+def issue_context(name):
+	fields = [
+		"name",
+		"subject",
+		"status",
+		"team",
+		"assigned_to",
+		"contact",
+		"whatsapp_account",
+		"issue_access_state",
+	]
+	row = frappe.db.get_value(ISSUE, name, fields, as_dict=True)
+	return plain(dict(row)) if row else {}
+
 def message_context(doc):
 	extra = frappe.parse_json(doc.get("buttons")) if doc.get("buttons") else {}
 	form = frappe.parse_json(doc.get("flow_response")) if doc.get("flow_response") else None
@@ -480,13 +535,17 @@ def new_log(flow, session, context):
 	).insert(ignore_permissions=True)
 
 
-def stop_open_sessions(contact, reason, exclude=None):
+def stop_open_sessions(contact, reason, exclude=None, issue_conversation=None):
 	if not contact:
 		return
-	for name in frappe.get_all(SESSION, filters={"contact": contact, "status": ["in", OPEN]}, pluck="name"):
+	filters = {"contact": contact, "status": ["in", OPEN]}
+	if issue_conversation:
+		filters["issue_conversation"] = issue_conversation
+	else:
+		filters["issue_conversation"] = ["is", "not set"]
+	for name in frappe.get_all(SESSION, filters=filters, pluck="name"):
 		if name != exclude:
 			end_session(frappe.get_doc(SESSION, name), "Stopped", reason)
-
 
 def end_session(session, status, reason=None):
 	session.status = status
@@ -508,6 +567,32 @@ def sync_contact(session):
 	if not session.contact:
 		return
 
+	if session.get("issue_conversation"):
+		issue = frappe.db.get_value(
+			ISSUE,
+			session.issue_conversation,
+			["contact", "issue_access_state", "issue_bot_session", "status"],
+			as_dict=True,
+		)
+		if not issue or issue.contact != session.contact:
+			return
+		if session.status in OPEN and issue.issue_access_state == "Verified" and issue.status != "Resolved":
+			values = {"bot_flow": session.flow, "issue_bot_session": session.name}
+		elif issue.issue_bot_session == session.name:
+			values = {"bot_flow": None, "issue_bot_session": None}
+		else:
+			return
+		frappe.db.set_value(ISSUE, session.issue_conversation, values, update_modified=False)
+		owner = frappe.db.get_value(ISSUE, session.issue_conversation, "assigned_to")
+		if owner:
+			frappe.publish_realtime(
+				"onechat_issue_message",
+				{"issue": session.issue_conversation},
+				user=owner,
+				after_commit=True,
+			)
+		return
+
 	current = frappe.db.get_value(CONTACT, session.contact, "bot_session")
 	if session.status in OPEN:
 		values = {"bot_flow": session.flow, "bot_session": session.name}
@@ -524,17 +609,37 @@ def sync_contact(session):
 
 	publish(session.contact)
 
-
-def start(flow_name, context, contact=None, phone=None, account=None, version=None):
+def start(flow_name, context, contact=None, phone=None, account=None, version=None, issue_conversation=None):
 	with run_as.as_automation_user():
-		return start_run(flow_name, context, contact, phone, account, version)
+		return start_run(flow_name, context, contact, phone, account, version, issue_conversation)
 
+def start_run(flow_name, context, contact=None, phone=None, account=None, version=None, issue_conversation=None):
+	context = dict(context or {})
+	if issue_conversation and not contact:
+		raise FlowError(_("An issue flow must have a contact."))
 
-def start_run(flow_name, context, contact=None, phone=None, account=None, version=None):
-	if contact:
-		from onechat.inbox import issue_security
+	if issue_conversation:
+		issue = frappe.db.get_value(
+			ISSUE,
+			issue_conversation,
+			["contact", "whatsapp_account", "issue_access_state", "status"],
+			as_dict=True,
+		)
+		if (
+			not issue
+			or issue.contact != contact
+			or issue.issue_access_state != "Verified"
+			or issue.status == "Resolved"
+			or (account and issue.whatsapp_account != account)
+		):
+			raise FlowError(_("This issue is not available for chatbot automation."))
+		account = account or issue.whatsapp_account
+	else:
+		if contact:
+			from onechat.inbox import issue_security
 
-		issue_security.require_legacy_contact(contact)
+			issue_security.require_legacy_contact(contact)
+
 	flow = load_flow(flow_name)
 	from onechat.calling.unified import require_chat_graph
 
@@ -551,7 +656,10 @@ def start_run(flow_name, context, contact=None, phone=None, account=None, versio
 
 	if contact:
 		context["contact"] = contact_context(contact)
-		stop_open_sessions(contact, _("Another flow started"))
+		if issue_conversation:
+			context["issue_conversation"] = issue_conversation
+			context["issue"] = issue_context(issue_conversation)
+		stop_open_sessions(contact, _("Another flow started"), issue_conversation=issue_conversation)
 
 	session = frappe.get_doc(
 		{
@@ -562,6 +670,7 @@ def start_run(flow_name, context, contact=None, phone=None, account=None, versio
 			or (context.get("contact") or {}).get("mobile_no")
 			or (context.get("contact") or {}).get("instagram_id"),
 			"whatsapp_account": account,
+			"issue_conversation": issue_conversation,
 			"status": "Running",
 		}
 	).insert(ignore_permissions=True)
@@ -583,7 +692,6 @@ def start_run(flow_name, context, contact=None, phone=None, account=None, versio
 	frappe.db.set_value(FLOW, flow.name, "run_count", cint(flow.run_count) + 1, update_modified=False)
 	return session
 
-
 def resume(session, event):
 	with run_as.as_automation_user():
 		return resume_run(session, event)
@@ -591,11 +699,28 @@ def resume(session, event):
 
 def resume_run(session, event):
 	if session.contact:
-		from onechat.inbox import issue_security
+		if session.get("issue_conversation"):
+			issue = frappe.db.get_value(
+				ISSUE,
+				session.issue_conversation,
+				["contact", "whatsapp_account", "issue_access_state", "status"],
+				as_dict=True,
+			)
+			if (
+				not issue
+				or issue.contact != session.contact
+				or issue.issue_access_state != "Verified"
+				or issue.status == "Resolved"
+				or issue.whatsapp_account != session.whatsapp_account
+			):
+				end_session(session, "Stopped", _("The issue is no longer available for chatbot automation."))
+				return session
+		else:
+			from onechat.inbox import issue_security
 
-		if issue_security.managed(session.contact):
-			frappe.db.set_value(SESSION, session.name, "status", "Stopped", update_modified=False)
-			return session
+			if issue_security.managed(session.contact):
+				end_session(session, "Stopped", _("This contact is now managed by the Issue Inbox."))
+				return session
 	flow = load_flow(session.flow)
 	from onechat.calling.unified import has_voice
 
@@ -627,6 +752,9 @@ def resume_run(session, event):
 	context = saved.get("context") or {}
 	if session.contact:
 		context["contact"] = contact_context(session.contact)
+	if session.get("issue_conversation"):
+		context["issue_conversation"] = session.issue_conversation
+		context["issue"] = issue_context(session.issue_conversation)
 	if event.get("message"):
 		context["message"] = event["message"]
 
@@ -645,7 +773,6 @@ def resume_run(session, event):
 		error = exc
 	finish(run, session, log, error)
 	return session
-
 
 def finish(run, session, log, error=None):
 	for row in run.steps:
@@ -712,7 +839,8 @@ def fallback(run, session, message):
 				"text": text,
 				"note": _("The flow {0} stopped: {1}").format(flow.name, message[:300]),
 			}
-			if not frappe.db.get_value(CONTACT, session.contact, "assigned_to"):
+			owner_doctype, owner_key = (ISSUE, session.issue_conversation) if session.get("issue_conversation") else (CONTACT, session.contact)
+			if not frappe.db.get_value(owner_doctype, owner_key, "assigned_to"):
 				config.update(
 					{"mode": "team", "team": flow.error_team}
 					if flow.get("error_team")
@@ -902,12 +1030,13 @@ def trigger_score(row, doc, message, contact):
 	return 0
 
 
-def agent_talking(contact):
-	from onechat.inbox.history import current
+def agent_talking(contact, issue_conversation=None):
+	if issue_conversation:
+		return bool(cint(frappe.db.get_value(ISSUE, issue_conversation, "agent_replies")))
+	from onechat.inbox import history
 
-	name = current(contact)
-	return bool(name and cint(frappe.db.get_value("OneChat Conversation", name, "agent_replies")))
-
+	name = history.current(contact)
+	return bool(name and cint(frappe.db.get_value(ISSUE, name, "agent_replies")))
 
 def channel_fits(config, channel):
 	return (config.get("channel") or "WhatsApp") in ("Any", channel)
@@ -917,7 +1046,7 @@ def account_fits(config, account):
 	return not config.get("account") or config["account"] == account
 
 
-def matching_flow(doc, message, contact):
+def matching_flow(doc, message, contact, issue_conversation=None):
 	best = None
 	busy = None
 	channel = doc.get("channel") or "WhatsApp"
@@ -930,14 +1059,13 @@ def matching_flow(doc, message, contact):
 			continue
 		if row["kind"] == "message_received":
 			if busy is None:
-				busy = agent_talking(contact)
+				busy = agent_talking(contact, issue_conversation=issue_conversation)
 			if busy:
 				continue
 		score = trigger_score(row, doc, message, contact)
 		if score and (not best or score > best[0]):
 			best = (score, row["flow"])
 	return best[1] if best else None
-
 
 def on_message(doc, method=None):
 	if (
@@ -953,17 +1081,75 @@ def on_message(doc, method=None):
 		return
 	from onechat.inbox import issue_security
 
-	if issue_security.managed_for(doc, contact):
+	issue_conversation = doc.get("issue_conversation")
+	managed = issue_security.managed_for(doc, contact) or bool(issue_conversation)
+	if managed and (not issue_conversation or doc.get("issue_route_state") != "Linked"):
+		# A managed contact message without a verified issue link remains in
+		# review/selection; it must never fall through to legacy contact flows.
 		return
 
 	if doc.content_type == "comment":
-		if not doc.flags.get("onechat_skip_flow"):
+		if not managed and not doc.flags.get("onechat_skip_flow"):
 			doc.flags.onechat_flow_handled = start_comment_flow(doc)
 		return
 
-	frappe.db.savepoint("onechat_flow")
+	savepoint = f"onechat_flow_{frappe.generate_hash(length=8)}"
+	frappe.db.savepoint(savepoint)
 	try:
 		message = message_context(doc)
+		if managed:
+			issue = frappe.db.get_value(
+				ISSUE,
+				issue_conversation,
+				["contact", "whatsapp_account", "issue_access_state", "issue_bot_session", "status"],
+				as_dict=True,
+			)
+			if (
+				not issue
+				or issue.contact != contact
+				or issue.whatsapp_account != doc.get("whatsapp_account")
+				or issue.issue_access_state != "Verified"
+				or issue.status == "Resolved"
+			):
+				return
+
+			session_name = issue.issue_bot_session
+			if session_name and frappe.db.exists(SESSION, session_name):
+				session = frappe.get_doc(SESSION, session_name, for_update=True)
+				if (session.get("issue_conversation"), session.get("contact"), session.get("whatsapp_account")) != (
+					issue_conversation, contact, doc.get("whatsapp_account")
+				):
+					return
+				if session.status == "Waiting":
+					doc.flags.onechat_flow_handled = True
+					resume(session, {"kind": "reply", "message": message})
+					return
+				if session.status == "Running":
+					return
+				sync_contact(session)
+
+			if doc.content_type == "order" and start_order_flow(
+				doc, message, contact, issue_conversation=issue_conversation
+			):
+				return
+
+			flow = matching_flow(doc, message, contact, issue_conversation=issue_conversation)
+			if flow:
+				doc.flags.onechat_flow_handled = True
+				start(
+					flow,
+					{
+						"trigger": "message",
+						"message": message,
+						"issue": issue_context(issue_conversation),
+						"issue_conversation": issue_conversation,
+					},
+					contact=contact,
+					account=doc.get("whatsapp_account"),
+					issue_conversation=issue_conversation,
+				)
+			return
+
 		if doc.content_type == "order" and start_order_flow(doc, message, contact):
 			return
 
@@ -983,11 +1169,20 @@ def on_message(doc, method=None):
 				account=doc.get("whatsapp_account"),
 			)
 	except Exception:
-		frappe.db.rollback(save_point="onechat_flow")
-		frappe.log_error(title="OneChat flow", reference_doctype=MESSAGE, reference_name=doc.name)
+		try:
+			frappe.db.rollback(save_point=savepoint)
+		except Exception:
+			try:
+				frappe.db.rollback()
+			except Exception:
+				pass
+		frappe.log_error(
+			title="OneChat issue flow" if managed else "OneChat flow",
+			reference_doctype=MESSAGE,
+			reference_name=doc.name,
+		)
 
-
-def start_order_flow(doc, message, contact):
+def start_order_flow(doc, message, contact, issue_conversation=None):
 	channel = doc.get("channel") or "WhatsApp"
 	flow = next(
 		(
@@ -1005,15 +1200,18 @@ def start_order_flow(doc, message, contact):
 	from onechat.integrations.erpnext_commerce import order_details
 
 	order = {**order_details(frappe.parse_json(doc.get("products") or "{}")), "message": doc.name}
+	context = {"trigger": "message", "message": message, "order": order}
+	if issue_conversation:
+		context.update({"issue": issue_context(issue_conversation), "issue_conversation": issue_conversation})
 	start(
 		flow,
-		{"trigger": "message", "message": message, "order": order},
+		context,
 		contact=contact,
 		account=doc.get("whatsapp_account"),
+		issue_conversation=issue_conversation,
 	)
 	doc.flags.onechat_flow_handled = doc.flags.onechat_order_flow = True
 	return True
-
 
 def start_comment_flow(doc):
 	contact = doc.get("whatsapp_contact")
@@ -1152,6 +1350,17 @@ def start_manual(flow, contact, account=None, version=None):
 
 def stop_contact(contact, reason):
 	stop_open_sessions(contact, reason)
+
+
+def stop_for_issue_agent(issue):
+	name = frappe.db.get_value(ISSUE, issue, "issue_bot_session")
+	if not name:
+		return
+	session = frappe.get_doc(SESSION, name, for_update=True)
+	if session.get("issue_conversation") != issue or session.status not in OPEN:
+		return
+	if cint(frappe.db.get_value(FLOW, session.flow, "stop_on_agent_reply")):
+		end_session(session, "Stopped", _("An agent replied"))
 
 
 def stop_for_agent(contact):

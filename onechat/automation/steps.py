@@ -318,6 +318,50 @@ def publish(contact, **event):
 	publish_contact(contact, **event)
 
 
+def scoped_issue(run):
+	"""Resolve the exact open issue, never the contact's other conversations."""
+	name = run.session.get("issue_conversation") if run.session else None
+	if not name:
+		return None
+	from onechat.inbox import issue_store as store
+
+	store.lock_contact(run.contact, run.session.whatsapp_account)
+	row = frappe.db.get_value(store.ISSUE, name, store.FIELDS, as_dict=True, for_update=True)
+	if (
+		not row or row.contact != run.contact or row.whatsapp_account != run.session.whatsapp_account
+		or row.issue_access_state != "Verified" or row.status == "Resolved"
+	):
+		store.deny()
+	return row
+
+
+def assign_issue(run, row, config):
+	from onechat.inbox import issue_store as store, routing, visibility
+	mode = config.get("mode")
+	team = config.get("team") if mode == "team" else row.team
+	agent = None
+	if mode in ("round_robin", "team"):
+		settings = routing.config()
+		agents = [a for a in routing.eligible_agents(settings, team) if store.account_allowed(row.whatsapp_account, a.user)]
+		load = routing.open_load([a.user for a in agents]) if agents else {}
+		capacity = cint(settings.get("assign_capacity"))
+		if capacity:
+			agents = [a for a in agents if load.get(a.user, 0) < capacity]
+		agent = min(agents, key=lambda a: (load.get(a.user, 0), *routing.turn(a)), default=None)
+		user = agent.user if agent else None
+	else:
+		user = config.get("agent")
+	if not user:
+		return Result(output={"assigned": None})
+	store.validate_owner(row.whatsapp_account, user, team)
+	frappe.db.set_value(store.ISSUE, row.name, {"assigned_to": user, "team": team}, update_modified=False)
+	if agent:
+		routing.mark_assigned(agent)
+	visibility.invalidate_access([row.assigned_to, user])
+	run.context["issue"] = {**(run.context.get("issue") or {}), "assigned_to": user, "team": team}
+	return Result(output={"assigned": user})
+
+
 def assign_agent(run, node_id, config):
 	contact = contact_name(run)
 	mode = config.get("mode")
@@ -331,6 +375,10 @@ def assign_agent(run, node_id, config):
 			agent = _("the next available agent")
 		run.note(_("Assign the conversation to {0}").format(agent))
 		return Result()
+
+	issue = scoped_issue(run)
+	if issue:
+		return assign_issue(run, issue, config)
 
 	if mode in ("round_robin", "team"):
 		from onechat.inbox.routing import config as routing_config
@@ -417,6 +465,20 @@ def set_status(run, node_id, config):
 	if not run.effect(_("Mark the conversation {0}").format(_(status).lower())):
 		return Result()
 
+	issue = scoped_issue(run)
+	if issue:
+		from onechat.inbox import issue_store as store
+
+		if status not in ("Open", "Pending", "Resolved"):
+			store.deny()
+		values = {"status": status}
+		if status == "Resolved":
+			values.update(resolved_at=now_datetime(), resolved_by=frappe.session.user, issue_sla_due_at=None)
+			run.stop_reason = _("Issue resolved by flow")
+		frappe.db.set_value(store.ISSUE, issue.name, values, update_modified=False)
+		run.context["issue"] = {**(run.context.get("issue") or {}), "status": status}
+		return Result(end=status == "Resolved", output={"status": status})
+
 	from onechat.inbox import history
 	from onechat.inbox.conversations import status_values
 	from onechat.workspace.audit import track
@@ -440,9 +502,11 @@ def add_note(run, node_id, config):
 
 	from onechat.inbox.conversations import note_html
 
+	issue = scoped_issue(run)
 	frappe.get_doc(
 		{
 			"doctype": NOTE,
+			**({"issue_conversation": issue.name} if issue else {}),
 			"reference_doctype": CONTACT,
 			"reference_docname": contact,
 			"content": note_html(text),
@@ -462,7 +526,7 @@ def handover(run, node_id, config):
 	contact = run.context.get("contact", {}).get("name")
 	if contact:
 		set_status(run, node_id, {"status": "Open"})
-		if not run.simulate:
+		if not run.simulate and not (run.session and run.session.get("issue_conversation")):
 			from onechat.inbox.service import start_clock
 
 			start_clock(contact, now_datetime())

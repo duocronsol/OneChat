@@ -144,6 +144,9 @@ def _outgoing(row, *, message="", attach=None, content_type="text", reply_to=Non
 			doc.body_param = frappe.as_json({str(i): value for i, value in enumerate(values or [], start=1)})
 	doc.flags.onechat_issue_writer = True
 	doc.insert(ignore_permissions=True)
+	from onechat.automation import engine
+
+	engine.stop_for_issue_agent(row.name)
 	frappe.db.set_value(
 		store.ISSUE,
 		row.name,

@@ -1,4 +1,5 @@
 import json
+from unittest.mock import MagicMock, patch
 
 import frappe
 
@@ -384,3 +385,200 @@ class TestOrderText(UnitTestCase):
 	def test_filler_words_are_ignored(self):
 		self.assertEqual(steps.without_filler("I want to order abena gloves please"), "abena gloves")
 		self.assertEqual(steps.without_filler("order"), "")
+
+
+class TestIssueScopedFlows(UnitTestCase):
+	def issue_row(self, session_name=None):
+		return frappe._dict(
+			contact="CONTACT-1",
+			whatsapp_account="WA-1",
+			issue_access_state="Verified",
+			issue_bot_session=session_name,
+			status="Open",
+		)
+
+	def incoming_doc(self):
+		return frappe._dict(
+			name="MSG-1",
+			type="Incoming",
+			content_type="text",
+			whatsapp_contact="CONTACT-1",
+			whatsapp_account="WA-1",
+			issue_conversation="ISSUE-1",
+			issue_route_state="Linked",
+			flags=frappe._dict(),
+		)
+
+	def test_managed_issue_message_starts_matching_flow(self):
+		doc = self.incoming_doc()
+		with (
+			patch("onechat.inbox.issue_security.managed_for", return_value=True),
+			patch.object(engine.frappe.db, "get_value", return_value=self.issue_row()),
+			patch.object(engine.frappe.db, "savepoint"),
+			patch.object(engine, "message_context", return_value={"text": "hello"}),
+			patch.object(engine, "matching_flow", return_value="Routing Flow"),
+			patch.object(engine, "issue_context", return_value={"name": "ISSUE-1"}),
+			patch.object(engine, "start") as start,
+			patch.object(engine.frappe, "log_error"),
+		):
+			engine.on_message(doc)
+
+		start.assert_called_once()
+		self.assertEqual(start.call_args.args[0], "Routing Flow")
+		self.assertEqual(start.call_args.kwargs["contact"], "CONTACT-1")
+		self.assertEqual(start.call_args.kwargs["account"], "WA-1")
+		self.assertEqual(start.call_args.kwargs["issue_conversation"], "ISSUE-1")
+		self.assertTrue(doc.flags.onechat_flow_handled)
+
+	def test_managed_issue_message_resumes_waiting_flow(self):
+		doc = self.incoming_doc()
+		session = frappe._dict(status="Waiting", issue_conversation="ISSUE-1", contact="CONTACT-1", whatsapp_account="WA-1")
+		with (
+			patch("onechat.inbox.issue_security.managed_for", return_value=True),
+			patch.object(engine.frappe.db, "get_value", return_value=self.issue_row("SESSION-1")),
+			patch.object(engine.frappe.db, "savepoint"),
+			patch.object(engine.frappe.db, "exists", return_value=True),
+			patch.object(engine.frappe, "get_doc", return_value=session),
+			patch.object(engine, "message_context", return_value={"text": "next"}),
+			patch.object(engine, "resume") as resume,
+			patch.object(engine, "matching_flow") as matching,
+			patch.object(engine.frappe, "log_error"),
+		):
+			engine.on_message(doc)
+
+		resume.assert_called_once_with(session, {"kind": "reply", "message": {"text": "next"}})
+		matching.assert_not_called()
+		self.assertTrue(doc.flags.onechat_flow_handled)
+
+	def test_issue_flow_outbound_message_is_linked_and_authorized(self):
+		session = frappe._dict(
+			contact="CONTACT-1",
+			phone="+1 555 123 4567",
+			whatsapp_account="WA-1",
+			issue_conversation="ISSUE-1",
+		)
+		run = engine.Run(
+			frappe._dict(name="Routing Flow"),
+			engine.Graph(json.dumps(MENU)),
+			{"contact": {"name": "CONTACT-1", "mobile_no": "+1 555 123 4567"}},
+			session=session,
+		)
+		payloads = []
+		docs = []
+
+		def make_doc(payload):
+			payloads.append(payload)
+			doc = frappe._dict(name=f"OUT-{len(payloads)}", flags=frappe._dict())
+			doc.insert = MagicMock()
+			docs.append(doc)
+			return doc
+
+		with patch.object(engine.frappe, "get_doc", side_effect=make_doc):
+			run.send_to("+1 555 123 4567", message="Welcome")
+			run.send_to("+1 555 999 0000", message="External notification")
+
+		self.assertEqual(payloads[0]["issue_conversation"], "ISSUE-1")
+		self.assertEqual(payloads[0]["issue_route_state"], "Linked")
+		self.assertEqual(payloads[0]["whatsapp_contact"], "CONTACT-1")
+		self.assertEqual(payloads[0]["reference_doctype"], "OneChat Conversation")
+		self.assertEqual(payloads[0]["reference_name"], "ISSUE-1")
+		self.assertTrue(docs[0].flags.onechat_issue_writer)
+		self.assertNotIn("issue_conversation", payloads[1])
+		self.assertFalse(docs[1].flags.get("onechat_issue_writer"))
+
+	def test_issue_flow_session_sync_updates_issue_not_contact(self):
+		session = frappe._dict(
+			name="SESSION-1",
+			contact="CONTACT-1",
+			issue_conversation="ISSUE-1",
+			flow="Routing Flow",
+			status="Waiting",
+		)
+		issue = frappe._dict(
+			contact="CONTACT-1",
+			issue_access_state="Verified",
+			issue_bot_session=None,
+			status="Open",
+		)
+		with (
+			patch.object(engine.frappe.db, "get_value", side_effect=[issue, "agent@example.com"]),
+			patch.object(engine.frappe.db, "set_value") as set_value,
+			patch.object(engine.frappe, "publish_realtime") as publish,
+		):
+			engine.sync_contact(session)
+
+		set_value.assert_called_once_with(
+			"OneChat Conversation",
+			"ISSUE-1",
+			{"bot_flow": "Routing Flow", "issue_bot_session": "SESSION-1"},
+			update_modified=False,
+		)
+		publish.assert_called_once()
+
+	def test_start_run_accepts_verified_issue_and_persists_scope(self):
+		flow = frappe._dict(name="Routing Flow", graph_json=json.dumps(MENU), run_count=0)
+		issue = self.issue_row()
+		session = frappe._dict(name="SESSION-1")
+		session.insert = MagicMock(return_value=session)
+		log = frappe._dict(name="LOG-1")
+		run = frappe._dict(state={})
+		run.execute = MagicMock()
+		payload = {}
+
+		def make_session(values):
+			payload.update(values)
+			return session
+
+		with (
+			patch.object(engine.frappe.db, "get_value", return_value=issue),
+			patch.object(engine, "load_flow", return_value=flow),
+			patch("onechat.calling.unified.require_chat_graph"),
+			patch.object(engine, "contact_context", return_value={"mobile_no": "+1 555 123 4567"}),
+			patch.object(engine, "issue_context", return_value={"name": "ISSUE-1"}),
+			patch.object(engine, "stop_open_sessions") as stop,
+			patch.object(engine.frappe, "get_doc", side_effect=make_session),
+			patch.object(engine, "new_log", return_value=log),
+			patch.object(engine, "Run", return_value=run),
+			patch.object(engine, "finish"),
+			patch.object(engine.frappe.db, "set_value"),
+		):
+			result = engine.start_run(
+				"Routing Flow",
+				{},
+				contact="CONTACT-1",
+				account="WA-1",
+				issue_conversation="ISSUE-1",
+			)
+
+		self.assertIs(result, session)
+		self.assertEqual(payload["issue_conversation"], "ISSUE-1")
+		self.assertEqual(payload["whatsapp_account"], "WA-1")
+		stop.assert_called_once_with(
+			"CONTACT-1",
+			"Another flow started",
+			issue_conversation="ISSUE-1",
+		)
+
+	def test_control_is_not_a_flow_trigger(self):
+		doc = self.incoming_doc()
+		doc.issue_route_state = "Control"
+		with patch("onechat.inbox.issue_security.managed_for", return_value=True), patch.object(engine, "start") as start:
+			engine.on_message(doc)
+		start.assert_not_called()
+
+	def test_foreign_issue_session_cannot_be_resumed(self):
+		doc = self.incoming_doc()
+		session = frappe._dict(status="Waiting", issue_conversation="OTHER", contact="CONTACT-1", whatsapp_account="WA-1")
+		with (
+			patch("onechat.inbox.issue_security.managed_for", return_value=True),
+			patch.object(engine.frappe.db, "get_value", return_value=self.issue_row("SESSION-1")),
+			patch.object(engine.frappe.db, "savepoint"),
+			patch.object(engine.frappe.db, "exists", return_value=True),
+			patch.object(engine.frappe, "get_doc", return_value=session),
+			patch.object(engine, "message_context", return_value={"text": "next"}),
+			patch.object(engine, "resume") as resume,
+			patch.object(engine, "start") as start,
+		):
+			engine.on_message(doc)
+		resume.assert_not_called()
+		start.assert_not_called()
