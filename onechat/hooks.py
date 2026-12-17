@@ -39,6 +39,11 @@ app_include_css = "onechat_desk.bundle.css"
 boot_session = "onechat.workspace.desk.boot_session"
 
 permission_query_conditions = {
+	"Automation Execution Log": "onechat.inbox.issue_security.execution_log_query",
+	"OneChat Flow Session": "onechat.inbox.issue_security.flow_session_query",
+	"OneChat Call Invitation": "onechat.inbox.issue_security.call_invitation_query",
+	"OneChat Action Log": "onechat.inbox.issue_security.action_log_query",
+	"OneChat Reminder": "onechat.inbox.issue_security.reminder_query",
 	"OneChat Conversation": "onechat.inbox.issue_security.issue_query",
 	"File": "onechat.inbox.issue_security.file_query",
 	"Notification Log": "onechat.workspace.notifications.notification_query",
@@ -53,6 +58,11 @@ permission_query_conditions = {
 }
 
 has_permission = {
+	"Automation Execution Log": "onechat.inbox.issue_security.execution_log_permission",
+	"OneChat Flow Session": "onechat.inbox.issue_security.aux_permission",
+	"OneChat Call Invitation": "onechat.inbox.issue_security.aux_permission",
+	"OneChat Action Log": "onechat.inbox.issue_security.aux_permission",
+	"OneChat Reminder": "onechat.inbox.issue_security.aux_permission",
 	"OneChat Conversation": "onechat.inbox.issue_security.issue_permission",
 	"File": "onechat.inbox.issue_security.file_permission",
 	"Notification Log": "onechat.workspace.notifications.notification_permission",
@@ -137,6 +147,7 @@ doc_events = {
 			"onechat.integrations.crm_bridge.on_message",
 		],
 		"on_update": [
+			"onechat.inbox.issue_ingress.on_status",
 			"onechat.inbox.conversations.on_status",
 			"onechat.integrations.crm_bridge.on_status",
 		],
@@ -237,6 +248,7 @@ scheduler_events = {
 			"onechat.workspace.shifts.run",
 			"onechat.campaigns.ab_test.run",
 			"onechat.inbox.service.run",
+			"onechat.inbox.issue_runtime.run",
 			"onechat.calling.ledger.expire_calls",
 			"onechat.calling.ledger.expire_abandoned",
 			"onechat.calling.reservations.expire",

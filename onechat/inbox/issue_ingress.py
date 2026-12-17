@@ -125,9 +125,14 @@ def route(message_name, contact, account):
 		frappe.db.set_value(store.MESSAGE, row.name, "issue_route_state", "Control", update_modified=False)
 		if result["action"] == "page":
 			return {"action": "menu", "pending_message": result["pending_message"], "menu": menu(result)}
-		return {"action": result["action"], "issue": result["issue"], "reason": "customer_choice", "pending_message": result["pending_message"]}
+		return {"action": result["action"], "issue": result["issue"], "reason": "navigation_choice" if result.get("navigation") else "customer_choice", "pending_message": result["pending_message"]}
 	if row.content_type == "reaction":
 		return reaction(row)
+	# Explicit navigation always offers the selector, including during a bot flow.
+	if row.content_type == "text" and not row.is_reply and (row.message or "").strip().casefold() == "choose conversation":
+		frappe.db.set_value(store.MESSAGE, row.name, "issue_route_state", "Review", update_modified=False)
+		choices = selector.offer(contact, account, row.name)
+		return {"action": "menu", "pending_message": row.name, "menu": menu(choices)}
 	# Exact customer command only; not an AI guess and not a substring.
 	new = bool(
 		row.content_type == "text"
@@ -217,9 +222,11 @@ def on_message(doc, method=None):
 		frappe.db.set_value(store.MESSAGE, doc.name, "issue_route_state", "Control", update_modified=False)
 		result = {"action": "control", "reason": "consent_keyword"}
 	else:
+		frappe.db.savepoint("onechat_issue_route")
 		try:
 			result = route(doc.name, contact, account)
 		except Exception:
+			frappe.db.rollback(save_point="onechat_issue_route")
 			# A failed route must never fall through to contact-wide handlers.
 			# Keep the message in the private review queue for an agent to inspect.
 			frappe.db.set_value(store.MESSAGE, doc.name, "issue_route_state", "Review", update_modified=False)
@@ -238,6 +245,8 @@ def on_message(doc, method=None):
 
 		pending = frappe.get_doc(store.MESSAGE, result["pending_message"])
 		engine.on_message(pending)
+	elif result.get("reason") == "navigation_choice":
+		doc.issue_route_state = "Control"
 	elif issue:
 		doc.issue_conversation = issue
 		doc.issue_route_state = "Linked"
@@ -262,3 +271,18 @@ def on_message(doc, method=None):
 		owner = frappe.db.get_value(store.ISSUE, issue, "assigned_to")
 		if owner:
 			frappe.publish_realtime("onechat_issue_message", {"issue": issue}, user=owner, after_commit=True)
+
+
+def on_status(doc, method=None):
+	"""Delivery-state changes must refresh only the authorized issue owner."""
+	if doc.get("issue_route_state") != "Linked" or not doc.get("issue_conversation"):
+		return
+	row = frappe.db.get_value(store.ISSUE, doc.issue_conversation, store.FIELDS, as_dict=True)
+	if row and (row.contact, row.whatsapp_account) == (doc.get("whatsapp_contact"), doc.get("whatsapp_account")):
+		if doc.get("type") == "Outgoing":
+			frappe.enqueue("onechat.inbox.issue_runtime.response_job", message_name=doc.name,
+				queue="short", enqueue_after_commit=True, timeout=30,
+				job_id="onechat-issue-response-" + doc.name, deduplicate=True)
+	if (row and (row.contact, row.whatsapp_account) == (doc.get("whatsapp_contact"), doc.get("whatsapp_account"))
+		and store.allowed(row, row.assigned_to, alert=True)):
+		frappe.publish_realtime("onechat_issue_message", {"issue": row.name}, user=row.assigned_to, after_commit=True)

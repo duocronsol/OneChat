@@ -5,8 +5,8 @@
         <h2 class="flex-1 text-lg font-semibold text-ink-gray-9">{{ __('Conversations') }}</h2>
         <Button v-if="allowNew" variant="ghost" icon="lucide-plus" :tooltip="__('New conversation')" @click="emit('new')" />
       </div>
-      <FormControl v-model="query" type="search" :placeholder="__('Find a customer or issue')" />
-      <div class="flex items-center gap-1" role="group" :aria-label="__('Conversation status')">
+      <FormControl v-if="!review" v-model="query" type="search" :placeholder="__('Find a customer or issue')" />
+      <div v-if="!review" class="flex items-center gap-1" role="group" :aria-label="__('Conversation status')">
         <Button
           v-for="item in tabs"
           :key="item.value"
@@ -53,7 +53,7 @@
   </section>
 </template>
 <script setup>
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { Avatar, Badge, Button, FormControl } from 'frappe-ui'
 import { shortTime, countLabel } from '@/utils/format'
 import { translate as __ } from '@/translation'
@@ -64,8 +64,9 @@ const props = defineProps({
   loading: Boolean,
   allowNew: Boolean,
   hasMore: Boolean,
+  review: Boolean,
 })
-const emit = defineEmits(['select', 'new', 'filter', 'more'])
+const emit = defineEmits(['select', 'new', 'filter', 'more', 'search'])
 const query = ref(''),
   status = ref('Open')
 const tabs = [
@@ -73,7 +74,8 @@ const tabs = [
   { value: 'Pending', label: 'Pending' },
   { value: 'Resolved', label: 'Resolved' },
 ]
-const visibleRows = computed(() => filterIssueRows(props.rows, query.value, status.value))
+const visibleRows = computed(() => props.review ? props.rows : filterIssueRows(props.rows, '', status.value))
+watch(query, value => emit('search', value))
 function setStatus(value) {
   status.value = value
   emit('filter', value)

@@ -271,16 +271,10 @@ def validate_control_message(doc):
 	pending = frappe.db.get_value(
 		store.MESSAGE,
 		pending_name,
-		["type", "whatsapp_contact", "whatsapp_account", "issue_conversation", "issue_route_state"],
+		["type", "whatsapp_contact", "whatsapp_account", "issue_conversation", "issue_route_state", "is_reply"],
 		as_dict=True,
 	)
-	if (
-		not pending
-		or pending.type != "Incoming"
-		or pending.issue_route_state != "Review"
-		or pending.issue_conversation
-		or (pending.whatsapp_contact, pending.whatsapp_account) != (contact, account)
-	):
+	if not pending or pending.type != "Incoming" or (pending.whatsapp_contact, pending.whatsapp_account) != (contact, account):
 		store.deny()
 	try:
 		payload = json.loads(doc.get("buttons") or "{}") if isinstance(doc.get("buttons"), str) else doc.get("buttons")
@@ -298,13 +292,16 @@ def validate_control_message(doc):
 	choices = frappe.get_all(
 		selector.DOCTYPE,
 		filters={"record_key": ["in", keys]},
-		fields=["record_key", "contact", "account", "pending_message", "state", "expires_at"],
+		fields=["record_key", "contact", "account", "pending_message", "state", "expires_at", "navigation"],
 	)
 	if {row.record_key for row in choices} != set(keys) or any(
 		(row.contact, row.account, row.pending_message, row.state) != (contact, account, pending_name, "Pending")
 		or get_datetime(row.expires_at) <= now_datetime()
 		for row in choices
 	):
+		store.deny()
+	navigation = {bool(getattr(row, "navigation", False)) for row in choices}
+	if len(navigation) != 1 or not selector.anchor_valid(pending, contact, account, navigation.pop()):
 		store.deny()
 	from onechat.inbox import contact_accounts
 
@@ -395,10 +392,114 @@ def note_sql(user, legacy):
 	return f"(({old}) or ({current}))"
 
 
+# These records can contain private workflow state, invitation metadata or
+# agent notes. Direct resource/list access must never bypass issue ownership.
+AUXILIARY = {
+	"OneChat Flow Session": "whatsapp_account",
+	"OneChat Call Invitation": "account",
+	"OneChat Action Log": None,
+	"OneChat Reminder": None,
+}
+
+
+def aux_scope(doc, user, ptype=None):
+	if not ready() or not doc or doc.get("doctype") not in AUXILIARY:
+		return None
+	key = doc.get("issue_conversation")
+	contact = doc.get("contact")
+	if not key:
+		return False if managed(contact) else None
+	if ptype not in READ:
+		return False
+	row = frappe.db.get_value(store.ISSUE, key, store.FIELDS, as_dict=True)
+	account_field = AUXILIARY[doc.get("doctype")]
+	if not row or row.contact != contact or (account_field and row.whatsapp_account != doc.get(account_field)):
+		return False
+	if not store.allowed(row, user):
+		return False
+	# Session JSON and logs are administrative data, not agent chat history.
+	if doc.get("doctype") != "OneChat Reminder":
+		return session.is_admin(user)
+	return session.is_admin(user) or doc.get("user") == user
+
+
+def aux_permission(doc, ptype=None, user=None, debug=False):
+	return aux_scope(doc, user or frappe.session.user, ptype)
+
+
+def aux_query(doctype, user=None):
+	if not ready() or frappe.db.has_column(doctype, "issue_conversation") is not True:
+		return ""
+	user = user or frappe.session.user
+	t = f"`tab{doctype}`"
+	old = f"ifnull({t}.issue_conversation,'')='' and ({legacy_sql(f'{t}.contact')})"
+	if not session.is_admin(user):
+		if doctype != "OneChat Reminder":
+			return old
+		old += f" and {t}.user={frappe.db.escape(user)}"
+	account_field = AUXILIARY[doctype]
+	account = f" and oc_issue.whatsapp_account={t}.{account_field}" if account_field else ""
+	owner = ""
+	if doctype == "OneChat Reminder" and not session.is_admin(user):
+		owner = f" and {t}.user={frappe.db.escape(user)}"
+	current = (f"exists (select 1 from `tabOneChat Conversation` oc_issue "
+		f"where oc_issue.name={t}.issue_conversation and oc_issue.contact={t}.contact{account}"
+		f" and {issue_predicate('oc_issue',user)}){owner}")
+	return f"(({old}) or ({current}))"
+
+
+def flow_session_query(user=None):
+	return aux_query("OneChat Flow Session", user)
+
+
+def call_invitation_query(user=None):
+	return aux_query("OneChat Call Invitation", user)
+
+
+def action_log_query(user=None):
+	return aux_query("OneChat Action Log", user)
+
+
+def reminder_query(user=None):
+	return aux_query("OneChat Reminder", user)
+
+
+def execution_log_permission(doc, ptype=None, user=None, debug=False):
+	user = user or frappe.session.user
+	if not ready() or not doc or not managed(doc.get("contact")):
+		return None
+	if ptype not in READ or not session.is_admin(user):
+		return False
+	rows = frappe.get_all("OneChat Flow Session", filters={"execution_log": doc.name, "contact": doc.get("contact")},
+		fields=["contact", "whatsapp_account", "issue_conversation"], limit_page_length=2)
+	if len(rows) != 1:
+		return False
+	rows[0]["doctype"] = "OneChat Flow Session"
+	return aux_scope(rows[0], user, ptype) is True
+
+
+def execution_log_query(user=None):
+	user = user or frappe.session.user
+	if not ready():
+		return ""
+	t = "`tabAutomation Execution Log`"
+	old = legacy_sql(f"{t}.contact")
+	if not session.is_admin(user):
+		return old
+	current = (f"exists (select 1 from `tabOneChat Flow Session` oc_session "
+		f"join `tabOneChat Conversation` oc_issue on oc_issue.name=oc_session.issue_conversation "
+		f"where oc_session.execution_log={t}.name and oc_session.contact={t}.contact "
+		f"and oc_issue.contact=oc_session.contact and oc_issue.whatsapp_account=oc_session.whatsapp_account "
+		f"and {issue_predicate('oc_issue', user)})")
+	return f"(({old}) or ({current}))"
+
+
 def file_scope(doc, user, ptype=None):
 	if not ready():
 		return None
 	dt, name = doc.get("attached_to_doctype"), doc.get("attached_to_name")
+	if dt in (*AUXILIARY, "Automation Execution Log", "OneChat Voice Call") and name and scoped_reference(dt, name):
+		return False
 	if dt == store.MESSAGE and name:
 		row = frappe.db.get_value(
 			store.MESSAGE,
@@ -454,7 +555,7 @@ def file_query(user=None):
 	old_note = legacy_sql(f"{n}.reference_docname")
 	issue = issue_predicate("oc_issue", user)
 	return (
-		f"({f}.attached_to_doctype is null or {f}.attached_to_doctype not in ('OneChat Message','OneChat Note','OneChat Contact','OneChat Conversation')"
+		f"({f}.attached_to_doctype is null or {f}.attached_to_doctype not in ('OneChat Message','OneChat Note','OneChat Contact','OneChat Conversation','OneChat Flow Session','OneChat Call Invitation','OneChat Action Log','OneChat Reminder','Automation Execution Log','OneChat Voice Call')"
 		f" or ({f}.attached_to_doctype='OneChat Contact' and {legacy_sql(f'{f}.attached_to_name')})"
 		f" or ({f}.attached_to_doctype='OneChat Conversation' and exists (select 1 from `tabOneChat Conversation` oc_issue where oc_issue.name={f}.attached_to_name and {issue}))"
 		f" or ({f}.attached_to_doctype='OneChat Message' and exists (select 1 from `tabOneChat Message` {m} where {m}.name={f}.attached_to_name and "
@@ -472,6 +573,11 @@ def scoped_reference(doctype, name):
 		return False
 	if doctype == store.ISSUE:
 		return bool(frappe.db.exists(store.ISSUE, name))
+	if doctype in AUXILIARY and frappe.db.has_column(doctype, "issue_conversation") is True:
+		row = frappe.db.get_value(doctype, name, ["contact", "issue_conversation"], as_dict=True)
+		return bool(row and (row.issue_conversation or managed(row.contact)))
+	if doctype in ("OneChat Voice Call", "Automation Execution Log"):
+		return managed(frappe.db.get_value(doctype, name, "contact"))
 	if doctype == store.CONTACT:
 		return managed(name)
 	if doctype == store.MESSAGE:
@@ -532,14 +638,14 @@ def cutover_inventory():
 	shares = frappe.get_all(
 		"DocShare",
 		filters={
-			"share_doctype": ["in", [store.ISSUE, store.CONTACT, store.MESSAGE, "OneChat Note", "File"]]
+			"share_doctype": ["in", [store.ISSUE, store.CONTACT, store.MESSAGE, "OneChat Note", "OneChat Voice Call", "Automation Execution Log", "File", *AUXILIARY]]
 		},
 		fields=["share_doctype", "share_name"],
 		limit_page_length=0,
 	)
 	files = frappe.get_all(
 		"File",
-		filters={"attached_to_doctype": ["in", [store.ISSUE, store.CONTACT, store.MESSAGE, "OneChat Note"]]},
+		filters={"attached_to_doctype": ["in", [store.ISSUE, store.CONTACT, store.MESSAGE, "OneChat Note", "OneChat Voice Call", "Automation Execution Log", *AUXILIARY]]},
 		fields=["name", "attached_to_doctype", "attached_to_name", "is_private"],
 		limit_page_length=0,
 	)

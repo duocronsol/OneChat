@@ -418,3 +418,35 @@ quoted; ordinary follow-ups route without prompts.
 The General Enquiries Flow destination on the Portal Routing Flow was already
 inactive; this deployment does not silently activate or modify the user's
 published configurations.
+
+## 2026-12-17 — web/backend P1 conversation controls and security
+
+Base: 4265cbfe (merged PR #137). Worktree isolated from live app on Pilot.
+See the updated Conversation Centric Roadmap for the implemented controls
+and outstanding release gates. The code includes the scoped workspace,
+native flow actions, selector navigation, safe historical review/approval,
+private attachments, static templates, and correlated callback history.
+
+Verification of the development branch:
+- Python compileall and git diff --check passed.
+- 131 focused Python tests across issue integration/workspace, flow engine,
+  flow assignment, direct invitation, invitation tracking, flow invitation,
+  and call episode suites passed (temporary Frappe context with mocked DB,
+  no Portal database or provider writes).
+- 121 frontend Node tests passed; isolated Vite/PWA production build passed
+  (build job job_01MA1FD96W00WT56H7JXVTYVPP, exit 0).
+- Real-schema upgrade, live WhatsApp/voice, browser acceptance, full
+  cross-integration threat-model checks, and migration/cutover rehearsal
+  remain unverified. No live schema migration, activation or assignment of
+  historical messages was performed.
+
+Second increment: issue-scoped SLA clocks, split recalculation, owner-only
+unanswered notifications/follow-ups, personal reminders and internal notes,
+and consistent contact/session lock ordering for scheduled flows.
+
+Development verification: 144 focused Python tests passed in a temporary
+Frappe context with mocked database (job_01MA1G5XZR0012TMNQSZN63GAB);
+121 frontend Node tests and isolated Vite/PWA production build passed
+(job_01MA1G3X5S00447CYPCYY813HM). Python compileall and diff checks passed.
+These are not real-site database, browser or provider acceptance tests.
+The remaining release gates in the roadmap must be verified before rollout.

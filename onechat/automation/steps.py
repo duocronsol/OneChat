@@ -335,6 +335,144 @@ def scoped_issue(run):
 	return row
 
 
+def require_scoped_issue(run):
+	row = scoped_issue(run)
+	if not row:
+		frappe.throw(_("This action requires a verified conversation context."))
+	return row
+
+
+def issue_set_subject(run, node_id, config):
+	subject = text_of(run, config.get("subject")).strip()
+	if not subject or len(subject) > 140:
+		frappe.throw(_("Enter a conversation subject (up to 140 characters)."))
+	if not run.effect(_("Set conversation subject: {0}").format(subject)):
+		return Result()
+	from onechat.inbox import issue_store as store
+
+	row = require_scoped_issue(run)
+	frappe.db.set_value(store.ISSUE, row.name, "subject", subject, update_modified=False)
+	store.visibility.invalidate_access([row.assigned_to])
+	run.context["issue"] = {**(run.context.get("issue") or {}), "subject": subject}
+	return Result(output={"subject": subject})
+
+
+def issue_create(run, node_id, config):
+	"""Create a sibling; selection is an explicit, separate flow action."""
+	subject = text_of(run, config.get("subject")).strip()
+	if not subject or len(subject) > 140:
+		frappe.throw(_("Enter a conversation subject (up to 140 characters)."))
+	if not run.effect(_("Create conversation: {0}").format(subject)):
+		return Result()
+	from onechat.inbox import issue_store as store
+
+	row = require_scoped_issue(run)
+	new = store.create(row.contact, row.whatsapp_account, subject, previous=row.name,
+		assigned_to=row.assigned_to, team=row.team)
+	store.visibility.invalidate_access([row.assigned_to])
+	run.context.setdefault("vars", {})["created_issue"] = new.name
+	return Result(output={"conversation": new.name})
+
+
+def issue_target(run, row, config):
+	from onechat.inbox import issue_store as store
+
+	target = text_of(run, config.get("conversation")).strip()
+	if not target or len(target) > 140:
+		store.deny()
+	# Filter by scope in the read itself: never lock a different contact.
+	other = frappe.db.get_value(store.ISSUE, {"name": target, "contact": row.contact,
+		"whatsapp_account": row.whatsapp_account}, store.FIELDS, as_dict=True, for_update=True)
+	if (not other or other.issue_access_state != "Verified"
+		or (other.assigned_to or None, other.team or None) != (row.assigned_to or None, row.team or None)):
+		store.deny()
+	return other
+
+
+def issue_select(run, node_id, config):
+	if not run.effect(_("Select an existing conversation")):
+		return Result()
+	from onechat.inbox import issue_store as store
+	from onechat.automation import engine
+
+	row = require_scoped_issue(run)
+	other = issue_target(run, row, config)
+	if other.status not in ("Open", "Pending"):
+		store.deny()
+	if other.name == row.name:
+		return Result(output={"conversation": row.name})
+	# Do not interrupt or merge another flow. The same contact lock covers
+	# issue ownership, session creation and reassignment.
+	if frappe.db.exists(engine.SESSION, {"issue_conversation": other.name,
+			"status": ["in", ["Running", "Waiting"]]}):
+		frappe.throw(_("The selected conversation already has an active flow."))
+	frappe.db.set_value(store.ISSUE, row.name,
+		{"issue_bot_session": None, "bot_flow": None}, update_modified=False)
+	run.session.issue_conversation = other.name
+	frappe.db.set_value(engine.SESSION, run.session.name, "issue_conversation", other.name, update_modified=False)
+	frappe.db.set_value(store.ISSUE, other.name,
+		{"issue_bot_session": run.session.name, "bot_flow": run.session.flow}, update_modified=False)
+	# Do not carry the previous conversation's message, answers, records or
+	# arbitrary variables into its independently scoped sibling.
+	run.context.clear()
+	run.context.update(contact=engine.contact_context(row.contact), issue_conversation=other.name,
+		issue=engine.issue_context(other.name), answers={}, vars={})
+	store.visibility.invalidate_access([row.assigned_to])
+	return Result(output={"conversation": other.name})
+
+
+def issue_link_related(run, node_id, config):
+	if not run.effect(_("Link a related conversation")):
+		return Result()
+	from onechat.inbox import issue_store as store
+
+	row = require_scoped_issue(run)
+	other = issue_target(run, row, config)
+	if other.name == row.name or (row.related_conversation and row.related_conversation != other.name):
+		store.deny()
+	frappe.db.set_value(store.ISSUE, row.name, "related_conversation", other.name, update_modified=False)
+	store.visibility.invalidate_access([row.assigned_to])
+	return Result(output={"related_conversation": other.name})
+
+
+def issue_split(run, node_id, config):
+	subject = text_of(run, config.get("subject")).strip()
+	if not subject or len(subject) > 140:
+		frappe.throw(_("Enter a conversation subject (up to 140 characters)."))
+	if not run.effect(_("Split the current incoming message into a new conversation")):
+		return Result(end=True)
+	from onechat.inbox import issue_store as store
+
+	row = require_scoped_issue(run)
+	message = (run.context.get("message") or {}).get("id")
+	if not message or not frappe.db.exists(store.MESSAGE, {"name": message, "type": "Incoming",
+			"issue_conversation": row.name, "whatsapp_contact": row.contact,
+			"whatsapp_account": row.whatsapp_account, "issue_route_state": "Linked"}):
+		store.deny()
+	new = store.split_locked(row, subject, [message], active_session=run.session.name)
+	run.stop_reason = _("Current message split into a separate conversation")
+	return Result(end=True, output={"conversation": new})
+
+
+def issue_return_selection(run, node_id, config):
+	if not run.effect(_("End this flow and return the customer to conversation selection")):
+		return Result(end=True)
+	row = require_scoped_issue(run)
+	from onechat.inbox import issue_selector as selector, issue_ingress
+
+	message = (run.context.get("message") or {}).get("id")
+	anchor = selector.pending(message) if message else None
+	if anchor and anchor.issue_conversation == row.name and selector.anchor_valid(anchor, row.contact, row.whatsapp_account, True):
+		choices = selector.offer(row.contact, row.whatsapp_account, message, navigation=True)
+		frappe.enqueue("onechat.inbox.issue_delivery.send_selector", contact=row.contact,
+			account=row.whatsapp_account, pending_message=message, menu=issue_ingress.menu(choices),
+			queue="short", enqueue_after_commit=True, timeout=60)
+	else:
+		run.send(content_type="text", message=_("To select an existing conversation or start a new one, reply: Choose conversation"))
+	run.stop_reason = _("Returned to conversation selection")
+	return Result(end=True)
+
+
 def assign_issue(run, row, config):
 	from onechat.inbox import issue_store as store, routing, visibility
 	mode = config.get("mode")
@@ -421,6 +559,10 @@ def change_labels(run, config, add):
 	if not label:
 		frappe.throw(_("Pick a label."))
 
+	if run.simulate:
+		run.effect(_("{0} the label {1}").format(_("Add") if add else _("Remove"), label))
+		return Result()
+
 	current = label_names(contact)
 	wanted = (
 		[*current, label] if add and label not in current else [name for name in current if name != label]
@@ -473,7 +615,7 @@ def set_status(run, node_id, config):
 			store.deny()
 		values = {"status": status}
 		if status == "Resolved":
-			values.update(resolved_at=now_datetime(), resolved_by=frappe.session.user, issue_sla_due_at=None)
+			values.update(resolved_at=now_datetime(), resolved_by=frappe.session.user, issue_sla_due_at=None, issue_sla_breached=0)
 			run.stop_reason = _("Issue resolved by flow")
 		frappe.db.set_value(store.ISSUE, issue.name, values, update_modified=False)
 		run.context["issue"] = {**(run.context.get("issue") or {}), "status": status}
@@ -1650,6 +1792,12 @@ def go_to_flow(run,node_id,config):
 
 
 STEPS = {
+	"issue_create": issue_create,
+	"issue_select": issue_select,
+	"issue_set_subject": issue_set_subject,
+	"issue_link_related": issue_link_related,
+	"issue_return_selection": issue_return_selection,
+	"issue_split": issue_split,
 	"go_to_flow": go_to_flow,
 	"message_received": trigger,
 	"button_clicked": trigger,

@@ -10,6 +10,29 @@ from pypika.terms import ExistsCriterion
 LIMIT = 100
 
 
+def pending_issues(user):
+    from onechat.inbox import issue_security, issue_store as store
+    if not issue_security.ready() or not store.enabled_agent(user):
+        return []
+    predicate = issue_security.issue_predicate("i", user)
+    return frappe.db.sql(
+        f"""select i.name as issue, max(m.creation) as since
+        from `tabOneChat Conversation` i
+        join `tabOneChat Message` m on m.issue_conversation=i.name
+          and m.whatsapp_contact=i.contact and m.whatsapp_account=i.whatsapp_account
+        where i.assigned_to=%s and i.status in ('Open','Pending') and {predicate}
+          and m.issue_route_state='Linked' and m.type='Incoming'
+          and m.content_type not in ('flow','reaction')
+          and not exists (select 1 from `tabOneChat Message` answer
+             where answer.issue_conversation=i.name and answer.whatsapp_contact=i.contact
+               and answer.whatsapp_account=i.whatsapp_account and answer.issue_route_state='Linked'
+               and answer.type='Outgoing' and answer.source in ('Agent','Bot')
+               and lower(ifnull(answer.status,'')) in ('success','sent','delivered','read')
+               and answer.content_type!='reaction' and answer.creation>=m.creation)
+        group by i.name order by since asc,i.name asc limit {LIMIT + 1}""",
+        (user,), as_dict=True)
+
+
 @frappe.whitelist()
 def pending():
     from onechat.inbox import accounts, conversations, service, visibility
@@ -55,4 +78,7 @@ def pending():
             "contact": row.contact, "assigned": bool(row.assigned_to),
             "since": str(row.last_incoming_at),
         })
-    return {"rows": list(grouped.values()), "limited": len(rows) > LIMIT}
+    issue_rows = pending_issues(frappe.session.user)
+    combined = [*grouped.values(), *[{"issue": r.issue, "since": str(r.since), "assigned": True} for r in issue_rows]]
+    combined.sort(key=lambda r: r.get("since") or "")
+    return {"rows": combined[:LIMIT], "limited": len(rows) > LIMIT or len(combined) > LIMIT}

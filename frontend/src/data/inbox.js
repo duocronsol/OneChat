@@ -840,8 +840,8 @@ function onReconnect() {
   invalidateInternal(inbox)
 }
 
-function openConversation(contact) {
-  import('@/router').then(({ default: router }) => router.push({ name: 'Inbox', params: { contact } }))
+function openConversation(contact, issue = null) {
+  import('@/router').then(({ default: router }) => router.push(issue ? { name: 'IssueWorkspace', params: { issue } } : { name: 'Inbox', params: { contact } }))
 }
 
 async function assignedAlert(contact){
@@ -928,6 +928,17 @@ function onAvailability({ availability }) {
   })
 }
 
+async function onIssueReminder({ issue, kind }) {
+  const epoch = accessEpoch
+  try {
+    if (await call('onechat.inbox.issue_workspace.can_alert', {name: issue}) !== true || epoch !== accessEpoch) return
+  } catch { return }
+  const title = kind === 'sla' ? __('Conversation reply overdue') : __('Conversation follow-up due')
+  const open = () => openConversation(null, issue)
+  alertUser({key: `issue-reminder-${issue}-${kind}-${Math.floor(Date.now()/10000)}`, kind: 'reminders', title, body: '', onOpen: open})
+  if (notifications.settings.events.reminders) toast(title, {duration: 15000, action: {label: __('Open'), onClick: open}})
+}
+
 async function onReminder({ contact, contact_name, kind, text }) {
   if (!await assignedAlert(contact)) return
   const title =
@@ -974,6 +985,7 @@ export function startInbox() {
   socket.on('onechat_labels', onLabels)
   socket.on('onechat_mention', onMention)
   socket.on('onechat_reminder', onReminder)
+  socket.on('onechat_issue_reminder', onIssueReminder)
   socket.on('onechat_payment', onPayment)
   socket.on('onechat_availability', onAvailability)
   socket.on('connect', onReconnect)
