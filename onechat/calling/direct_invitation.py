@@ -71,6 +71,14 @@ def template_payload(number, chosen, token, ttl):
         "template":{"name":chosen["name"],"language":{"code":chosen["language"]},"components":[{"type":"button","sub_type":"voice_call","index":"0","parameters":[{"type":"ttl_minutes","ttl_minutes":ttl},{"type":"payload","payload":token}]}]}}
 
 def send_scope(doc):
+    if (doc.flags.onechat_direct_invitation and doc.flags.onechat_issue_writer and doc.type == "Outgoing"
+        and doc.reference_doctype == "OneChat Conversation" and doc.reference_name == doc.issue_conversation
+        and doc.issue_route_state == "Linked"):
+        from onechat.inbox import issue_store as store
+        row = store.read(doc.issue_conversation, frappe.session.user)
+        return bool(row.assigned_to == frappe.session.user and row.issue_access_state == "Verified"
+            and row.status != "Resolved" and row.contact == doc.whatsapp_contact and row.whatsapp_account == doc.whatsapp_account
+            and frappe.flags.onechat_direct_invitation_scope == (frappe.session.user, row.name, doc.whatsapp_account, doc.to))
     return bool(doc.flags.onechat_direct_invitation and doc.type=="Outgoing" and doc.reference_doctype=="OneChat Contact"
         and frappe.flags.onechat_direct_invitation_scope==(frappe.session.user,doc.reference_name,doc.whatsapp_account,doc.to))
 
@@ -191,6 +199,67 @@ def send(contact,body,ttl_minutes=30,agent=None,team=None,confirm=None,mode="nat
     tracking.mark(rec,"Invited",doc.name)
     return {"status":"sent","reference":rec.name,"message":doc.name}
 
+def send_issue(issue, body):
+    """Trusted owner-only native CTA; never use contact-wide visibility."""
+    import re
+    from onechat.inbox import issue_store as store
+    from onechat.calling.ledger import exact_contact
+    from onechat.calling.direct_agent import registered
+    from onechat.automation import engine
+    user = frappe.session.user
+    store.lock_contact(issue.contact, issue.whatsapp_account)
+    row = store.read(issue.name, user, lock=True)
+    account = row.whatsapp_account
+    if (row.issue_access_state != "Verified" or row.status == "Resolved" or row.assigned_to != user
+        or not registered(user, account) or not invite.enabled_for(account) or not tracking.enabled_for(account)
+        or not open_window(row.contact, account)):
+        store.deny()
+    contact = frappe.db.get_value(store.CONTACT, row.contact, ["wa_number", "opted_out", "disable"], as_dict=True)
+    if (not contact or contact.disable or contact.opted_out or not re.fullmatch(r"[0-9]{7,15}", contact.wa_number or "")
+        or exact_contact(account, contact.wa_number) != row.contact):
+        store.deny()
+    ttl = 30
+    spec = {"type": "voice_call", "button": "Call now", "ttl_minutes": ttl}
+    invite.payload(body, spec)
+    cache = frappe.cache()
+    key = "onechat:manual-issue-invite:" + tracking.digest(account + "\n" + row.name)
+    if not cache.set(cache.make_key(key), "1", ex=15, nx=True):
+        frappe.throw("An invitation was just attempted. Check the conversation before retrying.")
+    token = "ocj_" + secrets.token_hex(24)
+    rec = frappe.get_doc({"doctype": tracking.DOCTYPE, "invitation_key": tracking.digest(token),
+        "payload_digest": tracking.digest(token), "account": account, "contact": row.contact,
+        "issue_conversation": row.name, "requested_by": user, "target_agent": user,
+        "expires_at": add_to_date(now_datetime(), minutes=ttl), "status": "Preparing"})
+    rec.flags.onechat_invitation_write = True
+    rec.insert(ignore_permissions=True)
+    spec["payload"] = token
+    doc = frappe.get_doc({"doctype": store.MESSAGE, "type": "Outgoing", "message_type": "Manual",
+        "source": "Agent", "content_type": "interactive", "whatsapp_contact": row.contact,
+        "whatsapp_account": account, "to": contact.wa_number, "reference_doctype": store.ISSUE,
+        "reference_name": row.name, "issue_conversation": row.name, "issue_route_state": "Linked",
+        "message": body, "buttons": json.dumps(spec)})
+    doc.flags.onechat_direct_invitation = True
+    doc.flags.onechat_issue_writer = True
+    frappe.db.savepoint("direct_issue_invitation_send")
+    previous = frappe.flags.onechat_direct_invitation_scope
+    frappe.flags.onechat_direct_invitation_scope = (user, row.name, account, contact.wa_number)
+    try:
+        doc.insert(ignore_permissions=True)
+        if not doc.message_id or doc.status != "Success":
+            raise ValueError("Unconfirmed")
+    except Exception:
+        frappe.db.rollback(save_point="direct_issue_invitation_send")
+        tracking.mark(rec, "Failed")
+        return {"status": "native_unsupported" if doc.flags.onechat_invitation_provider_code == 131009 else "unconfirmed", "reference": rec.name}
+    finally:
+        frappe.flags.onechat_direct_invitation_scope = previous
+    tracking.mark(rec, "Invited", doc.name)
+    engine.stop_for_issue_agent(row.name)
+    frappe.db.set_value(store.ISSUE, row.name, {"issue_last_message_at": doc.creation,
+        "agent_replies": int(frappe.db.get_value(store.ISSUE, row.name, "agent_replies") or 0) + 1}, update_modified=False)
+    return {"status": "sent", "reference": rec.name, "message": doc.name}
+
+
 @frappe.whitelist(methods=["POST"])
 def cancel(contact,reference):
     a,_=scope(contact)
@@ -207,9 +276,15 @@ def resolve(call):
     from onechat.calling import reservations
     name=getattr(call,"call_invitation",None)
     if not isinstance(name,str) or not name or not tracking.enabled_for(call.account) or not invite.enabled_for(call.account):return None
-    row=frappe.db.get_value(tracking.DOCTYPE,name,["account","contact","voice_call","status","expires_at","target_agent","target_team","fallback_team"],as_dict=True)
+    row=frappe.db.get_value(tracking.DOCTYPE,name,["account","contact","voice_call","status","expires_at","target_agent","target_team","fallback_team","issue_conversation"],as_dict=True)
     if not row or row.account!=call.account or row.contact!=call.contact or row.voice_call!=call.name or row.status!="Claimed" or get_datetime(row.expires_at)<=now_datetime():
         return None
+    if getattr(row, "issue_conversation", None):
+        from onechat.inbox import issue_store as store
+        issue = frappe.db.get_value(store.ISSUE, row.issue_conversation, store.FIELDS, as_dict=True)
+        if (not issue or issue.status == "Resolved" or issue.assigned_to != row.target_agent
+            or (issue.contact, issue.whatsapp_account) != (call.contact, call.account) or not store.allowed(issue, row.target_agent)):
+            return None
     if row.target_agent and eligible(call,row.target_agent) and recipient_allowed(call.account,call.contact,row.target_agent):
         conflict=reservations.capacity_conflict(row.target_agent,call.name,now_datetime())
         if not conflict:return {"agent":row.target_agent}

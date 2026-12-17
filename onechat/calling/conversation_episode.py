@@ -46,6 +46,12 @@ def attach(name):
          "team", "conversation_status", "resolved_at"], as_dict=True, for_update=True)
     if not contact or contact.disable or contact.channel != "WhatsApp" or contact.whatsapp_account != doc.account:
         return
+    # Managed contacts may have multiple independently owned issues.
+    # Only a correlated, scoped invitation can bind a managed call; never
+    # select the latest issue or mutate the contact-wide legacy state.
+    from onechat.inbox import issue_security
+    if issue_security.managed(doc.contact):
+        return None
     started = get_datetime(doc.started_at or doc.creation)
     resolved_later = bool(contact.conversation_status == "Resolved" and contact.resolved_at
                           and get_datetime(contact.resolved_at) >= started)

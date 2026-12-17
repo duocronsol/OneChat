@@ -19,7 +19,7 @@ class TestDirectInvitation(TestCase):
     def test_direct_target_requires_exact_claim_and_permission(self):
         doc=SimpleNamespace(name="call",account="a",contact="c",call_invitation="i")
         row=SimpleNamespace(account="a",contact="c",voice_call="call",status="Claimed",expires_at=NOW+timedelta(minutes=5),target_agent="u",target_team=None)
-        with patch.object(d.tracking,"enabled_for",return_value=True),patch.object(d.invite,"enabled_for",return_value=True),patch.object(d.frappe.db,"get_value",return_value=row),patch.object(d,"now_datetime",return_value=NOW),patch("onechat.calling.direct_agent.eligible",return_value=True),patch.object(d,"agent_allowed",return_value=True),patch("onechat.calling.reservations.capacity_conflict",return_value=None):
+        with patch.object(d.tracking,"enabled_for",return_value=True),patch.object(d.invite,"enabled_for",return_value=True),patch.object(d.frappe.db,"get_value",return_value=row),patch.object(d,"now_datetime",return_value=NOW),patch("onechat.calling.direct_agent.eligible",return_value=True),patch.object(d,"recipient_allowed",return_value=True),patch("onechat.calling.reservations.capacity_conflict",return_value=None):
             self.assertEqual(d.resolve(doc),{"agent":"u"})
             row.contact="other"
             self.assertIsNone(d.resolve(doc))

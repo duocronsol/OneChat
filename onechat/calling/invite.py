@@ -36,6 +36,33 @@ def payload(body, spec):
 
 
 def validate_message(doc):
+	# Exact issue writer path. This is intentionally narrower than legacy
+	# invitations: only the current owner and a prepared correlated record.
+	if doc.get("issue_conversation"):
+		import json
+		from onechat.inbox import issue_store as store
+		from onechat.calling import direct_invitation, invitation_tracking as tracking
+		from onechat.calling.ledger import exact_contact
+
+		require("OneChat Message", "create")
+		if not doc.flags.onechat_issue_writer or not direct_invitation.send_scope(doc):
+			store.deny()
+		row = store.read(doc.issue_conversation, frappe.session.user)
+		if not enabled_for(row.whatsapp_account) or not tracking.enabled_for(row.whatsapp_account):
+			store.deny()
+		spec = json.loads(doc.buttons or "{}")
+		token = spec.get("payload")
+		if not tracking.valid_payload(token) or not frappe.db.exists(tracking.DOCTYPE, {
+			"payload_digest": tracking.digest(token), "account": row.whatsapp_account, "contact": row.contact,
+			"issue_conversation": row.name, "requested_by": frappe.session.user, "target_agent": frappe.session.user,
+			"status": "Preparing",
+		}):
+			store.deny()
+		if exact_contact(row.whatsapp_account, doc.to) != row.contact or not direct_invitation.open_window(row.contact, row.whatsapp_account):
+			store.deny()
+		if frappe.db.get_value(store.CONTACT, row.contact, "opted_out"):
+			store.deny()
+		return
 	from onechat.workspace import numbers
 	contact = doc.reference_name if doc.reference_doctype == "OneChat Contact" else None
 	if not contact or not enabled_for(doc.whatsapp_account):

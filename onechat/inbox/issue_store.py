@@ -7,7 +7,7 @@ changed in this foundation branch; they must be retired before activation.
 
 import frappe
 from frappe import _
-from frappe.utils import get_datetime, now_datetime
+from frappe.utils import get_datetime, now_datetime, time_diff_in_seconds
 
 from onechat.inbox import accounts, visibility
 from onechat.inbox.issue_policy import Issue, alertable, decide, readable
@@ -34,6 +34,7 @@ FIELDS = [
 	"opened_at",
 	"resolved_at",
 	"previous_conversation",
+	"related_conversation",
 ]
 
 
@@ -130,11 +131,12 @@ def project(row, user):
 	from frappe.utils import strip_html
 
 	value["preview"] = (strip_html(latest.message or "")[:140] or latest.content_type) if latest else ""
-	previous = value.get("previous_conversation")
-	if previous:
-		prior = frappe.db.get_value(ISSUE, previous, FIELDS, as_dict=True)
-		if not allowed(prior, user):
-			value["previous_conversation"] = None
+	for field in ("previous_conversation", "related_conversation"):
+		target = value.get(field)
+		if target:
+			prior = frappe.db.get_value(ISSUE, target, FIELDS, as_dict=True)
+			if not prior or (prior.contact, prior.whatsapp_account) != (row.contact, row.whatsapp_account) or not allowed(prior, user):
+				value[field] = None
 	return value
 
 
@@ -148,13 +150,27 @@ def message_rows(name, user, limit=40, before=None):
 	}
 	if before:
 		filters["creation"] = ["<", get_datetime(before)]
-	return frappe.get_all(
+	rows = frappe.get_all(
 		MESSAGE,
 		filters=filters,
-		fields=["name", "type", "content_type", "message", "status", "creation", "source"],
+		fields=["name", "type", "content_type", "message", "status", "creation", "source", "attach"],
 		order_by="creation desc,name desc",
 		limit_page_length=min(100, max(1, int(limit))),
 	)
+	for item in rows:
+		url = item.pop("attach", None)
+		if not isinstance(url, str) or not url.startswith("/private/files/"):
+			continue
+		file = frappe.db.get_value("File", {
+			"file_url": url, "is_private": 1, "attached_to_doctype": MESSAGE, "attached_to_name": item.name,
+		}, ["file_name"], as_dict=True)
+		if not file:
+			file = frappe.db.get_value("File", {
+				"file_url": url, "is_private": 1, "attached_to_doctype": ISSUE, "attached_to_name": row.name,
+			}, ["file_name"], as_dict=True)
+		if file:
+			item["attachment"] = {"url": url, "name": file.file_name}
+	return rows
 
 
 def lock_contact(contact, account):
@@ -230,25 +246,33 @@ def set_owner(name, actor, new_owner, team=None):
 
 
 def resolve(name, actor):
+	return set_status(name, actor, "Resolved")
+
+
+def set_status(name, actor, status):
+	if status not in ("Open", "Pending", "Resolved"):
+		deny()
 	row = read(name, actor)
 	lock_contact(row.contact, row.whatsapp_account)
 	row = read(name, actor, lock=True)
 	if row.issue_access_state != "Verified":
 		deny()
-	if row.status == "Resolved":
+	if row.status == status:
 		return
-	frappe.db.set_value(
-		ISSUE,
-		name,
-		{
-			"status": "Resolved",
-			"resolved_by": actor,
-			"resolved_at": now_datetime(),
-			"issue_sla_due_at": None,
-			"issue_bot_session": None,
-		},
-		update_modified=False,
-	)
+	# Resolution is terminal: new work on a closed issue gets a new identity.
+	if row.status == "Resolved":
+		deny()
+	values = {"status": status}
+	if status == "Resolved":
+		from onechat.automation import engine
+
+		engine.stop_open_sessions(row.contact, _("Conversation resolved"), issue_conversation=name)
+		stamp = now_datetime()
+		values.update(resolved_by=actor, resolved_at=stamp, issue_sla_due_at=None,
+			issue_bot_session=None, bot_flow=None, issue_snoozed_until=None,
+			resolution_seconds=max(0, int(time_diff_in_seconds(stamp, row.opened_at))) if row.opened_at else 0)
+	frappe.db.set_value(ISSUE, name, values, update_modified=False)
+	visibility.invalidate_access([row.assigned_to, actor])
 
 
 def route_message(message_name, *, explicit=None, new=False, fresh_greeting=False):
@@ -341,6 +365,18 @@ def route_message(message_name, *, explicit=None, new=False, fresh_greeting=Fals
 			session.issue_conversation, session.contact, session.whatsapp_account
 		) == (active[0].name, msg.whatsapp_contact, msg.whatsapp_account):
 			choose_existing = False
+	# An explicit new request or quote may change the customer\'s work item.
+	# Retire prior menu preferences rather than route later free text back to them.
+	if new or reply is not None:
+		from onechat.inbox.issue_selector import clear_selection
+
+		clear_selection(msg.whatsapp_contact, msg.whatsapp_account)
+	# A recent authenticated customer choice establishes a limited context.
+	# Explicit quotes, new requests and greetings take precedence.
+	if explicit is None and reply is None and not new and not fresh_greeting:
+		from onechat.inbox.issue_selector import selected_issue
+
+		explicit = selected_issue(msg.whatsapp_contact, msg.whatsapp_account)
 	decision = decide(
 		msg.whatsapp_contact, msg.whatsapp_account, issues, reply=reply, explicit=explicit,
 		new=new, choose_existing=choose_existing
@@ -402,24 +438,30 @@ def update_subject(name, actor, subject):
 	):
 		deny()
 	frappe.db.set_value(ISSUE, name, "subject", subject.strip(), update_modified=False)
+	visibility.invalidate_access([row.assigned_to, actor])
 
 
 def split(name, actor, subject, messages):
 	"""Explicitly move selected messages to a new issue, never copy history.
-	Staged only: quote/attachment/report projections must use the issue link
-	before exposing this as an agent action.
+	Quote and attachment integrity is checked before any history is moved.
 	"""
+	row = read(name, actor)
+	lock_contact(row.contact, row.whatsapp_account)
+	row = read(name, actor, lock=True)
+	if row.issue_access_state != "Verified" or row.status == "Resolved":
+		deny()
+	return split_locked(row, subject, messages)
+
+
+def split_locked(row, subject, messages, *, active_session=None):
+	"""Trusted caller must hold the contact and exact verified issue locks."""
+	name = row.name
 	if (
 		not isinstance(messages, list)
 		or not 1 <= len(messages) <= 100
 		or len(set(messages)) != len(messages)
 		or not all(isinstance(k, str) and 0 < len(k) <= 140 for k in messages)
 	):
-		deny()
-	row = read(name, actor)
-	lock_contact(row.contact, row.whatsapp_account)
-	row = read(name, actor, lock=True)
-	if row.issue_access_state != "Verified" or row.status == "Resolved":
 		deny()
 	found = frappe.db.get_values(
 		MESSAGE,
@@ -430,19 +472,42 @@ def split(name, actor, subject, messages):
 			"whatsapp_account": row.whatsapp_account,
 			"issue_route_state": "Linked",
 		},
-		["name", "creation", "type"],
+		["name", "creation", "type", "message_id", "reply_to_message_id", "attach", "reference_doctype", "reference_name"],
 		as_dict=True,
 		for_update=True,
 	)
 	if {x.name for x in found} != set(messages):
 		deny()
+	session_filters = {"issue_conversation": name, "status": ["in", ["Running", "Waiting"]]}
+	if active_session:
+		session_filters["name"] = ["!=", active_session]
+	if frappe.db.exists("OneChat Flow Session", session_filters):
+		frappe.throw(_("Stop the active conversation flow before splitting messages."))
+	# A split must preserve quote/reaction integrity in both directions.
+	ids = {item.message_id for item in found if item.message_id}
+	if any(item.reply_to_message_id and item.reply_to_message_id not in ids for item in found):
+		frappe.throw(_("Select the complete quoted-message chain before splitting."))
+	if ids and frappe.db.exists(MESSAGE, {
+		"whatsapp_contact": row.contact, "whatsapp_account": row.whatsapp_account,
+		"reply_to_message_id": ["in", sorted(ids)], "name": ["not in", messages],
+	}):
+		frappe.throw(_("Select all replies and reactions to these messages before splitting."))
+	for item in found:
+		if item.attach and not frappe.db.exists("File", {
+			"file_url": item.attach, "is_private": 1,
+			"attached_to_doctype": MESSAGE, "attached_to_name": item.name,
+		}):
+			frappe.throw(_("Messages with shared or conversation-level files cannot be split."))
 	new = create(
 		row.contact, row.whatsapp_account, subject, previous=name, assigned_to=row.assigned_to, team=row.team
 	)
 	for msg in found:
-		frappe.db.set_value(MESSAGE, msg.name, "issue_conversation", new.name, update_modified=False)
-	# The historical read frontier is not copied. Recompute message totals;
-	# unread state on the new issue is explicitly zero pending a read policy.
+		values = {"issue_conversation": new.name}
+		if (msg.reference_doctype, msg.reference_name) == (ISSUE, name):
+			values["reference_name"] = new.name
+		frappe.db.set_value(MESSAGE, msg.name, values, update_modified=False)
+	# The historical read frontier cannot identify which specific messages
+	# were unread. Preserve a conservative unread count in each thread.
 	for key in (name, new.name):
 		items = frappe.db.get_values(
 			MESSAGE,
@@ -460,10 +525,47 @@ def split(name, actor, subject, messages):
 				"bot_replies": sum(
 					x.type == "Outgoing" and x.source in ("Bot", "Auto reply", "Away message") for x in items
 				),
-				"issue_unread_count": 0,
+				"issue_unread_count": min(int(row.issue_unread_count or 0), sum(x.type == "Incoming" for x in items)),
 				"issue_last_message_at": max((x.creation for x in items), default=None),
 			},
 			update_modified=False,
 		)
 	visibility.invalidate_access([row.assigned_to])
 	return new.name
+
+def related_rows(row, actor):
+	"""Only show candidate or related issues the caller can already access."""
+	filters = {"contact": row.contact, "whatsapp_account": row.whatsapp_account,
+		"issue_access_state": "Verified", "name": ["!=", row.name]}
+	if not session.is_admin(actor):
+		filters["assigned_to"] = actor
+	return [
+		{"name": item.name, "subject": item.subject, "status": item.status,
+			"linked": item.name in (row.previous_conversation, row.related_conversation)
+			or row.name in (item.previous_conversation, item.related_conversation)}
+		for item in frappe.get_all(ISSUE, filters=filters, fields=FIELDS,
+			order_by="opened_at desc,name desc", limit_page_length=100)
+		if allowed(item, actor)
+	]
+
+
+def link_related(name, actor, target):
+	if name == target:
+		deny()
+	row = read(name, actor)
+	lock_contact(row.contact, row.whatsapp_account)
+	row = read(name, actor, lock=True)
+	other = read(target, actor)
+	if (row.contact, row.whatsapp_account) != (other.contact, other.whatsapp_account):
+		deny()
+	other = read(target, actor, lock=True)
+	if (row.contact, row.whatsapp_account) != (other.contact, other.whatsapp_account):
+		deny()
+	if row.issue_access_state != "Verified" or other.issue_access_state != "Verified":
+		deny()
+	# Related links never change ownership or merge history. Preserve an
+	# existing explicit link rather than silently replacing it.
+	if row.related_conversation and row.related_conversation != target:
+		frappe.throw(_("This conversation already has a related conversation."))
+	frappe.db.set_value(ISSUE, name, "related_conversation", target, update_modified=False)
+	visibility.invalidate_access([actor, row.assigned_to, other.assigned_to])

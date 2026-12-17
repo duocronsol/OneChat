@@ -99,7 +99,17 @@ def claim(call, event):
     doc = frappe.get_doc(DOCTYPE, found[0][0], for_update=True)
     if not doc.message or doc.account != call.account or doc.contact != call.contact:
         return None
+    issue = getattr(doc, "issue_conversation", None)
+    if issue:
+        from onechat.inbox import issue_store as store
+        row = frappe.db.get_value(store.ISSUE, issue, ["contact", "whatsapp_account", "issue_access_state"], as_dict=True)
+        if (not row or row.issue_access_state != "Verified" or (row.contact, row.whatsapp_account) != (call.contact, call.account)
+            or not frappe.db.exists(store.MESSAGE, {"name": doc.message, "issue_conversation": issue,
+                "whatsapp_contact": call.contact, "whatsapp_account": call.account, "issue_route_state": "Linked"})):
+            return None
     if doc.status == "Claimed":
+        if doc.voice_call == call.name and issue:
+            call.conversation = issue
         return doc.name if doc.voice_call == call.name else None
     if doc.status != "Invited" or get_datetime(doc.expires_at) <= now_datetime():
         return None
@@ -108,6 +118,8 @@ def claim(call, event):
     doc.voice_call = call.name
     doc.claimed_at = now_datetime()
     doc.save(ignore_permissions=True)
+    if issue:
+        call.conversation = issue
     return doc.name
 
 

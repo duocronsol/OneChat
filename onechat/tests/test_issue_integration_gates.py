@@ -101,10 +101,12 @@ class TestScopedAttachmentUpload(UnitTestCase):
 			patch.object(whatsapp_message, "require_app_user"),
 			patch.object(whatsapp_message, "require"),
 			patch.object(whatsapp_message, "save_file", return_value=saved) as save,
-			patch("onechat.inbox.issue_store.read") as read,
+			patch("onechat.inbox.issue_store.read", return_value=frappe._dict(contact="C", whatsapp_account="A", assigned_to=frappe.session.user, issue_access_state="Verified", status="Open")) as read,
+			patch("onechat.inbox.issue_store.lock_contact"),
 		):
 			whatsapp_message.upload_whatsapp_attachment()
-		read.assert_called_once_with("ISSUE-1", frappe.session.user)
+		read.assert_any_call("ISSUE-1", frappe.session.user)
+		read.assert_any_call("ISSUE-1", frappe.session.user, lock=True)
 		self.assertIs(save.call_args.kwargs["is_private"], True)
 
 	def test_upload_rejects_unrelated_doctypes(self):

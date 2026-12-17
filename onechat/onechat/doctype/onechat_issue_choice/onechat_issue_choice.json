@@ -15,7 +15,8 @@
   "action",
   "expires_at",
   "state",
-  "page_offset"
+  "page_offset",
+  "navigation"
  ],
  "fields": [
   {
@@ -89,6 +90,14 @@
    "label": "Page Offset",
    "default": "0",
    "read_only": 1
+  },
+  {
+   "fieldname": "navigation",
+   "fieldtype": "Check",
+   "label": "Flow navigation",
+   "default": "0",
+   "read_only": 1,
+   "no_copy": 1
   }
  ],
  "permissions": [],

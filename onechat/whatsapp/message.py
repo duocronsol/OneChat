@@ -30,7 +30,11 @@ def upload_whatsapp_attachment():
 
 		user = frappe.session.user
 		if doctype == store.ISSUE:
-			store.read(docname, user)
+			issue = store.read(docname, user)
+			store.lock_contact(issue.contact, issue.whatsapp_account)
+			issue = store.read(docname, user, lock=True)
+			if issue.assigned_to != user or issue.issue_access_state != "Verified" or issue.status == "Resolved":
+				store.deny()
 		elif doctype == store.MESSAGE:
 			row = frappe.db.get_value(
 				store.MESSAGE,

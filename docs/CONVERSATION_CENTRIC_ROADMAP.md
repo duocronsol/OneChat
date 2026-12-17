@@ -87,3 +87,54 @@ configuration toggle to enable in production.
 AI classification may suggest an issue but must not silently guess for
 ambiguous/sensitive input. Customer Portal Raven-to-OneChat migration remains
 tracked separately.
+
+## 2026-12-17 — web P1 consolidation (branch feat/web-p1-conversation-controls-dec17)
+
+This is a web/backend development branch based on merged PR #137
+(4265cbfe31bf8931921e5e7e8bfb8fd502a6789e). Mobile sources and Portal
+production configuration are not changed.
+
+### Implemented in branch
+
+- Native issue workspace: server search, status filter, subject/status controls,
+  explicit new issue, bounded split with quote/reaction/file integrity, transfer
+  and team selection, related issue link and navigation, quoted reply, owner-only
+  read acknowledgement, private attachment composer, static approved templates,
+  callback invitation and exact correlated call history.
+- Assignment no longer rolls back when the former assignee loses issue read
+  access after a transfer. Scope is revalidated under the contact lock.
+- Flow builder: create issue (stores created ID), select exact issue in the same
+  customer/account/assignment, subject, existing scoped assign and resolve,
+  split the current incoming message, related link, return to selector. A switch
+  clears previous issue context and refuses an already-running target flow.
+  Flow starts take the contact lock. Return to selector uses an authenticated
+  linked-message anchor without moving or replaying the original message.
+- Customer choice: exact Choose conversation command, short-lived explicit
+  selection preference; newer pending menus, new requests and quotes invalidate
+  or suspend the previous preference. Delayed/expired callbacks remain fenced.
+- Scope-aware direct resource/list guards for issue-linked flow sessions,
+  execution logs, invitation records, reminders and action logs; public-file
+  inventory and share guard cover these auxiliary records. Owner-only delivery
+  status refresh. Legacy call episode projection refuses to guess for managed
+  contacts. Direct callback native CTA binds the exact issue on correlation.
+- Supervisor review page lists staged candidates and unmatched metadata.
+  Approval requires explicit owner, all messages reviewed, exact snapshot and
+  count, no scoped shares/public files or public attachment aliases, and no
+  active legacy flow. Bounded to 500 messages per issue; larger or ambiguous
+  records remain restricted. Historical data is not staged automatically.
+
+### Release gates still open
+
+- Full real database/schema upgrade, permission bypass and public storage alias
+  inventory/reconciliation, end-to-end browser and provider acceptance.
+- Broader contact/account integration paths (report/export/search/ERP, Helpdesk,
+  CRM, payment, AI) and exact issue-level SLA, reminder, note/mention, audit and
+  follow-up runtime surfaces need exhaustive end-to-end verification.
+- Complete issue-scoped inbound non-correlated IVR and outbound call linkage,
+  routing and live ownership/transfer acceptance. The native invitation path
+  covers customer-initiated correlated inbound calls only; it requires an open
+  reply window, eligible owner and enabled account features.
+- Explicit historical staging in maintenance, ambiguous-message resolution,
+  larger candidate review, reconciliation/checksums and rollback rehearsal.
+  No production migration or release should be represented as complete based
+  solely on mock tests or frontend compilation.

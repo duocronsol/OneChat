@@ -45,7 +45,8 @@
   "issue_last_message_at",
   "issue_sla_due_at",
   "issue_bot_session",
-  "issue_snoozed_until"
+  "issue_snoozed_until",
+  "related_conversation"
  ],
  "fields": [
   {
@@ -83,7 +84,7 @@
    "in_list_view": 1,
    "in_standard_filter": 1,
    "label": "Status",
-   "options": "Open\nResolved",
+   "options": "Open\nPending\nResolved",
    "read_only": 1
   },
   {
@@ -308,6 +309,14 @@
    "fieldtype": "Datetime",
    "label": "Issue Snoozed Until",
    "read_only": 1
+  },
+  {
+   "fieldname": "related_conversation",
+   "fieldtype": "Link",
+   "label": "Related Conversation",
+   "options": "OneChat Conversation",
+   "read_only": 1,
+   "search_index": 1
   }
  ],
  "in_create": 1,

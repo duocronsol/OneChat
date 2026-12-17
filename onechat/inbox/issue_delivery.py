@@ -19,16 +19,10 @@ def send_selector(contact, account, pending_message, menu):
 	row = frappe.db.get_value(
 		store.MESSAGE,
 		pending_message,
-		["type", "whatsapp_contact", "whatsapp_account", "issue_conversation", "issue_route_state"],
+		["type", "whatsapp_contact", "whatsapp_account", "issue_conversation", "issue_route_state", "is_reply"],
 		as_dict=True,
 	)
-	if (
-		not row
-		or row.type != "Incoming"
-		or row.issue_conversation
-		or row.issue_route_state != "Review"
-		or (row.whatsapp_contact, row.whatsapp_account) != (contact, account)
-	):
+	if not row or row.type != "Incoming" or (row.whatsapp_contact, row.whatsapp_account) != (contact, account):
 		return
 	tokens = [choice.get("id") for choice in options if isinstance(choice, dict)]
 	if len(tokens) != len(options) or len(set(tokens)) != len(tokens) or not all(
@@ -41,7 +35,7 @@ def send_selector(contact, account, pending_message, menu):
 	choices = frappe.get_all(
 		selector.DOCTYPE,
 		filters={"record_key": ["in", keys]},
-		fields=["record_key", "contact", "account", "pending_message", "state", "expires_at"],
+		fields=["record_key", "contact", "account", "pending_message", "state", "expires_at", "navigation"],
 	)
 	if {choice.record_key for choice in choices} != set(keys) or any(
 		(choice.contact, choice.account, choice.pending_message, choice.state)
@@ -49,6 +43,9 @@ def send_selector(contact, account, pending_message, menu):
 		or get_datetime(choice.expires_at) <= now_datetime()
 		for choice in choices
 	):
+		return
+	navigation = {bool(getattr(choice, "navigation", False)) for choice in choices}
+	if len(navigation) != 1 or not selector.anchor_valid(row, contact, account, navigation.pop()):
 		return
 	from onechat.inbox import contact_accounts, issue_security
 

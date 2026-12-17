@@ -329,7 +329,7 @@ class Run:
 				return result
 			except Exception as error:
 				if (
-					kind not in ("invite_customer_call", "go_to_flow")
+					kind not in ("invite_customer_call", "go_to_flow", "issue_create", "issue_select", "issue_link_related", "issue_split")
 					and attempt < RETRIES
 					and not self.simulate
 					and safety.transient(error)
@@ -619,6 +619,9 @@ def start_run(flow_name, context, contact=None, phone=None, account=None, versio
 		raise FlowError(_("An issue flow must have a contact."))
 
 	if issue_conversation:
+		from onechat.inbox import issue_store
+
+		issue_store.lock_contact(contact, account or frappe.db.get_value(ISSUE, issue_conversation, "whatsapp_account"))
 		issue = frappe.db.get_value(
 			ISSUE,
 			issue_conversation,

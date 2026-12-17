@@ -36,23 +36,31 @@ def pending(message):
 			"issue_route_state",
 			"issue_conversation",
 			"is_reply",
+			"content_type",
+			"message",
 		],
 		as_dict=True,
 		for_update=True,
 	)
 
 
-def offer(contact, account, message, *, offset=0):
+def anchor_valid(row, contact, account, navigation=False):
+	if not row or row.type != "Incoming" or (row.whatsapp_contact, row.whatsapp_account) != (contact, account):
+		return False
+	if not navigation:
+		return row.issue_route_state == "Review" and not row.issue_conversation and not getattr(row, "is_reply", False)
+	# A flow may offer navigation using an already linked incoming message
+	# as its anchor. This message will never be moved or replayed.
+	return bool(row.issue_route_state == "Linked" and row.issue_conversation and frappe.db.exists(store.ISSUE, {
+		"name": row.issue_conversation, "contact": contact, "whatsapp_account": account,
+		"issue_access_state": "Verified",
+	}))
+
+
+def offer(contact, account, message, *, offset=0, navigation=False):
 	store.lock_contact(contact, account)
 	row = pending(message)
-	if (
-		not row
-		or row.type != "Incoming"
-		or row.issue_route_state != "Review"
-		or row.issue_conversation
-		or row.is_reply
-		or (row.whatsapp_contact, row.whatsapp_account) != (contact, account)
-	):
+	if not anchor_valid(row, contact, account, navigation):
 		store.deny()
 	if type(offset) is not int or offset < 0 or offset > MAX_OFFSET or offset % PAGE_SIZE:
 		store.deny()
@@ -77,7 +85,7 @@ def offer(contact, account, message, *, offset=0):
 	if not rows and offset:
 		# A closed issue may have shortened the active roster. Rebuild from
 		# the first page rather than leave the customer stranded.
-		return offer(contact, account, message, offset=0)
+		return offer(contact, account, message, offset=0, navigation=navigation)
 	batch = secrets.token_hex(24)
 	expires = add_to_date(now_datetime(), minutes=15)
 	choices = []
@@ -91,6 +99,7 @@ def offer(contact, account, message, *, offset=0):
 			contact=contact,
 			account=account,
 			pending_message=message,
+			navigation=int(bool(navigation)),
 			target_issue=target,
 			action=action,
 			page_offset=page,
@@ -114,6 +123,34 @@ def offer(contact, account, message, *, offset=0):
 	return {"state": "ready", "choices": choices, "page": offset // PAGE_SIZE + 1}
 
 
+def clear_selection(contact, account):
+	stamp = now_datetime()
+	frappe.db.sql(
+		"update `tabOneChat Issue Choice` set expires_at=%s "
+		"where contact=%s and account=%s and state='Consumed' and expires_at>%s",
+		(stamp, contact, account, stamp),
+	)
+
+
+def selected_issue(contact, account):
+	"""A recent, explicit customer choice is scoped to this contact/account.
+	A newer outstanding menu suspends the choice; quotes always take priority.
+	"""
+	row = frappe.db.get_value(DOCTYPE, {
+		"contact": contact, "account": account, "state": "Consumed",
+		"action": ["in", ["Continue", "New"]], "expires_at": [">", now_datetime()],
+	}, ["target_issue", "modified"], as_dict=True, order_by="modified desc,name desc")
+	if not row or not row.target_issue or frappe.db.exists(DOCTYPE, {
+		"contact": contact, "account": account, "state": "Pending",
+		"creation": [">=", row.modified], "expires_at": [">", now_datetime()],
+	}):
+		return None
+	return frappe.db.get_value(store.ISSUE, {
+		"name": row.target_issue, "contact": contact, "whatsapp_account": account,
+		"issue_access_state": "Verified", "status": ["in", ["Open", "Pending"]],
+	}, "name")
+
+
 def consume(contact, account, token):
 	if not isinstance(token, str) or not TOKEN.fullmatch(token):
 		store.deny()
@@ -131,6 +168,7 @@ def consume(contact, account, token):
 			"target_issue",
 			"action",
 			"page_offset",
+			"navigation",
 			"expires_at",
 			"state",
 		],
@@ -145,19 +183,36 @@ def consume(contact, account, token):
 	):
 		store.deny()
 	msg = pending(row.pending_message)
-	if (
-		not msg
-		or msg.type != "Incoming"
-		or msg.issue_conversation
-		or msg.issue_route_state != "Review"
-		or (msg.whatsapp_contact, msg.whatsapp_account) != (contact, account)
-	):
+	linked_navigation = bool(getattr(row, "navigation", False))
+	if not anchor_valid(msg, contact, account, linked_navigation):
 		store.deny()
 	if row.action in ("Next", "Previous") and not row.target_issue:
-		result = offer(contact, account, msg.name, offset=int(row.page_offset or 0))
+		result = offer(contact, account, msg.name, offset=int(row.page_offset or 0), navigation=linked_navigation)
 		frappe.db.set_value(DOCTYPE, key, "state", "Consumed", update_modified=False)
 		return {"action": "page", "pending_message": msg.name, **result}
-	if row.action == "Continue" and row.target_issue:
+	# An explicit navigation command is control data, not a message in the
+	# selected agent's conversation. Never replay it to the target bot.
+	navigation = linked_navigation or (msg.content_type == "text" and not msg.is_reply and (msg.message or "").strip().casefold() == "choose conversation")
+	if navigation:
+		if row.action == "Continue" and row.target_issue:
+			target = frappe.db.get_value(store.ISSUE, {
+				"name": row.target_issue, "contact": contact, "whatsapp_account": account,
+				"issue_access_state": "Verified", "status": ["in", ["Open", "Pending"]],
+			}, "name")
+			if not target:
+				store.deny()
+			result = {"action": "route", "issue": target}
+		elif row.action == "New" and not row.target_issue:
+			from onechat.inbox.issue_assignment import pick
+
+			owner, team = pick(contact, account)
+			target = store.create(contact, account, "New conversation", assigned_to=owner, team=team).name
+			result = {"action": "create", "issue": target}
+		else:
+			store.deny()
+		if not linked_navigation:
+			frappe.db.set_value(store.MESSAGE, msg.name, "issue_route_state", "Control", update_modified=False)
+	elif row.action == "Continue" and row.target_issue:
 		result = store.route_message(msg.name, explicit=row.target_issue)
 	elif row.action == "New" and not row.target_issue:
 		result = store.route_message(msg.name, new=True)
@@ -169,5 +224,5 @@ def consume(contact, account, token):
 		"update `tabOneChat Issue Choice` set state='Cancelled' where batch_key=%s and state='Pending'",
 		(row.batch_key,),
 	)
-	frappe.db.set_value(DOCTYPE, key, "state", "Consumed", update_modified=False)
-	return {**result, "pending_message": msg.name}
+	frappe.db.set_value(DOCTYPE, key, {"state": "Consumed", "target_issue": result["issue"]})
+	return {**result, "pending_message": msg.name, "navigation": navigation}
