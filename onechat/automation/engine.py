@@ -1434,12 +1434,19 @@ def resume_due(limit=100):
 	)
 	for name in due:
 		try:
+			snapshot = frappe.db.get_value(SESSION, name, ["contact", "whatsapp_account", "issue_conversation"], as_dict=True)
+			if snapshot and snapshot.issue_conversation:
+				from onechat.inbox import issue_store
+
+				issue_store.lock_contact(snapshot.contact, snapshot.whatsapp_account)
 			session = frappe.get_doc(SESSION, name, for_update=True)
 			if (
 				session.status != "Waiting"
 				or not session.resume_at
 				or get_datetime(session.resume_at) > now_datetime()
+				or (snapshot and session.issue_conversation != snapshot.issue_conversation)
 			):
+				frappe.db.rollback()
 				continue
 			resume(
 				session,

@@ -278,6 +278,11 @@ def on_status(doc, method=None):
 	if doc.get("issue_route_state") != "Linked" or not doc.get("issue_conversation"):
 		return
 	row = frappe.db.get_value(store.ISSUE, doc.issue_conversation, store.FIELDS, as_dict=True)
+	if row and (row.contact, row.whatsapp_account) == (doc.get("whatsapp_contact"), doc.get("whatsapp_account")):
+		if doc.get("type") == "Outgoing":
+			frappe.enqueue("onechat.inbox.issue_runtime.response_job", message_name=doc.name,
+				queue="short", enqueue_after_commit=True, timeout=30,
+				job_id="onechat-issue-response-" + doc.name, deduplicate=True)
 	if (row and (row.contact, row.whatsapp_account) == (doc.get("whatsapp_contact"), doc.get("whatsapp_account"))
 		and store.allowed(row, row.assigned_to, alert=True)):
 		frappe.publish_realtime("onechat_issue_message", {"issue": row.name}, user=row.assigned_to, after_commit=True)

@@ -193,11 +193,17 @@ def run():
 	for row in frappe.get_all(
 		REMINDER,
 		filters={"status": "Pending", "remind_at": ["<=", now]},
-		fields=["name", "contact", "user", "note", "only_if_no_reply", "creation"],
+		fields=["name", "contact", "user", "note", "only_if_no_reply", "creation", "issue_conversation"],
 		order_by="remind_at asc",
 		limit_page_length=BATCH,
 	):
 		try:
+			if row.issue_conversation:
+				from onechat.inbox import issue_runtime
+
+				issue_runtime.run_reminder(row, now)
+				frappe.db.commit()
+				continue
 			if cint(row.only_if_no_reply) and replied_since(row.contact, row.creation):
 				frappe.db.set_value(REMINDER, row.name, "status", "Skipped", update_modified=False)
 				continue
@@ -207,6 +213,8 @@ def run():
 			sent=alert(row.user, row.contact, "reminder", text, row.name)
 			frappe.db.set_value(REMINDER, row.name, {"status": "Sent" if sent else "Skipped", "sent_at": now if sent else None}, update_modified=False)
 		except Exception:
+			if row.issue_conversation:
+				frappe.db.rollback()
 			frappe.log_error(title=f"OneChat reminder: {row.name}")
 
 
@@ -221,6 +229,7 @@ def on_incoming(doc, contact):
 		.set(reminder.status, "Skipped")
 		.where(
 			(reminder.contact == contact) & (reminder.status == "Pending") & (reminder.only_if_no_reply == 1)
+			& (reminder.issue_conversation.isnull() | (reminder.issue_conversation == ""))
 		)
 		.run()
 	)

@@ -248,6 +248,7 @@ scheduler_events = {
 			"onechat.workspace.shifts.run",
 			"onechat.campaigns.ab_test.run",
 			"onechat.inbox.service.run",
+			"onechat.inbox.issue_runtime.run",
 			"onechat.calling.ledger.expire_calls",
 			"onechat.calling.ledger.expire_abandoned",
 			"onechat.calling.reservations.expire",

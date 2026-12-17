@@ -46,7 +46,8 @@
   "issue_sla_due_at",
   "issue_bot_session",
   "issue_snoozed_until",
-  "related_conversation"
+  "related_conversation",
+  "issue_sla_breached"
  ],
  "fields": [
   {
@@ -317,6 +318,14 @@
    "options": "OneChat Conversation",
    "read_only": 1,
    "search_index": 1
+  },
+  {
+   "fieldname": "issue_sla_breached",
+   "fieldtype": "Check",
+   "label": "Issue SLA breached",
+   "default": "0",
+   "read_only": 1,
+   "no_copy": 1
   }
  ],
  "in_create": 1,

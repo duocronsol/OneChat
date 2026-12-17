@@ -146,3 +146,69 @@ class TestWebIssueControls(UnitTestCase):
 			with self.assertRaises(frappe.ValidationError):
 				workspace.review_approve("I", "agent", 2, "old", "APPROVE")
 		write.assert_not_called()
+
+	def test_older_delivery_receipt_cannot_clear_newer_issue_sla(self):
+		from datetime import datetime
+		from onechat.inbox import issue_runtime as runtime
+
+		old = datetime(2026, 12, 17, 10)
+		new = datetime(2026, 12, 17, 11)
+		doc = frappe._dict(name="M", type="Outgoing", source="Agent", content_type="text",
+			status="Success", creation=old, owner="agent", whatsapp_contact="C", whatsapp_account="A")
+		row = frappe._dict(name="I", contact="C", whatsapp_account="A", issue_access_state="Verified",
+			first_response_at=old, opened_at=old, issue_sla_due_at=new)
+		with (patch.object(store, "lock_contact"),
+			patch.object(frappe.db, "get_value", side_effect=[row, new]),
+			patch.object(frappe.db, "set_value") as write):
+			runtime.response(doc, row)
+		write.assert_not_called()
+
+	def test_transferred_issue_never_alerts_former_owner(self):
+		from datetime import datetime
+		from onechat.inbox import issue_runtime as runtime
+
+		stamp = datetime(2026, 12, 17, 10)
+		issue = frappe._dict(name="I", contact="C", whatsapp_account="A", status="Open", assigned_to="new")
+		reminder = frappe._dict(name="R", contact="C", issue_conversation="I", user="old",
+			status="Pending", remind_at=stamp, creation=stamp, only_if_no_reply=0)
+		with (patch.object(store, "lock_contact"),
+			patch.object(frappe.db, "get_value", side_effect=[issue, issue, reminder]),
+			patch.object(store, "allowed", return_value=False),
+			patch.object(runtime, "alert") as alert,
+			patch.object(frappe.db, "set_value") as write):
+			runtime.run_reminder(reminder, stamp)
+		alert.assert_not_called()
+		write.assert_called_once_with(runtime.REMINDER, "R", {"status": "Skipped", "sent_at": None}, update_modified=False)
+
+	def test_unanswered_snapshot_uses_exact_issue_and_owner(self):
+		from onechat.inbox import reply_reminders, issue_security
+
+		with (patch.object(issue_security, "ready", return_value=True),
+			patch.object(store, "enabled_agent", return_value=True),
+			patch.object(issue_security, "issue_predicate", return_value="i.issue_access_state='Verified'"),
+			patch.object(frappe.db, "sql", return_value=[]) as sql):
+			self.assertEqual(reply_reminders.pending_issues("agent"), [])
+		query, parameters = sql.call_args.args
+		self.assertEqual(parameters, ("agent",))
+		self.assertIn("m.issue_conversation=i.name", query)
+		self.assertIn("answer.issue_conversation=i.name", query)
+		self.assertIn("i.assigned_to=%s", query)
+
+	def test_due_flow_locks_contact_before_session(self):
+		from datetime import datetime
+		from onechat.automation import engine
+		stamp = datetime(2026, 12, 17, 10)
+		snapshot = frappe._dict(contact="C", whatsapp_account="A", issue_conversation="I")
+		session = frappe._dict(name="S", contact="C", whatsapp_account="A", issue_conversation="I",
+			status="Waiting", resume_at=stamp, waiting_for="Timer")
+		order = []
+		with (patch.object(frappe, "get_all", return_value=["S"]),
+			patch.object(frappe.db, "get_value", return_value=snapshot),
+			patch.object(store, "lock_contact", side_effect=lambda *a: order.append("contact")),
+			patch.object(frappe, "get_doc", side_effect=lambda *a, **kw: order.append("session") or session),
+			patch.object(engine, "resume") as resume,
+			patch.object(engine, "now_datetime", return_value=stamp),
+			patch.object(frappe.db, "commit")):
+			engine.resume_due()
+		self.assertEqual(order, ["contact", "session"])
+		resume.assert_called_once_with(session, {"kind": "timer"})

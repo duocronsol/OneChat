@@ -138,3 +138,16 @@ production configuration are not changed.
   larger candidate review, reconciliation/checksums and rollback rehearsal.
   No production migration or release should be represented as complete based
   solely on mock tests or frontend compilation.
+
+### Further web/backend P1 implementation (December 17)
+
+- Exact-issue incoming and confirmed-response SLA clocks, split clock
+  recalculation, owner-scoped unanswered alerts and follow-ups, SLA breach
+  notification, and exact-issue internal notes and personal reminders.
+- Browser notifications resolve to the corresponding issue and recheck current
+  owner permission before alerting; former owners do not receive reminders.
+- Scheduled flow resumption acquires the contact lock before the session lock,
+  consistent with inbound routing.
+- Pending verification: real scheduler/worker, site-local dates, concurrency,
+  actual permission enforcement, historical migration, mention/audit coverage,
+  and cross-integration and call-provider acceptance. No production activation.

@@ -307,7 +307,7 @@ export function startReplyReminders(onOpen) {
           title: __('Unanswered messages'),
           body: __('{0} conversation(s) awaiting a reply.').replace('{0}', count),
           persistent: true, repeat: true,
-          onOpen: () => onOpen(rows[0].contact),
+          onOpen: () => onOpen(rows[0].contact, rows[0].issue),
         })
       }
     } catch {

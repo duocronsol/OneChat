@@ -268,7 +268,7 @@ def set_status(name, actor, status):
 
 		engine.stop_open_sessions(row.contact, _("Conversation resolved"), issue_conversation=name)
 		stamp = now_datetime()
-		values.update(resolved_by=actor, resolved_at=stamp, issue_sla_due_at=None,
+		values.update(resolved_by=actor, resolved_at=stamp, issue_sla_due_at=None, issue_sla_breached=0,
 			issue_bot_session=None, bot_flow=None, issue_snoozed_until=None,
 			resolution_seconds=max(0, int(time_diff_in_seconds(stamp, row.opened_at))) if row.opened_at else 0)
 	frappe.db.set_value(ISSUE, name, values, update_modified=False)
@@ -293,6 +293,7 @@ def route_message(message_name, *, explicit=None, new=False, fresh_greeting=Fals
 			"issue_route_state",
 			"is_reply",
 			"reply_to_message_id",
+			"content_type",
 		],
 		as_dict=True,
 	)
@@ -422,6 +423,9 @@ def route_message(message_name, *, explicit=None, new=False, fresh_greeting=Fals
 		},
 		update_modified=False,
 	)
+	from onechat.inbox import issue_runtime
+
+	issue_runtime.incoming(key, msg.creation, msg.content_type)
 	return {"action": decision.action, "issue": key, "reason": decision.reason}
 
 
@@ -530,6 +534,10 @@ def split_locked(row, subject, messages, *, active_session=None):
 			},
 			update_modified=False,
 		)
+	from onechat.inbox import issue_runtime
+
+	for key in (name, new.name):
+		issue_runtime.rebuild_clock(key, row.contact, row.whatsapp_account)
 	visibility.invalidate_access([row.assigned_to])
 	return new.name
 

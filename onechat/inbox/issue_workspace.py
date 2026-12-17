@@ -496,3 +496,64 @@ def template_options(name: str):
 		for item in rows if "{{" not in (item.template or "") and "{{" not in (item.header or "")
 		and item.header_type not in ("IMAGE", "DOCUMENT")
 		and not frappe.db.exists("WhatsApp Button", {"parent": item.name, "parenttype": "WhatsApp Templates"})]
+
+
+@frappe.whitelist(methods=["POST"])
+def notes_and_followups(name: str):
+	user = guard()
+	row = store.read(name, user)
+	if row.issue_access_state != "Verified":
+		store.deny()
+	from frappe.utils import strip_html
+
+	notes = frappe.get_all("OneChat Note", filters={"issue_conversation": row.name,
+		"reference_doctype": store.CONTACT, "reference_docname": row.contact},
+		fields=["name", "content", "owner", "creation"], order_by="creation desc,name desc", limit_page_length=100)
+	for item in notes:
+		item.content = strip_html(item.content or "")
+	# Follow-up notes are personal to the owner, not other supervisors.
+	reminders = frappe.get_all("OneChat Reminder", filters={"issue_conversation": row.name,
+		"contact": row.contact, "user": user, "status": "Pending"},
+		fields=["name", "remind_at", "note", "only_if_no_reply"], order_by="remind_at asc", limit_page_length=100)
+	return {"notes": notes, "reminders": reminders}
+
+
+@frappe.whitelist(methods=["POST"])
+def add_note(name: str, text: str):
+	user, row = _send_guard(name)
+	if not isinstance(text, str) or not text.strip() or len(text) > 4096:
+		store.deny()
+	from onechat.inbox.conversations import note_html
+
+	doc = frappe.get_doc({"doctype": "OneChat Note", "issue_conversation": row.name,
+		"reference_doctype": store.CONTACT, "reference_docname": row.contact,
+		"content": note_html(text.strip())}).insert(ignore_permissions=True)
+	frappe.publish_realtime("onechat_issue_message", {"issue": row.name}, user=user, after_commit=True)
+	return {"name": doc.name}
+
+
+@frappe.whitelist(methods=["POST"])
+def add_followup(name: str, remind_at: str, note: str = "", only_if_no_reply: int = 1):
+	user, row = _send_guard(name)
+	from onechat.inbox.followups import future
+	from frappe.utils import cint
+
+	if not isinstance(note, str) or len(note) > 4096:
+		store.deny()
+	doc = frappe.get_doc({"doctype": "OneChat Reminder", "issue_conversation": row.name,
+		"contact": row.contact, "user": user, "remind_at": future(remind_at),
+		"note": note.strip(), "only_if_no_reply": int(bool(cint(only_if_no_reply))), "status": "Pending",
+	}).insert(ignore_permissions=True)
+	return {"name": doc.name}
+
+
+@frappe.whitelist(methods=["POST"])
+def cancel_followup(name: str, reminder: str):
+	user, row = _send_guard(name)
+	found = frappe.db.get_value("OneChat Reminder", {"name": reminder, "issue_conversation": row.name,
+		"contact": row.contact, "user": user}, ["name", "status"], as_dict=True, for_update=True)
+	if not found:
+		store.deny()
+	if found.status == "Pending":
+		frappe.db.set_value("OneChat Reminder", found.name, "status", "Cancelled", update_modified=False)
+	return True

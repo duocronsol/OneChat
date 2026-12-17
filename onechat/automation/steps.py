@@ -615,7 +615,7 @@ def set_status(run, node_id, config):
 			store.deny()
 		values = {"status": status}
 		if status == "Resolved":
-			values.update(resolved_at=now_datetime(), resolved_by=frappe.session.user, issue_sla_due_at=None)
+			values.update(resolved_at=now_datetime(), resolved_by=frappe.session.user, issue_sla_due_at=None, issue_sla_breached=0)
 			run.stop_reason = _("Issue resolved by flow")
 		frappe.db.set_value(store.ISSUE, issue.name, values, update_modified=False)
 		run.context["issue"] = {**(run.context.get("issue") or {}), "status": status}

@@ -69,6 +69,7 @@
               <option v-for="agent in agents" :key="agent.value" :value="agent.value">{{ agent.label }}</option>
             </select>
             <Badge v-if="detail" :label="detail.status" />
+            <Badge v-if="detail?.issue_sla_due_at && detail.status !== 'Resolved'" :label="__('Reply due') + ' · ' + clock(detail.issue_sla_due_at)" />
             <Button v-if="detail && !reviewMode" variant="ghost" icon="lucide-settings-2" :tooltip="__('Conversation details')" @click="toggleDetails" />
             <Button variant="ghost" icon="lucide-refresh-cw" :tooltip="__('Refresh')" @click="refresh" />
           </template>
@@ -106,6 +107,7 @@
             <Button v-if="detail.status !== 'Resolved'" variant="outline" icon="lucide-split" :label="__('Split messages')" @click="panelMode = 'split'" />
             <Button variant="outline" icon="lucide-link" :label="__('Related conversations')" @click="openRelated" />
             <Button variant="outline" icon="lucide-phone" :label="__('Call history')" @click="openCalls" />
+            <Button variant="outline" icon="lucide-notebook" :label="__('Notes and follow-ups')" @click="openNotes" />
             <Button v-if="detail.assigned_to === currentUser && detail.status !== 'Resolved'" variant="outline" icon="lucide-phone-outgoing" :label="__('Request callback')" @click="panelMode = 'invite'; inviteDraft = __('Please call me when you are available.')" />
           </div>
           <div v-if="panelMode === 'resolve'" class="rounded-md bg-surface-gray-2 p-3">
@@ -138,6 +140,28 @@
             <div v-for="item in callRows" :key="item.name" class="flex items-center gap-2 rounded-md bg-surface-gray-2 px-2 py-1 text-xs">
               <span class="min-w-0 flex-1">{{ clock(item.creation) }} · {{ __(item.call?.status || item.status) }}</span>
               <span v-if="item.call?.started_at">{{ __('Call') }} · {{ clock(item.call.started_at) }}</span>
+            </div>
+          </div>
+          <div v-if="panelMode === 'notes'" class="space-y-2 rounded-md bg-surface-gray-2 p-3 text-xs">
+            <p class="font-medium">{{ __('Internal notes') }}</p>
+            <div v-for="note in issueNotes" :key="note.name" class="rounded bg-surface-white p-2">
+              <p class="whitespace-pre-wrap break-words">{{ note.content }}</p>
+              <p class="mt-1 text-ink-gray-5">{{ note.owner }} · {{ clock(note.creation) }}</p>
+            </div>
+            <div v-if="detail.assigned_to === currentUser && detail.status !== 'Resolved'" class="space-y-2">
+              <textarea v-model="noteDraft" maxlength="4096" rows="2" :placeholder="__('Add an internal note')" class="w-full rounded-md border p-2" />
+              <Button :label="__('Save note')" :disabled="!noteDraft.trim() || mutating" @click="saveNote" />
+              <p class="font-medium">{{ __('Personal follow-up') }}</p>
+              <div class="flex flex-wrap items-center gap-2">
+                <input v-model="followupAt" type="datetime-local" class="rounded-md border p-2" />
+                <label class="flex items-center gap-1"><input v-model="followupUnanswered" type="checkbox" />{{ __('Only if customer has not replied') }}</label>
+              </div>
+              <input v-model="followupDraft" maxlength="4096" :placeholder="__('Follow-up note (optional)')" class="w-full rounded-md border p-2" />
+              <Button :label="__('Set follow-up')" :disabled="!followupAt || mutating" @click="saveFollowup" />
+            </div>
+            <div v-for="reminder in issueReminders" :key="reminder.name" class="flex items-center gap-2 rounded bg-surface-white p-2">
+              <span class="min-w-0 flex-1">{{ reminder.remind_at }} · {{ reminder.note || __('Follow-up') }}</span>
+              <Button :label="__('Cancel')" variant="ghost" :disabled="mutating" @click="cancelFollowup(reminder.name)" />
             </div>
           </div>
           <p v-if="actionError" role="alert" class="text-xs text-ink-red-6">{{ actionError }}</p>
@@ -281,6 +305,33 @@ const relatedRows = ref([]), chosen = ref([]), quoted = ref(null), mutating = re
 const unmatchedMode = ref(false), unmatchedRows = ref([]), moreUnmatched = ref(false)
 const reviewMode = ref(false), reviewCount = ref(0), reviewSnapshot = ref(null), reviewConfirm = ref(''), approvalOpen = ref(false)
 const inviteDraft = ref(''), callRows = ref([])
+const issueNotes = ref([]), issueReminders = ref([]), noteDraft = ref(''), followupDraft = ref(''), followupAt = ref(''), followupUnanswered = ref(true)
+async function openNotes() {
+  panelMode.value = 'notes'
+  const name = selected.value, generation = threadGeneration
+  try {
+    const result = await call(api + 'notes_and_followups', {name})
+    if (disposed || name !== selected.value || generation !== threadGeneration || !showDetails.value) return
+    issueNotes.value = result.notes || []
+    issueReminders.value = result.reminders || []
+  } catch { if (name === selected.value) actionError.value = __('Could not load conversation notes and follow-ups.') }
+}
+async function notesAction(method, values) {
+  const name = selected.value
+  if (mutating.value || !name) return
+  mutating.value = true
+  actionError.value = ''
+  try {
+    await call(api + method, {name, ...values})
+    if (name !== selected.value || disposed) return
+    noteDraft.value = ''; followupDraft.value = ''; followupAt.value = ''
+    await openNotes()
+  } catch (e) { if (name === selected.value) actionError.value = e?.messages?.[0] || __('Could not save the conversation action.') }
+  finally { mutating.value = false }
+}
+function saveNote() { void notesAction('add_note', {text: noteDraft.value}) }
+function saveFollowup() { void notesAction('add_followup', {remind_at: followupAt.value.replace('T', ' '), note: followupDraft.value, only_if_no_reply: followupUnanswered.value ? 1 : 0}) }
+function cancelFollowup(reminder) { void notesAction('cancel_followup', {reminder}) }
 const fileInput = ref(null), selectedFile = ref(null), templateOpen = ref(false), templateOptions = ref([]), selectedTemplate = ref('')
 function chooseFile(event) {
   selectedFile.value = event.target.files?.[0] || null
@@ -641,6 +692,7 @@ function revokeAndRefresh() {
   unmatchedRows.value = []
   if (reviewMode.value && unmatchedMode.value) void loadUnmatched()
   callRows.value = []
+  issueNotes.value = []; issueReminders.value = []; noteDraft.value = ''; followupDraft.value = ''; followupAt.value = ''
   inviteDraft.value = ''
   actionError.value = ''
   refresh()
@@ -672,6 +724,7 @@ watch(
     teamAgents.value = []
     relatedRows.value = []
     callRows.value = []
+    issueNotes.value = []; issueReminders.value = []; noteDraft.value = ''; followupDraft.value = ''; followupAt.value = ''
     inviteDraft.value = ''
     actionError.value = ''
     void loadThread(selected.value)

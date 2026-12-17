@@ -164,7 +164,7 @@ def scoped(filters):
 	return filters
 
 
-PROTECTED_LINKS = ("OneChat Contact", "OneChat Message", "OneChat Note")
+PROTECTED_LINKS = ("OneChat Contact", "OneChat Message", "OneChat Note", "OneChat Conversation")
 
 
 def notification_scope(user=None):
@@ -185,6 +185,14 @@ def notification_scope(user=None):
 			linked = frappe.qb.DocType(dt)
 			if dt == "OneChat Contact":
 				permitted = permitted.where(linked.assigned_to == user)
+			elif dt == "OneChat Conversation":
+				from onechat.inbox import accounts
+				from onechat.workspace import numbers
+
+				permitted = permitted.where((linked.assigned_to == user) & (linked.issue_access_state == "Verified"))
+				hidden = set(numbers.hidden(user)) | accounts.blocked(user)
+				if hidden:
+					permitted = permitted.where(linked.whatsapp_account.notin(sorted(hidden)))
 			elif dt == "OneChat Message":
 				permitted = permitted.where(linked.whatsapp_contact.isin(owned))
 			else:
@@ -209,6 +217,11 @@ def notification_permission(doc, ptype=None, user=None, debug=False):
 	from onechat.inbox.visibility import assigned_recipient
 	if doc.document_type == "OneChat Contact":
 		return assigned_recipient(doc.document_name,user)
+	if doc.document_type == "OneChat Conversation":
+		from onechat.inbox import issue_store as store
+
+		row = frappe.db.get_value(store.ISSUE, doc.document_name, store.FIELDS, as_dict=True)
+		return store.allowed(row, user, alert=True)
 	if doc.document_type == "OneChat Message":
 		return assigned_recipient(frappe.db.get_value(doc.document_type,doc.document_name,"whatsapp_contact"),user)
 	row=frappe.db.get_value(doc.document_type,doc.document_name,["reference_doctype","reference_docname"],as_dict=True)
