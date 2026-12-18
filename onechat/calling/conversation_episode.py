@@ -52,6 +52,9 @@ def attach(name):
     from onechat.inbox import issue_security
     if issue_security.managed(doc.contact):
         return None
+    from onechat.calling.voice_issue import may_begin
+    if getattr(doc, "unified_flow", None) and may_begin(doc):
+        return None  # explicit voice conversation actions own fresh issue binding
     started = get_datetime(doc.started_at or doc.creation)
     resolved_later = bool(contact.conversation_status == "Resolved" and contact.resolved_at
                           and get_datetime(contact.resolved_at) >= started)

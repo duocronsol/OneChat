@@ -44,6 +44,10 @@
   "chat_handoff_text",
   "chat_handoff_until",
   "chat_handoff_message",
+  "chat_handoff_issue",
+  "chat_handoff_flow",
+  "chat_handoff_flow_version",
+  "chat_handoff_flow_session",
   "invitation_routed",
   "failure_stage",
   "ivr_started_at",
@@ -332,7 +336,7 @@
    "fieldtype": "Select",
    "read_only": 1,
    "no_copy": 1,
-   "options": "\nPending\nProcessing\nSent\nFailed\nUncertain\nExpired",
+   "options": "\nPending\nProcessing\nSent\nFailed\nUncertain\nExpired\nFlow started\nFlow failed",
    "search_index": 1
   },
   {
@@ -357,6 +361,41 @@
    "read_only": 1,
    "no_copy": 1,
    "options": "OneChat Message"
+  },
+  {
+   "fieldname": "chat_handoff_issue",
+   "label": "Handoff conversation",
+   "fieldtype": "Link",
+   "options": "OneChat Conversation",
+   "hidden": 1,
+   "read_only": 1,
+   "no_copy": 1
+  },
+  {
+   "fieldname": "chat_handoff_flow",
+   "label": "Handoff flow",
+   "fieldtype": "Link",
+   "options": "OneChat Flow",
+   "hidden": 1,
+   "read_only": 1,
+   "no_copy": 1
+  },
+  {
+   "fieldname": "chat_handoff_flow_version",
+   "label": "Handoff flow version",
+   "fieldtype": "Int",
+   "hidden": 1,
+   "read_only": 1,
+   "no_copy": 1
+  },
+  {
+   "fieldname": "chat_handoff_flow_session",
+   "label": "Handoff execution session",
+   "fieldtype": "Link",
+   "options": "OneChat Flow Session",
+   "hidden": 1,
+   "read_only": 1,
+   "no_copy": 1
   },
   {
    "fieldname": "invitation_routed",

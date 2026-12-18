@@ -69,10 +69,47 @@ def run_graph(graph, transport, resolve_flow=None, *, clock=time.monotonic, slee
 		kind, cfg = effect["type"], effect["config"]
 		# Trace node type only, never keypad digits, prompts, or customer data.
 		transport.trace(kind)
-		if kind == "continue_chat":
+		from onechat.calling.voice_issue import ACTIONS, SELECTOR, REFERENCE_DIGITS
+		if kind in ACTIONS or kind == SELECTOR:
+			outcome = "error"
+			needs_input = kind == SELECTOR or (kind in ("issue_select", "issue_link") and cfg.get("mode", "reference") == "reference")
+			if not needs_input:
+				if transport.issue_action(kind, cfg):
+					outcome = "default"
+			else:
+				for _ in range(cfg.get("retries", 1) + 1):
+					alive()
+					transport.digits()
+					prompt(cfg["prompt"])
+					collected = ""
+					def issue_input():
+						nonlocal collected
+						for digit in transport.digits():
+							if digit not in "0123456789":
+								return False
+							collected += digit
+						if kind == SELECTOR:
+							return collected if collected else None
+						if len(collected) > REFERENCE_DIGITS:
+							return False
+						return collected if len(collected) == REFERENCE_DIGITS else None
+					value = wait(cfg.get("timeout", 10 if kind == SELECTOR else 20), issue_input)
+					collected = ""
+					if kind == SELECTOR:
+						if value in ("1", "2"):
+							outcome = "existing" if value == "1" else "new"
+							break
+					elif value and transport.issue_action(kind, cfg, value):
+						value = None
+						outcome = "default"
+						break
+					value = None
+			engine.advance(outcome)
+			continue
+		if kind in ("continue_chat", "continue_flow"):
 			from onechat.calling.chat_handoff import PROMPT, validate
-			message = validate(cfg)
-			if not transport.chat_available():
+			message = validate(cfg) if kind == "continue_chat" else None
+			if not (transport.chat_available() if kind == "continue_chat" else transport.flow_available(cfg)):
 				return "ended"
 			transport.digits()
 			prompt(PROMPT)
@@ -84,7 +121,10 @@ def run_graph(graph, transport, resolve_flow=None, *, clock=time.monotonic, slee
 			choice = wait(15, consent)
 			if choice is True:
 				alive()
-				transport.request_chat(message)
+				if kind == "continue_chat":
+					transport.request_chat(message)
+				else:
+					transport.request_flow(cfg)
 				return "chat_requested"
 			return "ended"
 		if kind == "hangup":

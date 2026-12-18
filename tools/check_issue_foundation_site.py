@@ -41,7 +41,7 @@ def run():
             from onechat.inbox import issue_selector as selector
             menu=selector.offer(contact,account,m3)
             assert menu["state"]=="ready" and len(menu["choices"])==3
-            token=next(x["id"] for x in menu["choices"] if x["description"]=="Technical support")
+            token=next(x["id"] for x in menu["choices"] if x["description"].endswith(" · Technical support"))
             deny(lambda:selector.consume(other,account,token))
             assert selector.consume(contact,account,token)["issue"]==support.name
             deny(lambda:selector.consume(contact,account,token))
@@ -58,6 +58,23 @@ def run():
             deny(lambda:s.message_rows(billing.name,b))
             deny(lambda:s.read(support.name,a))
             deny(lambda:s.set_owner(billing.name,b,b))
+            from onechat.inbox import issue_workspace as api
+            latest=frappe.db.get_value(s.MESSAGE, {"issue_conversation":billing.name}, "name", order_by="creation desc,name desc")
+            sibling_count=frappe.db.get_value(s.ISSUE,support.name,"issue_unread_count")
+            assert api.mark_read(billing.name,latest) is False
+            assert frappe.db.get_value(s.ISSUE,billing.name,"issue_unread_count")==2
+            assert api.mark_read(billing.name,latest,supervisor_confirm=1) is True
+            assert frappe.db.get_value(s.ISSUE,billing.name,"issue_unread_count")==0
+            assert frappe.db.get_value(s.ISSUE,support.name,"issue_unread_count")==sibling_count
+            label=insert("OneChat Label", tag+"-label", label_name=tag, color="gray")
+            frappe.set_user(b)
+            assert api.set_labels(support.name,[label])["conversation"]["labels"]==[label]
+            assert {r["name"] for r in api.list_issues(status="All",label=label)["rows"]}=={support.name}
+            assert {r.name for r in api.search_messages(support.name,"Synthetic")}=={m2,m3}
+            deny(lambda:api.search_messages(billing.name,"Synthetic"))
+            frappe.set_user("Administrator")
+            assert not s.project(s.read(billing.name,"Administrator"),"Administrator")["labels"]
+            print("Owner-specific unread, supervisor explicit confirmation, scoped search and labels PASS")
             assert s.allowed(s.read(billing.name,a),a,alert=True)
             assert not s.allowed(s.read(billing.name,"Administrator"),"Administrator",alert=True)
             s.resolve(billing.name,a)

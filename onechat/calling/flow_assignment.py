@@ -68,6 +68,32 @@ def apply(name):
     row = frappe.db.get_value("OneChat Contact",doc.contact,
         ["name","disable","channel","whatsapp_account","conversation_status","resolved_at","assigned_to","team"],
         as_dict=True,for_update=True)
+    from onechat.inbox import issue_security, issue_store as store
+    if issue_security.managed(doc.contact):
+        # A voice route cannot use a legacy contact owner or the latest issue.
+        # Preserve the issue owner; only assign an exact unowned active issue.
+        from onechat.calling.voice_issue import scope
+        from onechat.calling.direct_agent import registered
+        from onechat.calling.route_access import destination_allowed
+        issue = scope(doc, open_only=False)
+        result = "Ineligible"
+        if issue and row and not row.disable and row.whatsapp_account == doc.account:
+            if issue.status == "Resolved":
+                result = "Resolved"
+            elif issue.assigned_to:
+                result = "Already assigned"
+            elif (ledger.account_enabled(doc.account) and registered(agent, doc.account)
+                    and destination_allowed(doc, agent)):
+                try:
+                    store.validate_owner(doc.account, agent, issue.team)
+                except frappe.PermissionError:
+                    pass
+                else:
+                    frappe.db.set_value(store.ISSUE, issue.name, "assigned_to", agent, update_modified=False)
+                    store.visibility.invalidate_access([agent])
+                    result = "Assigned"
+        frappe.db.set_value(ledger.CALL, name, {"assignment_outcome": result, "assign_on_connect": 0}, update_modified=False)
+        return result
     result = outcome(doc,row)
     if result == "Assigned":
         # Existing owner remains authoritative; conversation assignment does

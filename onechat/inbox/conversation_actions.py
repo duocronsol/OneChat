@@ -84,15 +84,34 @@ def configs():
 	return frappe.get_all(CONFIG, filters={"enabled": 1}, fields=["action_key", "action_label", "allowed_role"])
 
 
+READ_ONLY_ISSUE_ACTIONS = {"view_ticket_status", "view_project_status", "view_task_status"}
+
+
+def issue_scope(issue, key=None):
+	from onechat.inbox import issue_store as store, issue_workspace
+	user = issue_workspace.guard()
+	row = store.read(issue, user)
+	if row.issue_access_state != "Verified":
+		store.deny()
+	if key and key not in READ_ONLY_ISSUE_ACTIONS:
+		_, row = issue_workspace._send_guard(issue)
+	return row, row.assigned_to == user and row.status != "Resolved"
+
+
 @frappe.whitelist()
-def available(contact: str):
-	scope(contact)
+def available(contact: str = "", issue: str | None = None):
+	if issue:
+		row, may_write = issue_scope(issue)
+		contact = row.contact
+	else:
+		scope(contact)
 	from onechat.calling.invite import enabled_for
 	from onechat.calling.invitation_tracking import enabled_for as tracking_enabled
-	account = frappe.db.get_value("OneChat Contact", contact, "whatsapp_account")
+	account = row.whatsapp_account if issue else frappe.db.get_value("OneChat Contact", contact, "whatsapp_account")
 	return [
 		{**SPECS[row.action_key].public(), "label": row.action_label}
 		for row in configs() if permitted(row.action_key, row.allowed_role)
+		and (not issue or may_write or row.action_key in READ_ONLY_ISSUE_ACTIONS)
 		and (row.action_key != "send_call_invitation" or (enabled_for(account) and tracking_enabled(account)))
 	]
 
@@ -222,8 +241,13 @@ HANDLERS = {"add_internal_note": add_note, "view_ticket_status": ticket_status,
 
 
 @frappe.whitelist(methods=["POST"])
-def execute(contact: str, key: str, payload: str, request_id: str):
-	scope(contact)
+def execute(contact: str = "", key: str = "", payload: str = "", request_id: str = "", issue: str | None = None):
+	row = None
+	if issue:
+		row, _ = issue_scope(issue, key)
+		contact = row.contact
+	else:
+		scope(contact)
 	config = next((row for row in configs() if row.action_key == key), None)
 	if not config or not permitted(key, config.allowed_role):
 		frappe.throw(_("This action is not available."), frappe.PermissionError)
@@ -231,15 +255,31 @@ def execute(contact: str, key: str, payload: str, request_id: str):
 		if not isinstance(payload, str) or len(payload.encode()) > 16000:
 			raise ActionError("Action input is too large.")
 		data = SPECS[key].validate(frappe.parse_json(payload))
-		digest = request_key(contact, key, frappe.session.user, request_id)
+		digest = request_key(issue or contact, key, frappe.session.user, request_id)
 	except (ActionError, ValueError, TypeError) as exc:
 		frappe.throw(str(exc))
 	# The unique request key prevents double submission. Only the server creates
 	# audit rows; mutations use the agent's ordinary permissions.
 	log = frappe.get_doc({"doctype": LOG, "action_key": key, "contact": contact,
-		"actor": frappe.session.user, "request_key": digest})
+		"actor": frappe.session.user, "request_key": digest, **({"issue_conversation": row.name} if row else {})})
 	log.insert(ignore_permissions=True)
-	result = HANDLERS[key](contact, data)
+	if row and key == "add_internal_note":
+		from onechat.inbox.issue_workspace import add_note
+		result = {"reference": add_note(row.name, data["content"])["name"]}
+	elif row and key == "send_call_invitation":
+		if data["confirm"] != "SEND":
+			frappe.throw(_("Type SEND to confirm the invitation."))
+		from onechat.inbox.issue_workspace import invite_call
+		result = invite_call(row.name, data["message"])
+	elif row and key == "link_helpdesk_ticket":
+		# The action log itself records the exact issue-ticket link. Never
+		# mutate contact-global pinned tickets from an issue workspace.
+		ticket = scoped_ticket(contact, data["ticket"])
+		result = {"reference": ticket.name, "status": ticket.status}
+	else:
+		# These handlers use explicit ERP document IDs and native document
+		# permissions; customer identity is derived from the authorized issue.
+		result = HANDLERS[key](contact, data)
 	log.result_reference = str(result.get("reference") or "")[:140]
 	log.save(ignore_permissions=True)
 	return result

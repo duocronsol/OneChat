@@ -199,6 +199,10 @@ def run():
 
 			from onechat.inbox import issue_ingress as ingress
 
+			continued = msg("-continued", contact)
+			assert ingress.route(continued, contact, account)["issue"] == result["issue"]
+			# A fresh uncorrelated conversation must not inherit the previous selection.
+			selector.clear_selection(contact, account)
 			inbound = msg("-incoming", contact)
 			result = ingress.route(inbound, contact, account)
 			assert result["action"] == "menu" and len(result["menu"]["options"]) <= 10

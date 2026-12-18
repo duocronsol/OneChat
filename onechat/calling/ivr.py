@@ -89,6 +89,7 @@ class Transport:
 		self.doc = frappe.get_doc(CALL, name)
 		self.steps = []
 		self.chat_request = None
+		self.flow_request = None
 		self.failure_stage = "ivr_runtime"
 		self.caller_ice_state = None
 		self.caller_peer_state = None
@@ -110,6 +111,17 @@ class Transport:
 
 	def request_chat(self, message):
 		self.chat_request = message
+
+	def issue_action(self, kind, config, digits=None):
+		from onechat.calling.voice_issue import apply
+		return apply(self.name, kind, config, digits)
+
+	def flow_available(self, cfg):
+		from onechat.calling.chat_handoff import flow_available
+		return flow_available(self.name, cfg)
+
+	def request_flow(self, cfg):
+		self.flow_request = dict(cfg)
 
 	def status(self):
 		# End the read transaction before any network wait so remote hangup and
@@ -314,7 +326,11 @@ def run(name):
 		doc.caller_peer_state = transport.caller_peer_state
 	if doc.status in ("IVR", "Queued") and not doc.first_agent_at:
 		from onechat.calling.chat_handoff import stage
-		pending = result == "chat_requested" and stage(doc, transport.chat_request)
+		if result == "chat_requested" and transport.flow_request:
+			from onechat.calling.chat_handoff import stage_flow
+			pending = stage_flow(doc, transport.flow_request)
+		else:
+			pending = result == "chat_requested" and stage(doc, transport.chat_request)
 		doc.status = "Completed" if result in ("ended", "chat_requested") else "Failed"
 		if doc.status == "Failed":
 			doc.failure_stage = transport.failure_stage if transport.failure_stage in IVR_FAILURES else "ivr_runtime"

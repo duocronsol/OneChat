@@ -307,9 +307,9 @@
         class="flex shrink-0 items-center transition-opacity focus-within:opacity-100 group-hover:opacity-100"
         :class="selected || picker ? 'opacity-100' : 'opacity-0'"
       >
-        <Button variant="ghost" size="sm" icon="lucide-reply" :tooltip="__('Reply')" :label="__('Reply')" @click="emit('reply')" />
+        <Button v-if="!readOnly" variant="ghost" size="sm" icon="lucide-reply" :tooltip="__('Reply')" :label="__('Reply')" @click="emit('reply')" />
 
-        <Popover v-model:open="picker" side="top" align="center">
+        <Popover v-if="!readOnly && allowReactions" v-model:open="picker" side="top" align="center">
           <template #trigger>
             <Button variant="ghost" size="sm" icon="lucide-smile-plus" :label="__('React')" />
           </template>
@@ -397,6 +397,8 @@ const props = defineProps({
   selected: { type: Boolean, default: false },
   highlighted: { type: Boolean, default: false },
   touch: { type: Boolean, default: false },
+  readOnly: { type: Boolean, default: false },
+  allowReactions: { type: Boolean, default: true },
 })
 
 const emit = defineEmits(['reply', 'react', 'retry', 'discard', 'open', 'select', 'actions'])

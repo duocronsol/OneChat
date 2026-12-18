@@ -47,7 +47,8 @@
   "issue_bot_session",
   "issue_snoozed_until",
   "related_conversation",
-  "issue_sla_breached"
+  "issue_sla_breached",
+  "issue_labels"
  ],
  "fields": [
   {
@@ -326,6 +327,13 @@
    "default": "0",
    "read_only": 1,
    "no_copy": 1
+  },
+  {
+   "fieldname": "issue_labels",
+   "fieldtype": "Table",
+   "label": "Conversation labels",
+   "options": "OneChat Contact Label",
+   "read_only": 1
   }
  ],
  "in_create": 1,

@@ -39,6 +39,9 @@ def validate_message(doc):
 	# Exact issue writer path. This is intentionally narrower than legacy
 	# invitations: only the current owner and a prepared correlated record.
 	if doc.get("issue_conversation"):
+		if doc.flags.onechat_flow and doc.get("source") == "Bot":
+			from onechat.calling.flow_invitation import validate_scoped_message
+			return validate_scoped_message(doc)
 		import json
 		from onechat.inbox import issue_store as store
 		from onechat.calling import direct_invitation, invitation_tracking as tracking

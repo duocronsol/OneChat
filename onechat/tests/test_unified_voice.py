@@ -222,11 +222,12 @@ class TestUnifiedVoice(TestCase):
 
     def test_mapped_and_archived_flow_deletion_rejected(self):
         import frappe
-        with patch.object(frappe,"conf",{"onechat_voice_unified_flows":{"account":"New"}}):
-            with self.assertRaises(PermissionError): unified.require_deletable("New")
-        with patch.object(frappe,"conf",{}),patch.object(frappe.db,"exists",return_value=True):
-            with self.assertRaises(PermissionError): unified.require_deletable("New")
-        with patch.object(frappe,"conf",{}),patch.object(frappe.db,"exists",return_value=False):
+        # Native account mapping and archived revision are durable DB records;
+        # the retired site-config mapping is no longer used for this guard.
+        for doctype in ("OneChat Account", "Automation Flow Version", "OneChat Call Invitation"):
+            with patch.object(frappe.db,"exists",side_effect=lambda dt,*a,**k: dt==doctype),patch.object(frappe.db,"table_exists",return_value=True):
+                with self.assertRaises(frappe.ValidationError): unified.require_deletable("New")
+        with patch.object(frappe.db,"exists",return_value=False),patch.object(frappe.db,"table_exists",return_value=True):
             unified.require_deletable("Chat")
 
     def test_literal_speech_does_not_accept_dynamic_variables(self):

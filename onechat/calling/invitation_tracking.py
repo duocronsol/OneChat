@@ -46,15 +46,25 @@ def begin(run, node, ttl, target=None, agent=None):
     name = key(run.session.name, node)
     if frappe.db.exists(DOCTYPE, name):
         raise GraphError("A call invitation was already attempted at this step.")
-    route = {}
+    from onechat.calling.flow_invitation import session_issue, scoped_issue
+    issue_name = session_issue(run)
+    issue = scoped_issue(issue_name, run.contact, account, frappe.session.user) if issue_name else None
+    route = {"issue_conversation": issue.name, "requested_by": frappe.session.user} if issue else {}
     if target:
         from onechat.calling.invitation_route import freeze
-        route = freeze(account, target, run.contact)
+        route.update(freeze(account, target, run.contact, issue=issue.name) if issue else freeze(account, target, run.contact))
     if agent:
         from onechat.calling.direct_invitation import agent_allowed
-        if target or not agent_allowed(account, run.contact, agent):
+        if issue:
+            from onechat.calling.direct_invitation import recipient_allowed
+            from onechat.inbox import issue_store as store
+            permitted = (issue.assigned_to == agent and store.allowed(issue, agent)
+                and recipient_allowed(account, run.contact, agent))
+        else:
+            permitted = agent_allowed(account, run.contact, agent)
+        if target or not permitted:
             raise GraphError("Direct agent is not permitted.")
-        route = {"target_agent":agent,"requested_by":frappe.session.user}
+        route.update({"target_agent":agent,"requested_by":frappe.session.user})
     token = "ocj_" + secrets.token_hex(24)
     doc = frappe.get_doc({"doctype": DOCTYPE, "invitation_key":name,
         "payload_digest":digest(token), "account":account, "contact":run.contact,

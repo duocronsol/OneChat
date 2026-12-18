@@ -21,6 +21,7 @@ def pending_issues(user):
         join `tabOneChat Message` m on m.issue_conversation=i.name
           and m.whatsapp_contact=i.contact and m.whatsapp_account=i.whatsapp_account
         where i.assigned_to=%s and i.status in ('Open','Pending') and {predicate}
+          and (i.issue_snoozed_until is null or i.issue_snoozed_until<=now())
           and m.issue_route_state='Linked' and m.type='Incoming'
           and m.content_type not in ('flow','reaction')
           and not exists (select 1 from `tabOneChat Message` answer

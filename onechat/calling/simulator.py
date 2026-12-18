@@ -52,7 +52,18 @@ def simulate_graph(graph, outcomes, now, resolve, team_exists, user_exists=lambd
 		kind = effect["type"]
 		row = {"node": effect.get("node"), "type": kind}
 		trace.append(row)
-		if kind == "continue_chat":
+		from onechat.calling.voice_issue import ACTIONS, SELECTOR
+		if kind in ACTIONS or kind == SELECTOR:
+			options = ["existing", "new", "error"] if kind == SELECTOR else ["default", "error"]
+			if index == len(outcomes):
+				return {"status": "waiting", "options": options, "trace": trace}
+			choice = outcomes[index]
+			index += 1
+			if choice not in options:
+				raise GraphError("Invalid conversation action outcome.")
+			engine.advance(choice)
+			continue
+		if kind in ("continue_chat", "continue_flow"):
 			if index == len(outcomes):
 				return {"status":"waiting","options":["confirm_chat","decline_chat","no_input"],"trace":trace}
 			choice = outcomes[index]

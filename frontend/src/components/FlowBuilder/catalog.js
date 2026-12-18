@@ -604,12 +604,14 @@ export const CATALOG = [
   {
     type: 'issue_create',
     label: 'Create conversation',
-    description: 'Create a separate issue and save its ID as {{vars.created_issue}}',
+    description: 'Create a separate issue and save its ID and voice reference',
+    hint: 'Use {{vars.created_issue}} or {{vars.created_issue_reference}} in later steps.',
     icon: 'lucide-message-square-plus',
     color: 'blue',
     category: 'inbox',
     fields: [{ key: 'subject', label: 'Subject', type: 'message', required: true, compact: true }],
     summary: (config) => config.subject,
+    outputs: [{ id:'default', label:'Next' }, { id:'error', label:'On error', muted:true }],
   },
   {
     type: 'issue_select',
@@ -618,8 +620,12 @@ export const CATALOG = [
     icon: 'lucide-messages-square',
     color: 'blue',
     category: 'inbox',
-    fields: [{ key: 'conversation', label: 'Conversation ID', type: 'message', required: true, compact: true, placeholder: '{{vars.created_issue}}' }],
+    fields: [
+      {key:'mode',label:'Find conversation by',type:'select',default:'id',options:[{label:'Conversation ID',value:'id'},{label:'Eight-digit reference',value:'reference'},{label:'Exact subject',value:'subject'}]},
+      {key:'conversation',label:'Conversation value',type:'message',required:true,compact:true,placeholder:'{{vars.created_issue}}'},
+    ],
     summary: (config) => config.conversation,
+    outputs: [{ id:'default', label:'Next' }, { id:'error', label:'On error', muted:true }],
   },
   {
     type: 'issue_set_subject',
@@ -630,6 +636,7 @@ export const CATALOG = [
     category: 'inbox',
     fields: [{ key: 'subject', label: 'Subject', type: 'message', required: true, compact: true }],
     summary: (config) => config.subject,
+    outputs: [{ id:'default', label:'Next' }, { id:'error', label:'On error', muted:true }],
   },
   {
     type: 'issue_link_related',
@@ -638,8 +645,12 @@ export const CATALOG = [
     icon: 'lucide-link',
     color: 'blue',
     category: 'inbox',
-    fields: [{ key: 'conversation', label: 'Related conversation ID', type: 'message', required: true, compact: true, placeholder: '{{vars.created_issue}}' }],
+    fields: [
+      {key:'mode',label:'Find conversation by',type:'select',default:'id',options:[{label:'Conversation ID',value:'id'},{label:'Eight-digit reference',value:'reference'},{label:'Exact subject',value:'subject'}]},
+      {key:'conversation',label:'Conversation value',type:'message',required:true,compact:true,placeholder:'{{vars.created_issue}}'},
+    ],
     summary: (config) => config.conversation,
+    outputs: [{ id:'default', label:'Next' }, { id:'error', label:'On error', muted:true }],
   },
   {
     type: 'issue_split',
@@ -650,6 +661,7 @@ export const CATALOG = [
     category: 'inbox',
     fields: [{ key: 'subject', label: 'New conversation subject', type: 'message', required: true, compact: true }],
     summary: (config) => config.subject,
+    outputs: [{ id:'error', label:'On error', muted:true }],
   },
   {
     type: 'issue_return_selection',
@@ -659,6 +671,7 @@ export const CATALOG = [
     color: 'blue',
     category: 'inbox',
     fields: [],
+    outputs: [{ id:'error', label:'On error', muted:true }],
   },
   {
     type: 'assign_agent',

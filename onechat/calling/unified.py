@@ -23,6 +23,15 @@ KINDS = {
     "voice_dial_extension": "dial_extension",
     "voice_hangup": "hangup",
     "voice_continue_chat": "continue_chat",
+    "voice_continue_flow": "continue_flow",
+    "voice_issue_create": "issue_create",
+    "voice_issue_select": "issue_select",
+    "voice_issue_subject": "issue_subject",
+    "voice_issue_assign": "issue_assign",
+    "voice_issue_split": "issue_split",
+    "voice_issue_link": "issue_link",
+    "voice_issue_resolve": "issue_resolve",
+    "voice_issue_selection": "issue_selection",
     "voice_jump": "goto_flow",
     "voice_legacy_jump": "goto_flow",
     "voice_legacy_callback": "http_callback",
@@ -98,6 +107,8 @@ def compile_graph(graph, team_exists, flow_exists, account=None, user_exists=lam
             keys = cfg["keys"]
             if not isinstance(keys, str) or any(k not in "0123456789*#" for k in keys) or len(set(keys)) != len(keys):
                 raise GraphError("Visible keys must be unique keypad keys.")
+        if node_kind == "voice_continue_flow" and set(cfg) != {"flow"}:
+            raise GraphError("Choose a published chat flow.")
         if node_kind == "voice_jump":
             cfg["flow"] = native_ref(cfg.get("flow"))
         if node_kind == "voice_legacy_jump":
@@ -155,8 +166,18 @@ def validate_native(graph, account=None, *, runtime=False):
         return False
 
     from onechat.calling.direct_agent import registered
-    return compile_graph(graph, lambda team: bool(frappe.db.exists("OneChat Team", team)), flow_exists, account,
+    result = compile_graph(graph, lambda team: bool(frappe.db.exists("OneChat Team", team)), flow_exists, account,
         user_exists=(lambda _: True) if runtime else lambda user: registered(user, account))
+    from onechat.automation import composition
+    for node in result["nodes"]:
+        if node["type"] == "continue_flow":
+            cfg = node["config"]
+            _row, _rev, version, entry = composition.published(cfg["flow"])
+            if not composition.allowed_entry(entry) or (account and not composition.compatible(entry, "WhatsApp", account)):
+                raise GraphError("Chat destination entry is not compatible with the calling account.")
+            # Pin the archived version before provider acceptance.
+            cfg["version"] = version
+    return result
 
 
 def import_graph(definition):

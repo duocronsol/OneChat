@@ -200,10 +200,11 @@ import { errorMessage, shortTime, countLabel } from '@/utils/format'
 import { linkMeta } from '@/data/integrations'
 import { translate as __ } from '@/translation'
 
-defineProps({
+const props = defineProps({
   active: { type: String, default: null },
   activeInternal: { type: String, default: null },
   activeIssue: { type: String, default: null },
+  issueRevision: { type: Number, default: 0 },
   compact: { type: Boolean, default: false },
 })
 
@@ -214,7 +215,7 @@ const types=[{value:'all',label:'All'},{value:'internal',label:'Internal'},{valu
 const showInternal=computed(()=>internalAllowed(inbox)&&!selecting.value)
 const showExternal=computed(()=>externalAllowed(inbox))
 const externalRows=computed(()=>showExternal.value?inbox.rows:[])
-const showIssues=computed(()=>showExternal.value&&!selecting.value&&!inbox.link&&!inbox.label&&(!inbox.channel||inbox.channel==='WhatsApp')&&['all','chats'].includes(inbox.activity)&&['all','mine','unread'].includes(inbox.view)&&session.user.name!=='Guest')
+const showIssues=computed(()=>showExternal.value&&!selecting.value&&!inbox.link&&(!inbox.channel||inbox.channel==='WhatsApp')&&['all','chats'].includes(inbox.activity)&&['all','mine','unread','overdue','followups','snoozed'].includes(inbox.view)&&session.user.name!=='Guest')
 const issueRows=ref([]),issuesLoading=ref(false),issuesMore=ref(false),issuesError=ref(false)
 let issueGeneration=0
 async function loadIssues(append=false){
@@ -225,7 +226,7 @@ async function loadIssues(append=false){
   try{
     const result=await call('onechat.inbox.issue_workspace.list_issues',{
       status:inbox.status?inbox.status[0].toUpperCase()+inbox.status.slice(1):'All',
-      view:inbox.view,search:inbox.search||'',start:append?issueRows.value.length:0,limit:30
+      view:inbox.view,label:inbox.label||null,search:inbox.search||'',start:append?issueRows.value.length:0,limit:30
     })
     if(generation!==issueGeneration||!alive)return
     const fresh=result.rows||[]
@@ -456,15 +457,16 @@ watch(
 let socket,timer,issueTimer,alive=true
 function refreshInternal(){if(document.visibilityState==='visible'){loadInternal(inbox);refreshInternalCounts()}}
 watch(()=>[inbox.view,inbox.status,inbox.link,inbox.label,inbox.channel,inbox.activity,inbox.search,internalInbox.type],()=>{if(!compatibleScope(inbox)&&internalInbox.type==='internal')setConversationType('all');loadInternal(inbox)})
-watch(()=>[showIssues.value,inbox.view,inbox.status,inbox.search],()=>{issueRows.value=[];void loadIssues()})
+watch(()=>[showIssues.value,inbox.view,inbox.status,inbox.search,inbox.label,props.issueRevision],()=>{issueRows.value=[];void loadIssues()})
 onMounted(async()=>{
   socket=useSocket()
   socket.on('onechat_issue_message',refreshIssues)
+  socket.on('onechat_issue_read',refreshIssues)
   socket.on('onechat_access_changed',invalidateIssues)
   void loadIssues()
   issueTimer=setInterval(refreshIssues,15000)
   if(!agents.data)agents.fetch()
   if(await checkInternal()&&alive){refreshInternal();socket.on('onechat_internal_activity',refreshInternal);timer=setInterval(refreshInternal,15000)}
 })
-onBeforeUnmount(()=>{alive=false;issueGeneration++;observer?.disconnect();clearInterval(timer);clearInterval(issueTimer);socket?.off('onechat_internal_activity',refreshInternal);socket?.off('onechat_issue_message',refreshIssues);socket?.off('onechat_access_changed',invalidateIssues)})
+onBeforeUnmount(()=>{alive=false;issueGeneration++;observer?.disconnect();clearInterval(timer);clearInterval(issueTimer);socket?.off('onechat_internal_activity',refreshInternal);socket?.off('onechat_issue_message',refreshIssues);socket?.off('onechat_issue_read',refreshIssues);socket?.off('onechat_access_changed',invalidateIssues)})
 </script>
