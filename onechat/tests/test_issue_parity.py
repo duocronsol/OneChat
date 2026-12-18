@@ -54,3 +54,64 @@ class TestIssueReadParity(UnitTestCase):
 			api.search_messages("I","invoice")
 			scope=query.call_args.kwargs["filters"]
 			self.assertEqual((scope["issue_conversation"],scope["whatsapp_contact"],scope["whatsapp_account"],scope["issue_route_state"]),("I","C","A","Linked"))
+
+
+
+class TestIssueCustomerContext(UnitTestCase):
+	def row(self, **values):
+		return frappe._dict(dict(name="I", contact="C", whatsapp_account="A",
+			assigned_to="owner", issue_access_state="Verified", subject="Support",
+			status="Resolved", opened_at="2026-12-01", resolved_at="2026-12-02",
+			previous_conversation=None, related_conversation=None) | values)
+
+	def test_history_exact_customer_account_and_owner(self):
+		other = self.row(name="Other", assigned_to="someone")
+		own = self.row(name="Mine")
+		with (patch.object(api,"guard",return_value="owner"),
+			patch.object(store,"read",return_value=self.row()),
+			patch.object(api.session,"is_admin",return_value=False),
+			patch.object(store,"allowed",side_effect=lambda item,user: item.assigned_to == user),
+			patch.object(frappe,"get_all",return_value=[other,own]) as query):
+			result = api.conversation_history("I")
+			self.assertEqual([item["name"] for item in result["rows"]], ["Mine"])
+			scope = query.call_args.kwargs["filters"]
+			self.assertEqual((scope["contact"],scope["whatsapp_account"],scope["assigned_to"],scope["issue_access_state"]),("C","A","owner","Verified"))
+			self.assertNotIn("message", result["rows"][0])
+
+	def test_context_excludes_financial_links_even_for_admin(self):
+		from onechat.integrations import links
+		items = [frappe._dict(doctype=doctype,name=doctype+"-1") for doctype in
+			("Customer","Sales Invoice","Payment Entry","Account","Contact")]
+		with (patch.object(api,"guard",return_value="Administrator"),
+			patch.object(store,"read",return_value=self.row()),
+			patch.object(links,"of",return_value=items),
+			patch.object(api.session,"can_read",return_value=True),
+			patch.object(api,"_customer_context_page",return_value={"rows":[]})):
+			result = api.customer_context("I")
+			self.assertEqual([item["doctype"] for item in result["links"]], ["Customer","Contact"])
+
+	def test_tasks_revalidate_project_customer_and_permission(self):
+		from onechat.integrations import projects
+		with (patch.object(api,"guard",return_value="owner"),
+			patch.object(store,"read",return_value=self.row()),
+			patch.object(projects,"ready",return_value=True),
+			patch.object(api.session,"can_read",return_value=True),
+			patch.object(projects,"scoped_project",side_effect=frappe.PermissionError) as scope,
+			patch.object(projects,"page") as page):
+			with self.assertRaises(frappe.PermissionError):
+				api.customer_context_page("I","tasks",project="OTHER_CUSTOMER")
+			scope.assert_called_once_with("C","OTHER_CUSTOMER")
+			page.assert_not_called()
+
+	def test_tasks_paginate_only_scoped_project(self):
+		from onechat.integrations import projects
+		with (patch.object(api,"guard",return_value="owner"),
+			patch.object(store,"read",return_value=self.row()),
+			patch.object(projects,"ready",return_value=True),
+			patch.object(api.session,"can_read",return_value=True),
+			patch.object(projects,"scoped_project") as scope,
+			patch.object(projects,"page",return_value={"rows":[]}) as page):
+			api.customer_context_page("I","tasks",20,"P")
+			scope.assert_called_once_with("C","P")
+			self.assertEqual(page.call_args.args[:2],("Task",{"project":"P"}))
+			self.assertEqual(page.call_args.args[3],20)

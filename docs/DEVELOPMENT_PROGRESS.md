@@ -463,3 +463,20 @@ The remaining release gates in the roadmap must be verified before rollout.
 - Internal private attachment API accepts arbitrary safely named nonempty files up to 4 MiB as opaque download-only bytes, with existing strict image/audio/voice preview validation and unchanged external-provider MIME rules. No archive extraction, active markup preview, provider mirroring, broad file URLs, or authorization changes. Existing per-message membership, join cutoff, revocation and idempotence protections remain. No antivirus scanner was introduced.
 - Recurring ten-second notification eligibility is now current assigned owner AND unread AND unanswered, separate from SLA/follow-up clocks. Scoped issue and legacy account unread counters are used; committed read events fence outstanding browser snapshots, including cross-tab read acknowledgements. Existing contact-level section clearly indicates not issue-linked; historical data stays untouched.
 - Verified read-only Portal diagnostic: product owner had two already-read unresolved issues triggering the old snapshot, zero internal unread threads; candidate returned zero eligible external and internal recurring alerts. A valid OpenPyXL workbook passed byte-for-byte generic validation. 61 focused Python tests plus 7 internal-media and 3 native external media policy tests, 118 frontend tests, final production Vite build passed. Fresh isolated Frappe/MariaDB acceptance passed real XLSX send/fetch, denied nonmember and removed-member fetch, read event scoping, alert stop, new inbound reactivation, other owner/sibling isolation and history/reassignment gates; all fixtures rolled back. No live recipient/provider messages created. Actual browser/device UAT remains deferred to consolidated acceptance.
+
+
+## 2026-12-18 — Issue sidebar and actions regression
+
+- Restore a default-open wide-screen customer sidebar with dedicated Customer,
+  History and Details sections, mobile-accessible action menu, and existing
+  issue mutations/notes/calls/flow controls preserved. History navigates to
+  separately authorized issues without conflating their messages.
+- Customer links are allowlisted to non-financial support/identity records.
+  Paginated Helpdesk tickets, projects and selected project tasks are
+  revalidated under the current issue and ordinary ERP document permissions.
+  No invoices, balances, payment data or contact-wide chat payloads added.
+- Local checks: two frontend sidebar contract tests passed; Python source
+  compilation passed. Added mocked history scope, non-financial allowlist
+  and project/task isolation tests. Production build and site deployment
+  require separate verification. Broader parity (including optional Order
+  Desk preview and Assistant integration) is not certified by this change.

@@ -394,3 +394,15 @@ provider permissions, device/roster/consent checks, prerequisite health and
 explicit emergency rollback controls. Distinguish verified development from
 live acceptance and report only actual remaining blockers. Never mark an
 unfinished or failing feature complete or enable it merely to remove a flag.
+
+
+## Issue Inbox UI regression gate — user direction 2026-12-18
+
+Issue-based conversations must extend, not replace, the established agent
+experience. Keep agent-only permission-scoped historical conversations,
+non-financial customer/support context, projects and tasks, and the full
+conversation action inventory accessible on desktop and compact layouts.
+Never mount the contact-wide message/history APIs inside an issue workspace
+or expose billing/accounting records in its support sidebar. Test each
+replacement against the legacy capability inventory, document any remaining
+parity gaps, and do not declare complete product parity on build success.
