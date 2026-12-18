@@ -480,3 +480,10 @@ The remaining release gates in the roadmap must be verified before rollout.
   and project/task isolation tests. Production build and site deployment
   require separate verification. Broader parity (including optional Order
   Desk preview and Assistant integration) is not certified by this change.
+
+- Candidate 447c92ab tested in a detached Pilot worktree (not the live app):
+  all 128 frontend tests and production Vite/PWA build passed; 11 focused
+  Python permission/parity tests passed with the candidate import path in
+  the Frappe environment. No provider send or live database change was
+  made by those tests. Real-agent visual acceptance and actual deployment
+  are separate from these results.
