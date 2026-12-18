@@ -51,6 +51,60 @@ def validate_graph_invites(graph):
 				raise GraphError("Choose an active published voice destination.")
 
 
+def session_issue(run):
+    name = getattr(getattr(run, "session", None), "issue_conversation", None)
+    return name if isinstance(name, str) and name else None
+
+
+def scoped_issue(name, contact, account, user):
+    import frappe
+    from onechat.inbox import issue_store as store
+    from onechat.workspace.session import can_read
+    if not name:
+        return None
+    store.lock_contact(contact, account)
+    row = frappe.db.get_value(store.ISSUE, {"name": name, "contact": contact, "whatsapp_account": account,
+        "issue_access_state": "Verified", "status": ["in", ["Open", "Pending"]]}, store.FIELDS,
+        as_dict=True, for_update=True)
+    if not row or not store.allowed(row, user) or not can_read(store.ISSUE, name, user):
+        raise GraphError("The automation user cannot access this conversation.")
+    return row
+
+
+def validate_scoped_message(doc):
+    """Only the worker's exact persisted session/correlation may send a bot CTA."""
+    import frappe
+    from onechat.automation import run_as
+    from onechat.calling import invitation_tracking as tracking, direct_invitation, ledger
+    from onechat.workspace.session import require
+    user = run_as.automation_user()
+    issue = getattr(doc, "issue_conversation", None)
+    if (not run_as.active() or not user or user in ("Administrator", "Guest") or user != frappe.session.user
+        or not doc.flags.onechat_flow or not doc.flags.onechat_issue_writer or doc.type != "Outgoing"
+        or doc.source != "Bot" or doc.reference_doctype != "OneChat Conversation" or doc.reference_name != issue
+        or doc.issue_route_state != "Linked" or not enabled_for(doc.whatsapp_account)
+        or not tracking.enabled_for(doc.whatsapp_account)):
+        raise GraphError("Conversation invitation is unavailable.")
+    require("OneChat Message", "create")
+    row = scoped_issue(issue, doc.whatsapp_contact, doc.whatsapp_account, user)
+    if (not row or ledger.exact_contact(doc.whatsapp_account, doc.to) != row.contact
+            or not direct_invitation.open_window(row.contact, row.whatsapp_account)
+            or frappe.db.get_value("OneChat Contact", row.contact, "opted_out")):
+        raise GraphError("Conversation invitation is unavailable.")
+    token = json.loads(doc.buttons or "{}").get("payload")
+    if not tracking.valid_payload(token):
+        raise GraphError("Conversation invitation requires correlation.")
+    record = frappe.db.get_value(tracking.DOCTYPE, {"payload_digest": tracking.digest(token),
+        "account": row.whatsapp_account, "contact": row.contact, "issue_conversation": row.name,
+        "requested_by": user, "status": "Preparing"}, ["name", "origin_session", "origin_node", "origin_flow"], as_dict=True)
+    if (not record or not record.origin_session or not record.origin_node
+        or frappe.flags.onechat_issue_flow_invite_scope != (user, row.name, record.origin_session, record.name)
+        or not frappe.db.exists("OneChat Flow Session", {"name": record.origin_session,
+            "contact": row.contact, "whatsapp_account": row.whatsapp_account, "issue_conversation": row.name,
+            "status": ["in", ["Running", "Waiting"]]})):
+        raise GraphError("Conversation invitation is unavailable.")
+
+
 def create_invitation(contact, account, config, automation_user, tracked_run=None):
 	"""Check the real automation identity, exact account/contact and open window.
 
@@ -65,8 +119,10 @@ def create_invitation(contact, account, config, automation_user, tracked_run=Non
 		raise GraphError("Configure a permitted, non-Administrator automation user before sending call invitations.")
 	if not contact or not account or not enabled_for(account):
 		raise GraphError("This conversation is not enabled for call invitations.")
+	issue_name = session_issue(tracked_run[0]) if tracked_run else None
+	issue = scoped_issue(issue_name, contact, account, automation_user) if issue_name else None
 	row = frappe.get_doc("OneChat Contact", contact)
-	if not can_read("OneChat Contact", contact, automation_user):
+	if not issue and not can_read("OneChat Contact", contact, automation_user):
 		raise GraphError("The automation user cannot read this conversation.")
 	if (row.disable or row.channel != "WhatsApp" or row.whatsapp_account != account
 		or not re.fullmatch(r"[0-9]{7,15}", row.wa_number or "")):
@@ -78,27 +134,44 @@ def create_invitation(contact, account, config, automation_user, tracked_run=Non
 	record, correlation = None, None
 	target = config.get("voice_flow")
 	agent = config.get("agent")
-	if (target or agent) and (not tracked_run or not tracking.enabled_for(account)):
+	if (target or agent or issue) and (not tracked_run or not tracking.enabled_for(account)):
 		raise GraphError("Enable invitation routing for this account.")
 	if tracked_run and tracking.enabled_for(account):
 		run, node = tracked_run
 		record, correlation = tracking.begin(run, node, spec["ttl_minutes"], target=target, agent=agent) if agent else tracking.begin(run, node, spec["ttl_minutes"], target=target)
 		if correlation:
 			spec["payload"] = correlation
+	previous = frappe.flags.get("onechat_issue_flow_invite_scope")
 	try:
 		doc = frappe.get_doc({"doctype": "OneChat Message", "type": "Outgoing", "message_type": "Manual",
 			"source": "Bot", "content_type": "interactive", "whatsapp_account": account, "to": row.wa_number,
 			"reference_doctype": "OneChat Contact", "reference_name": contact,
 			"message": text, "buttons": json.dumps(spec)})
-		validate_message(doc)
-		doc.flags.onechat_flow = True
-		doc.insert()  # intentionally not ignore_permissions=True
+		if issue:
+			if not record or not correlation:
+				raise GraphError("Conversation invitation requires correlation.")
+			doc.update({"whatsapp_contact": issue.contact, "issue_conversation": issue.name, "issue_route_state": "Linked",
+				"reference_doctype": "OneChat Conversation", "reference_name": issue.name})
+			doc.flags.onechat_issue_writer = True
+			doc.flags.onechat_flow = True
+			frappe.flags.onechat_issue_flow_invite_scope = (automation_user, issue.name, tracked_run[0].session.name, record.name)
+			validate_message(doc)
+			# Scoped message permission hooks deny generic create. The explicit
+			# scoped validator above checks normal create permission and exact
+			# session authority before using the internal writer.
+			doc.insert(ignore_permissions=True)
+		else:
+			validate_message(doc)
+			doc.flags.onechat_flow = True
+			doc.insert()  # legacy normal document create permission
 		if not doc.message_id or doc.status != "Success":
 			raise GraphError("Message acceptance could not be confirmed.")
 	except Exception:
 		tracking.mark(record, "Failed")
 		# Avoid recording provider payload, correlation or credentials in flow logs.
 		raise GraphError("The call invitation could not be sent.") from None
+	finally:
+		frappe.flags.onechat_issue_flow_invite_scope = previous
 	tracking.mark(record, "Invited", doc.name)
 	return doc.name
 

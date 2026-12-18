@@ -11,7 +11,7 @@
       <ErrorMessage :message="error" />
       <Badge v-if="result">{{ __(result.status) }}</Badge>
       <div v-for="(row,index) in result?.trace || []" :key="index" class="rounded-4 border border-outline-gray-2 p-2 text-sm">
-        <span class="text-ink-gray-5">{{ index + 1 }}. </span>{{ __(row.type === 'dial_extension' ? 'Dial agent extension' : row.type === 'transfer_user' ? 'Transfer call to agent' : row.type === 'continue_chat' ? 'Continue in chat' : (IVR_NODES[row.type]?.label || row.type)) }}
+        <span class="text-ink-gray-5">{{ index + 1 }}. </span>{{ __(row.type === 'dial_extension' ? 'Dial agent extension' : row.type === 'transfer_user' ? 'Transfer call to agent' : row.type === 'continue_chat' ? 'Continue in chat' : (voiceLabel(row.type) || IVR_NODES[row.type]?.label || row.type)) }}
       </div>
       <p v-if="result?.options?.length" class="text-sm font-medium">{{ __('Choose an outcome') }}</p>
       <div class="flex flex-wrap gap-2">
@@ -24,6 +24,8 @@
 import { ref } from 'vue'
 import { Badge, Button, ErrorMessage, call } from 'frappe-ui'
 import { IVR_NODES, outputLabel } from './ivrCatalog'
+import { VOICE_CATALOG } from './voiceCatalog'
+function voiceLabel(kind) { return VOICE_CATALOG.find(n => n.type === 'voice_' + kind)?.label }
 import { errorMessage } from '@/utils/format'
 import { translate as __ } from '@/translation'
 const props = defineProps({ graph: { type: Function, required: true } })
@@ -40,6 +42,6 @@ async function simulate() {
   finally { busy.value = false }
 }
 function start() { snapshot = JSON.stringify(props.graph()); at = new Date().toISOString(); outcomes = []; return simulate() }
-function handoffLabel(outcome) { return ({ confirm_chat:'Confirm message', decline_chat:'Decline message', no_input:'No input' })[outcome] || outputLabel(outcome) }
+function handoffLabel(outcome) { return ({ confirm_chat:'Confirm message', decline_chat:'Decline message', no_input:'No input', default:'Success / next', error:'Unavailable / error', existing:'Existing conversation', new:'New conversation' })[outcome] || outputLabel(outcome) }
 function choose(outcome) { if (!busy.value) { outcomes.push(outcome); return simulate() } }
 </script>

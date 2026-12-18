@@ -24,14 +24,15 @@
     </div>
     <div v-else class="flex min-h-0 flex-1">
       <ConversationList
-        v-if="!reviewMode && route.query.from === 'inbox' && (!compact || !selected)"
+        v-if="!reviewMode && route.query.from === 'inbox' && (compact ? !selected : listOpen || !selected)"
         :active-issue="selected"
+        :issue-revision="issueRevision"
         :compact="compact"
         class="min-w-0"
         :class="compact ? 'flex-1' : 'w-72 shrink-0 border-r 2xl:w-80'"
       />
       <IssueConversationList
-        v-else-if="!compact || !selected"
+        v-else-if="(reviewMode || route.query.from !== 'inbox') && (!compact || !selected)"
         :rows="rows"
         :review="reviewMode"
         :selected="selected"
@@ -46,19 +47,29 @@
       />
       <section v-if="selected" class="flex min-w-0 flex-1 flex-col">
         <ConversationHeaderFrame :compact="compact">
-          <template #navigation
-            ><Button v-if="compact" variant="ghost" icon="lucide-arrow-left" :tooltip="__('Back')" @click="select(null)"
+          <template #navigation><Button v-if="!compact" variant="ghost" :icon="listOpen ? 'lucide-panel-left-close' : 'lucide-panel-left-open'" :tooltip="listOpen ? __('Hide conversation list') : __('Show conversation list')" @click="listOpen = !listOpen" /><Button v-if="compact" variant="ghost" icon="lucide-arrow-left" :tooltip="__('Back')" @click="select(null)"
           /></template>
           <template #avatar><Avatar :label="detail?.contact_name || __('Conversation')" size="xl" /></template>
           <template #identity>
-            <p class="truncate text-sm font-semibold">{{ detail?.subject || __('Conversation') }}</p>
+            <p class="truncate text-sm font-semibold">{{ detail?.subject || __('Conversation') }} <Badge v-for="label in detail?.labels || []" :key="label" :label="label" size="sm" /></p>
             <p class="truncate text-xs text-ink-gray-5">
-              {{ detail?.contact_name }}<span v-if="detail"> · {{ detail.name }}</span>
+              {{ detail?.contact_name }}<span v-if="detail?.mobile_no"> · {{ detail.mobile_no }}</span><span v-if="detail?.voice_reference"> · {{ __('Reference') }} {{ detail.voice_reference }}</span><span v-else-if="detail"> · {{ detail.name }}</span>
             </p>
           </template>
           <template #actions>
+            <ConversationSearchButton v-if="detail && !reviewMode" :active="searching" :compact="compact" @toggle="searching = !searching" />
+            <Button v-if="!compact && canReply && !reviewMode" variant="ghost" icon="lucide-tag" :tooltip="__('Labels')" @click="openPanel('labels')" />
+            <ConversationActions v-if="detail && !reviewMode" :key="selected" :issue="selected" @completed="refreshAfterAction" />
+            <Button v-if="!compact && detail && !reviewMode" variant="ghost" icon="lucide-history" :tooltip="__('Activity')" @click="openPanel('activity')" />
+            <Button v-if="!compact && detail && !reviewMode" variant="ghost" icon="lucide-calendar-clock" :tooltip="__('Notes and follow-ups')" @click="openPanel('notes')" />
+            <Button v-if="!compact && canReply && !reviewMode" variant="ghost" icon="lucide-workflow" :tooltip="__('Start or stop flow')" @click="openPanel('flows')" />
+            <Button v-if="!compact && canReply && !reviewMode" variant="ghost" icon="lucide-phone-outgoing" :tooltip="__('Request WhatsApp callback')" @click="openPanel('invite')" />
+            <Button v-if="!compact && detail && !reviewMode" variant="ghost" icon="lucide-phone" :tooltip="__('Call history')" @click="openPanel('calls')" />
+            <Dropdown v-if="compact && detail && !reviewMode" :options="mobileActions" align="end">
+              <Button variant="ghost" icon="lucide-ellipsis-vertical" :tooltip="__('More actions')" />
+            </Dropdown>
             <select
-              v-if="!reviewMode && detail && detail.status !== 'Resolved' && agents.length"
+              v-if="!compact && !reviewMode && detail && detail.status !== 'Resolved' && agents.length"
               v-model="assignee"
               :disabled="assigning || threadLoading"
               class="max-w-40 rounded-lg border border-outline-gray-2 bg-surface-white px-2 py-1.5 text-xs text-ink-gray-8"
@@ -68,13 +79,37 @@
               <option value="">{{ __('Unassigned') }}</option>
               <option v-for="agent in agents" :key="agent.value" :value="agent.value">{{ agent.label }}</option>
             </select>
-            <Badge v-if="detail" :label="detail.status" />
+            <Dropdown v-if="detail && !reviewMode && detail.status !== 'Resolved'" :options="statusMenu" align="end">
+              <Button variant="subtle" :label="__(detail.status)" icon-right="lucide-chevron-down" :tooltip="__('Change status')" :loading="mutating" />
+            </Dropdown>
+            <Badge v-else-if="detail" :label="detail.status" />
             <Badge v-if="detail?.issue_sla_due_at && detail.status !== 'Resolved'" :label="__('Reply due') + ' · ' + clock(detail.issue_sla_due_at)" />
-            <Button v-if="detail && !reviewMode" variant="ghost" icon="lucide-settings-2" :tooltip="__('Conversation details')" @click="toggleDetails" />
+            <Button v-if="detail && !reviewMode" variant="ghost" :icon="showDetails ? 'lucide-panel-right-close' : 'lucide-panel-right-open'" :tooltip="__('Conversation details')" @click="toggleDetails" />
             <Button variant="ghost" icon="lucide-refresh-cw" :tooltip="__('Refresh')" @click="refresh" />
           </template>
         </ConversationHeaderFrame>
-        <div v-if="detail && showDetails && !reviewMode" class="space-y-3 border-b border-outline-gray-1 p-3 text-sm">
+        <div v-if="detail && !reviewMode && detail.issue_unread_count && detail.assigned_to !== currentUser && !keepUnread" class="flex flex-wrap items-center gap-2 border-b bg-surface-amber-1 px-3 py-2 text-sm">
+          <span class="flex-1">{{ __('This conversation is assigned to another agent. Keep it unread for them?') }}</span>
+          <Button :label="__('Keep unread')" @click="keepUnread = true" />
+          <Button :label="__('Mark read')" :loading="reading" @click="acknowledge(true)" />
+        </div>
+        <div v-if="searching && detail && !reviewMode" class="border-b px-3 py-2">
+          <form class="flex items-center gap-2" @submit.prevent="searchThread">
+            <input v-model="threadQuery" maxlength="100" class="min-w-0 flex-1 rounded-md border px-2 py-1 text-sm" :placeholder="__('Search in this conversation')" />
+            <Button type="submit" icon="lucide-search" :label="__('Search')" :loading="searchBusy" :disabled="!threadQuery.trim()" />
+            <Button variant="ghost" icon="lucide-x" :tooltip="__('Close search')" @click="searching = false; searchResults = []" />
+          </form>
+          <div v-if="searchResults.length" class="mt-2 max-h-48 space-y-1 overflow-auto">
+            <div v-for="item in searchResults" :key="item.name" class="rounded bg-surface-gray-2 p-2 text-xs"><span class="text-ink-gray-5">{{ clock(item.creation) }}</span><p class="whitespace-pre-wrap break-words">{{ item.message }}</p></div>
+          </div>
+          <p v-else-if="searchDone" class="mt-1 text-xs text-ink-gray-5">{{ __('No matching messages') }}</p>
+        </div>
+        <div class="flex min-h-0 flex-1" :class="compact ? 'flex-col' : 'flex-row'">
+        <aside v-if="detail && showDetails && !reviewMode" class="space-y-3 overflow-y-auto border-outline-gray-1 bg-surface-base p-3 text-sm" :class="compact ? 'max-h-[45%] border-b' : 'order-last w-80 shrink-0 border-l 2xl:w-96'">
+          <div class="flex items-center justify-between">
+            <span class="font-semibold">{{ __('Conversation details') }}</span>
+            <Button variant="ghost" icon="lucide-x" :tooltip="__('Close details')" @click="showDetails = false" />
+          </div>
           <div v-if="detail.status !== 'Resolved'" class="flex flex-wrap items-end gap-2">
             <label class="min-w-40 flex-1 text-xs text-ink-gray-6">
               {{ __('Subject') }}
@@ -103,12 +138,44 @@
             <Button :label="__('Change assignment')" :disabled="mutating || (!ownerDraft && !session.user.is_admin)" @click="perform('assign', {owner: ownerDraft || null, team: teamDraft})" />
           </div>
           <div class="flex flex-wrap gap-2">
+            <Button v-if="canReply" variant="outline" icon="lucide-alarm-clock" :label="detail.issue_snoozed_until ? __('Unsnooze') : __('Snooze')" @click="detail.issue_snoozed_until ? perform('snooze', {until: ''}): panelMode = 'snooze'" />
             <Button variant="outline" icon="lucide-plus" :label="__('New conversation')" @click="panelMode = 'new_conversation'" />
             <Button v-if="detail.status !== 'Resolved'" variant="outline" icon="lucide-split" :label="__('Split messages')" @click="panelMode = 'split'" />
             <Button variant="outline" icon="lucide-link" :label="__('Related conversations')" @click="openRelated" />
+            <Button variant="outline" icon="lucide-contact" :label="__('Customer details')" @click="openPanel('context')" />
             <Button variant="outline" icon="lucide-phone" :label="__('Call history')" @click="openCalls" />
+            <Button v-if="detail.assigned_to === currentUser && detail.status !== 'Resolved'" variant="outline" icon="lucide-git-fork" :label="__('Start / stop flow')" @click="openFlows" />
             <Button variant="outline" icon="lucide-notebook" :label="__('Notes and follow-ups')" @click="openNotes" />
             <Button v-if="detail.assigned_to === currentUser && detail.status !== 'Resolved'" variant="outline" icon="lucide-phone-outgoing" :label="__('Request callback')" @click="panelMode = 'invite'; inviteDraft = __('Please call me when you are available.')" />
+          </div>
+          <div v-if="panelMode === 'context'" class="space-y-2 rounded-md bg-surface-gray-2 p-2 text-xs">
+            <p class="font-medium">{{ detail.contact_name }} · {{ detail.mobile_no }}</p>
+            <p class="text-ink-gray-6">{{ __('Account') }} · {{ detail.whatsapp_account }}</p>
+            <div v-for="link in customerContext.links || []" :key="link.doctype + link.name" class="rounded bg-surface-white p-2">
+              <span>{{ link.doctype }} · </span><a :href="deskUrl(link.doctype,link.name)" target="_blank" rel="noopener noreferrer" class="underline">{{ link.name }}</a>
+            </div>
+            <p v-if="customerContext.tickets?.length" class="font-medium">{{ __('Helpdesk tickets') }}</p>
+            <div v-for="item in customerContext.tickets || []" :key="item.name" class="rounded bg-surface-white p-2">
+              <a :href="deskUrl('HD Ticket',item.name)" target="_blank" rel="noopener noreferrer" class="underline">{{ item.name }} · {{ item.subject }}</a><p>{{ item.status }} · {{ item.priority }}</p>
+            </div>
+            <p v-if="customerContext.projects?.length" class="font-medium">{{ __('Projects') }}</p>
+            <div v-for="item in customerContext.projects || []" :key="item.name" class="rounded bg-surface-white p-2">
+              <a :href="deskUrl('Project',item.name)" target="_blank" rel="noopener noreferrer" class="underline">{{ item.project_name || item.name }}</a><p>{{ item.status }}</p>
+            </div>
+          </div>
+          <div v-if="panelMode === 'labels'" class="flex flex-wrap items-center gap-2">
+            <label v-for="item in labels.data || []" :key="item.name" class="flex items-center gap-1 rounded bg-surface-gray-2 p-2 text-xs">
+              <input v-model="labelDraft" type="checkbox" :value="item.name" />{{ item.label_name }}
+            </label>
+            <Button :label="__('Save labels')" :disabled="mutating" @click="perform('set_labels', {labels: labelDraft})" />
+          </div>
+          <div v-if="panelMode === 'activity'" class="max-h-48 space-y-1 overflow-auto text-xs">
+            <p v-if="!activityRows.length">{{ __('No recorded actions in this conversation') }}</p>
+            <div v-for="(item, i) in activityRows" :key="i" class="rounded bg-surface-gray-2 p-2">{{ clock(item.creation) }} · {{ item.actor }} · {{ __(item.action_key) }} · {{ item.result_reference }}</div>
+          </div>
+          <div v-if="panelMode === 'snooze'" class="flex items-center gap-2">
+            <input v-model="snoozeAt" type="datetime-local" class="rounded border p-2" />
+            <Button :label="__('Snooze until')" :disabled="!snoozeAt || mutating" @click="perform('snooze', {until: snoozeAt.replace('T', ' ')})" />
           </div>
           <div v-if="panelMode === 'resolve'" class="rounded-md bg-surface-gray-2 p-3">
             <p>{{ __('Resolve this conversation? New customer work can continue in a separate conversation.') }}</p>
@@ -135,8 +202,20 @@
             <Button :label="__('Send callback invitation')" :disabled="mutating || !inviteDraft.trim()" @click="sendInvite" />
             <Button variant="ghost" :label="__('Cancel')" @click="panelMode = ''" />
           </div>
+          <div v-if="panelMode === 'flows'" class="space-y-2 rounded-md bg-surface-gray-2 p-3">
+            <p v-if="flowActive" class="text-sm">{{ __('Active flow') }}: {{ flowActive.flow }} · {{ __(flowActive.status) }}</p>
+            <Button v-if="flowActive" :label="__('Stop flow')" :disabled="mutating" @click="flowAction('stop_flow')" />
+            <template v-else>
+              <select v-model="flowSelected" class="w-full rounded-md border border-outline-gray-2 bg-surface-white p-2 text-sm" :aria-label="__('Published chat flow')">
+                <option value="">{{ __('Select a published flow') }}</option>
+                <option v-for="item in flowOptions" :key="item.name" :value="item.name">{{ item.flow_name }} · v{{ item.version }}</option>
+              </select>
+              <Button :label="__('Start flow')" :disabled="mutating || !flowSelected" @click="flowAction('start_flow')" />
+              <p v-if="!flowOptions.length" class="text-xs text-ink-gray-5">{{ __('No compatible flow or open WhatsApp message window.') }}</p>
+            </template>
+          </div>
           <div v-if="panelMode === 'calls'" class="max-h-48 space-y-1 overflow-auto">
-            <p v-if="!callRows.length" class="text-xs text-ink-gray-5">{{ __('No correlated invitations for this conversation') }}</p>
+            <p v-if="!callRows.length" class="text-xs text-ink-gray-5">{{ __('No calls or callback invitations for this conversation') }}</p>
             <div v-for="item in callRows" :key="item.name" class="flex items-center gap-2 rounded-md bg-surface-gray-2 px-2 py-1 text-xs">
               <span class="min-w-0 flex-1">{{ clock(item.creation) }} · {{ __(item.call?.status || item.status) }}</span>
               <span v-if="item.call?.started_at">{{ __('Call') }} · {{ clock(item.call.started_at) }}</span>
@@ -165,7 +244,8 @@
             </div>
           </div>
           <p v-if="actionError" role="alert" class="text-xs text-ink-red-6">{{ actionError }}</p>
-        </div>
+        </aside>
+        <div class="flex min-h-0 min-w-0 flex-1 flex-col">
         <div v-if="reviewMode && detail" class="space-y-2 border-b px-3 py-2 text-sm">
           <p class="text-xs text-ink-gray-6">{{ __('Historical candidate') }} · {{ reviewCount }} {{ __('messages') }}. {{ __('Review every message before granting ownership.') }}</p>
           <Button v-if="!approvalOpen && reviewSnapshot && messages.length === reviewCount" :label="__('Review ownership')" @click="openApproval" />
@@ -192,7 +272,7 @@
         </div>
         <div v-if="error" class="p-4 text-sm text-ink-red-6" role="alert">{{ error }}</div>
         <div v-else-if="threadLoading" class="p-5 text-sm text-ink-gray-5" role="status">{{ __('Loading conversation…') }}</div>
-        <div v-else class="min-h-0 flex-1 overflow-y-auto p-4">
+        <div v-else ref="timeline" class="min-h-0 flex-1 overflow-y-auto p-4">
           <div class="mx-auto flex max-w-3xl flex-col gap-3">
             <Button
               v-if="moreMessages"
@@ -203,22 +283,19 @@
               @click="loadOlder"
             />
             <p v-if="!messages.length" class="py-8 text-center text-sm text-ink-gray-5">{{ __('No messages in this conversation') }}</p>
-            <div
-              v-for="item in messages"
-              :key="item.name"
-              class="max-w-[85%] rounded-xl px-3 py-2 text-sm"
-              :class="item.type === 'Outgoing' ? 'self-end bg-surface-green-1' : 'self-start bg-surface-gray-2'"
-            >
+            <div v-for="(item, index) in messages" v-show="reviewMode || item.content_type !== 'reaction'" :key="item.name">
+              <DaySeparator v-if="index === 0 || String(messages[index-1].creation).slice(0,10) !== String(item.creation).slice(0,10)" :label="String(item.creation).slice(0,10)" />
               <label v-if="showDetails && panelMode === 'split'" class="mb-1 flex items-center gap-2 text-xs">
                 <input v-model="chosen" type="checkbox" :value="item.name" :disabled="chosen.length >= 100 && !chosen.includes(item.name)" />
                 {{ __('Move this message') }}
               </label>
-              <p class="whitespace-pre-wrap break-words">{{ item.message || __(item.content_type || 'Message') }}</p>
-              <a v-if="item.attachment" :href="item.attachment.url" target="_blank" rel="noopener noreferrer" class="mt-1 block break-all text-xs underline">{{ item.attachment.name }}</a>
-              <button v-if="!reviewMode && detail?.assigned_to === currentUser && detail?.status !== 'Resolved'" type="button" class="mt-1 text-xs text-ink-gray-6 hover:underline" @click="quoted = item">{{ __('Reply') }}</button>
-              <p class="mt-1 text-right text-xs text-ink-gray-5">{{ clock(item.creation) }}</p>
+              <MessageBubble :contact-name="detail?.contact_name || ''" :message="{...item, attach: item.attachment?.url, status: normalizeStatus(item.status)}" :first="index === 0 || messages[index-1].type !== item.type" :read-only="!canReply || reviewMode" :allow-reactions="item.content_type !== 'reaction'" @react="reactTo(item, $event)" @reply="quoted = item" @open="mediaUrl = $event" />
             </div>
           </div>
+        </div>
+        <div v-if="mediaUrl" class="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-8" @click.self="mediaUrl = ''">
+          <img :src="mediaUrl" class="max-h-full max-w-full object-contain" alt="" />
+          <Button class="absolute right-4 top-4" icon="lucide-x" :label="__('Close')" @click="mediaUrl = ''" />
         </div>
         <form v-if="!reviewMode && detail?.assigned_to === currentUser && detail?.status !== 'Resolved'" class="border-t p-3" @submit.prevent="sendText">
           <div v-if="quoted" class="mx-auto mb-2 flex max-w-3xl items-center gap-2 rounded-md bg-surface-gray-2 p-2 text-xs">
@@ -235,25 +312,33 @@
             <Button v-if="templateOpen" :label="__('Send template')" :disabled="!selectedTemplate || sending" @click="sendTemplate" />
             <Button v-if="templateOpen" variant="ghost" icon="lucide-x" :tooltip="__('Close templates')" @click="templateOpen = false" />
           </div>
-          <div class="mx-auto flex max-w-3xl items-end gap-2">
+          <ConversationComposerFrame class="mx-auto max-w-3xl">
+            <textarea
+              v-model="draft" rows="2" maxlength="4096" :disabled="sending || threadLoading"
+              :placeholder="__('Write a reply…')"
+              class="min-h-11 max-h-36 w-full resize-y bg-transparent px-3 py-2 text-sm outline-none"
+              @keydown.ctrl.enter.prevent="sendText" @keydown.meta.enter.prevent="sendText"
+            />
+            <template #tools>
             <input ref="fileInput" type="file" class="hidden" @change="chooseFile" />
             <Button variant="ghost" icon="lucide-paperclip" :tooltip="__('Attach file')" :disabled="sending" @click="fileInput?.click()" />
             <Button variant="ghost" icon="lucide-file-text" :tooltip="__('Approved templates')" :disabled="sending" @click="openTemplates" />
-            <textarea
-              v-model="draft"
-              rows="2"
-              maxlength="4096"
-              :disabled="sending || threadLoading"
-              :placeholder="__('Write a reply…')"
-              class="min-h-11 max-h-36 min-w-0 flex-1 resize-y rounded-lg border border-outline-gray-2 bg-surface-white px-3 py-2 text-sm text-ink-gray-9 outline-none focus:border-outline-gray-4"
-              @keydown.ctrl.enter.prevent="sendText"
-              @keydown.meta.enter.prevent="sendText"
-            />
+            <Button variant="ghost" icon="lucide-zap" :tooltip="__('Quick replies')" @click="quickOpen = !quickOpen; if (!quickReplies.data?.length) quickReplies.fetch()" />
+            <Button variant="ghost" icon="lucide-notebook-pen" :tooltip="__('Internal note')" @click="openPanel('notes')" />
+            </template>
+            <template #actions>
             <Button type="submit" icon="lucide-send" :label="__('Send')" :loading="sending" :disabled="(!draft.trim() && !selectedFile) || sending || threadLoading" />
+            </template>
+          </ConversationComposerFrame>
+          <div v-if="quickOpen" class="mx-auto mt-2 max-h-36 max-w-3xl overflow-auto rounded-md border p-1">
+            <Button v-for="item in quickReplies.data || []" :key="item.name" variant="ghost" :label="item.title || item.name" @click="chooseQuick(item)" />
+            <p v-if="!quickReplies.data?.length" class="p-2 text-xs">{{ __('No quick replies configured.') }}</p>
           </div>
           <p class="mx-auto mt-1 max-w-3xl text-xs text-ink-gray-5">{{ __('Replies are sent only within this assigned conversation.') }}</p>
         </form>
         <div v-else class="border-t px-4 py-3 text-center text-xs text-ink-gray-5">{{ reviewMode ? __('Staged review is read-only.') : detail?.status === 'Resolved' ? __('This conversation is resolved.') : __('Only the assigned agent can reply.') }}</div>
+        </div>
+        </div>
       </section>
       <div v-else-if="!compact" class="flex flex-1 flex-col items-center justify-center gap-2 p-6 text-center">
         <EmptyStateIllustration name="conversation" :size="140" />
@@ -265,18 +350,23 @@
   </div>
 </template>
 <script setup>
-import { onMounted, onBeforeUnmount, ref, watch } from 'vue'
+import { computed, nextTick, onMounted, onBeforeUnmount, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { Avatar, Badge, Button, FileUploadHandler, call } from 'frappe-ui'
+import { Avatar, Badge, Button, Dropdown, FileUploadHandler, call } from 'frappe-ui'
 import IssueConversationList from '@/components/Inbox/IssueConversationList.vue'
 import ConversationList from '@/components/Inbox/ConversationList.vue'
+import ConversationActions from '@/components/Inbox/ConversationActions.vue'
+import ConversationSearchButton from '@/components/Inbox/ConversationSearchButton.vue'
+import MessageBubble from '@/components/Inbox/MessageBubble.vue'
+import ConversationComposerFrame from '@/components/Inbox/ConversationComposerFrame.vue'
+import DaySeparator from '@/components/Inbox/DaySeparator.vue'
 import ConversationHeaderFrame from '@/components/Inbox/ConversationHeaderFrame.vue'
 import EmptyStateIllustration from '@/components/Common/EmptyStateIllustration.vue'
 import { clock } from '@/utils/format'
 import { useSocket } from '@/data/socket'
 import { translate as __ } from '@/translation'
 import { session } from '@/data/session'
-import { startInbox, setFilters, STATUSES } from '@/data/inbox'
+import { startInbox, setFilters, STATUSES, counts, labels, quickReplies, fillQuickReply } from '@/data/inbox'
 defineProps({ compact: Boolean })
 const route = useRoute(),
   router = useRouter(),
@@ -299,12 +389,147 @@ const loading = ref(false),
   error = ref(''),
   status = ref('Open')
 const api = 'onechat.inbox.issue_workspace.'
+const canReply = computed(() => !!detail.value && detail.value.assigned_to === currentUser && detail.value.status !== 'Resolved')
+let accessGeneration = 0
+const timeline = ref(null)
+function scrollEnd() { if (timeline.value) timeline.value.scrollTop = timeline.value.scrollHeight }
+const issueRevision = ref(0), reading = ref(false), keepUnread = ref(false), listOpen = ref(true)
+const searching = ref(false), threadQuery = ref(''), searchResults = ref([]), searchBusy = ref(false), searchDone = ref(false)
+const customerContext = ref({})
+const deskUrl = (doctype, name) => '/app/' + String(doctype).toLowerCase().replace(/ /g, '-') + '/' + encodeURIComponent(name)
+const statusMenu = computed(() => [
+  ...(detail.value?.status !== 'Open' ? [{label: __('Open'), icon: 'lucide-circle', onClick: () => perform('status',{value:'Open'})}] : []),
+  ...(detail.value?.status !== 'Pending' ? [{label: __('Pending'), icon: 'lucide-clock', onClick: () => perform('status',{value:'Pending'})}] : []),
+  {label: __('Resolve'), icon: 'lucide-circle-check', onClick: () => openPanel('resolve')},
+])
+const mobileActions = computed(() => [
+  {label: __('Customer details'), icon: 'lucide-contact', onClick: () => openPanel('context')},
+  {label: __('Activity'), icon: 'lucide-history', onClick: () => openPanel('activity')},
+  {label: __('Notes and follow-ups'), icon: 'lucide-calendar-clock', onClick: () => openPanel('notes')},
+  {label: __('Call history'), icon: 'lucide-phone', onClick: () => openPanel('calls')},
+  ...(canReply.value ? [
+    {label: __('Start or stop flow'), icon: 'lucide-workflow', onClick: () => openPanel('flows')},
+    {label: __('Labels'), icon: 'lucide-tag', onClick: () => openPanel('labels')},
+    {label: __('Request callback'), icon: 'lucide-phone-outgoing', onClick: () => openPanel('invite')},
+  ] : []),
+])
+const labelDraft = ref([]), quickOpen = ref(false)
+function chooseQuick(item) {
+  const text = fillQuickReply(item.message, detail.value || {})
+  draft.value = (draft.value + (draft.value ? '\n' : '') + text).slice(0,4096)
+  quickOpen.value = false
+}
+const activityRows = ref([]), snoozeAt = ref(''), mediaUrl = ref('')
+function normalizeStatus(value) { const v = String(value || '').toLowerCase(); return v === 'success' ? 'sent' : v }
+function refreshLists() { issueRevision.value++; void loadList(); counts.fetch() }
+function refreshAfterAction() { void loadThread(selected.value); refreshLists() }
+async function acknowledge(supervisor = false) {
+  const name = selected.value, generation = threadGeneration, latest = messages.value.at(-1)?.name
+  if (!latest || reading.value || reviewMode.value || !detail.value?.issue_unread_count || document.visibilityState !== 'visible') return
+  if (!supervisor && detail.value.assigned_to !== currentUser) return
+  reading.value = true
+  try {
+    const ok = await call(api + 'mark_read', {name, latest, supervisor_confirm: supervisor ? 1 : 0})
+    if (!disposed && ok) {
+      if (name === selected.value && generation === threadGeneration && detail.value) detail.value.issue_unread_count = 0
+      refreshLists()
+    }
+  } catch { if (supervisor && name === selected.value) error.value = __('Could not mark this conversation read. Refresh and try again.') }
+  finally { reading.value = false; if (!disposed && generation !== threadGeneration) void acknowledge() }
+}
+async function searchThread() {
+  const name = selected.value, generation = threadGeneration, query = threadQuery.value.trim()
+  if (!name || !query || searchBusy.value) return
+  searchBusy.value = true; searchDone.value = false; searchResults.value = []
+  try {
+    const result = await call(api + 'search_messages', {name, query})
+    if (!disposed && name === selected.value && generation === threadGeneration && searching.value) {
+      searchResults.value = result || []; searchDone.value = true
+    }
+  } catch { if (!disposed && name === selected.value) { searchDone.value = true; searchResults.value = [] } }
+  finally { searchBusy.value = false }
+}
+async function openPanel(mode) {
+  const target = selected.value
+  if (!showDetails.value) await toggleDetails()
+  if (target !== selected.value || !detail.value || !showDetails.value) return
+  panelMode.value = mode
+  if (mode === 'context') {
+    customerContext.value = {}
+    const name = selected.value, generation = threadGeneration
+    try {
+      const result = await call(api + 'customer_context', {name})
+      if (!disposed && name === selected.value && generation === threadGeneration && panelMode.value === 'context') customerContext.value = result || {}
+    } catch { if (name === selected.value) actionError.value = __('Could not load authorized customer details.') }
+    return
+  }
+  if (mode === 'labels') { labelDraft.value = [...(detail.value.labels || [])]; if (!labels.data) labels.fetch(); return }
+  if (mode === 'flows') return openFlows()
+  if (mode === 'notes') return openNotes()
+  if (mode === 'calls') return openCalls()
+  if (mode === 'invite') inviteDraft.value = __('Please call me when you are available.')
+  if (mode === 'activity') {
+    const name = selected.value, generation = threadGeneration
+    activityRows.value = []
+    try {
+      const result = await call(api + 'activity', {name})
+      if (!disposed && name === selected.value && generation === threadGeneration && panelMode.value === 'activity') activityRows.value = result || []
+    } catch { if (name === selected.value) actionError.value = __('Could not load activity.') }
+  }
+}
+async function reactTo(item, emoji) {
+  const name = selected.value
+  if (!canReply.value || reviewMode.value || !name || mutating.value) return
+  mutating.value = true
+  try {
+    await call(api + 'react', {name, message: item.name, emoji})
+    if (!disposed && name === selected.value) await loadThread(name)
+  } catch { if (name === selected.value) error.value = __('Reaction could not be sent.') }
+  finally { mutating.value = false }
+}
+function clearTransient() {
+  accessGeneration++
+  customerContext.value = {}; quickOpen.value = false; keepUnread.value = false; searching.value = false; threadQuery.value = ''; searchResults.value = []; searchDone.value = false; activityRows.value = []; mediaUrl.value = ''
+}
+function keydown(event) {
+  if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'f' && detail.value && !reviewMode.value) {
+    event.preventDefault(); searching.value = true
+  }
+}
+function visibleRead() { if (document.visibilityState === 'visible') void acknowledge() }
+
 const showDetails = ref(false), subjectDraft = ref(''), newSubject = ref(''), panelMode = ref('')
 const teams = ref([]), teamAgents = ref([]), teamDraft = ref(''), ownerDraft = ref('')
 const relatedRows = ref([]), chosen = ref([]), quoted = ref(null), mutating = ref(false), actionError = ref('')
 const unmatchedMode = ref(false), unmatchedRows = ref([]), moreUnmatched = ref(false)
 const reviewMode = ref(false), reviewCount = ref(0), reviewSnapshot = ref(null), reviewConfirm = ref(''), approvalOpen = ref(false)
 const inviteDraft = ref(''), callRows = ref([])
+const flowOptions = ref([]), flowActive = ref(null), flowSelected = ref('')
+async function openFlows() {
+  panelMode.value = 'flows'
+  flowOptions.value = []; flowActive.value = null; flowSelected.value = ''
+  const name = selected.value, generation = threadGeneration
+  try {
+    const data = await call(api + 'flow_options', {name})
+    if (disposed || name !== selected.value || generation !== threadGeneration || panelMode.value !== 'flows') return
+    flowOptions.value = data.flows || []; flowActive.value = data.active || null
+  } catch { if (name === selected.value) actionError.value = __('Could not load published flows.') }
+}
+async function flowAction(method) {
+  const name = selected.value
+  if (!name || mutating.value) return
+  const choice = flowOptions.value.find(item => item.name === flowSelected.value)
+  if (method === 'start_flow' && !choice) return
+  mutating.value = true; actionError.value = ''
+  try {
+    const data = await call(api + method, {name, ...(choice && method === 'start_flow' ? {flow:choice.name,expected_version:choice.version} : {})})
+    if (disposed || name !== selected.value) return
+    if (data.status === 'Failed') actionError.value = __('The flow failed. Check execution logs before retrying.')
+    await loadThread(name)
+    await openFlows()
+  } catch { if (name === selected.value) actionError.value = __('Flow action failed. Refresh and check assignment and flow version.') }
+  finally { mutating.value = false }
+}
 const issueNotes = ref([]), issueReminders = ref([]), noteDraft = ref(''), followupDraft = ref(''), followupAt = ref(''), followupUnanswered = ref(true)
 async function openNotes() {
   panelMode.value = 'notes'
@@ -357,7 +582,7 @@ async function sendTemplate() {
     templateOpen.value = false
     selectedTemplate.value = ''
     await loadThread(name)
-    void loadList()
+    refreshLists()
   } catch { if (name === selected.value) error.value = __('Template could not be sent.') }
   finally { sending.value = false }
 }
@@ -366,7 +591,7 @@ function toggleUnmatched() {
   unmatchedMode.value = !unmatchedMode.value
   select(null)
   if (unmatchedMode.value) void loadUnmatched()
-  else { unmatchedRows.value = []; void loadList() }
+  else { unmatchedRows.value = []; refreshLists() }
 }
 async function loadUnmatched(append = false) {
   try {
@@ -389,7 +614,7 @@ let teamRequest = 0
 function searchIssues(value) {
   search.value = value
   clearTimeout(searchTimer)
-  searchTimer = setTimeout(() => { rows.value = []; void loadList() }, 250)
+  searchTimer = setTimeout(() => { rows.value = []; refreshLists() }, 250)
 }
 async function openApproval() {
   const name = selected.value, generation = threadGeneration
@@ -416,7 +641,7 @@ async function approveReview() {
     approvalOpen.value = false
     reviewMode.value = false
     await loadThread(result.conversation.name)
-    void loadList()
+    refreshLists()
   } catch (e) { if (name === selected.value) actionError.value = e?.messages?.[0] || __('Historical approval failed. Check shared files and staged history.') }
   finally { mutating.value = false }
 }
@@ -458,10 +683,10 @@ async function perform(method, values) {
     panelMode.value = ''
     chosen.value = []
     newSubject.value = ''
-    if (data.transferred) { select(null); rows.value = []; void loadList(); return }
+    if (data.transferred) { select(null); rows.value = []; refreshLists(); return }
     if (data.conversation?.name !== name) select(data.conversation?.name || null)
     else await loadThread(name)
-    void loadList()
+    refreshLists()
   } catch (e) {
     if (name === selected.value && !disposed) actionError.value = e?.messages?.[0] || __('Conversation action failed. Check access and message selection.')
   } finally { mutating.value = false }
@@ -495,7 +720,7 @@ async function sendInvite() {
     inviteDraft.value = ''
     await loadThread(name)
     await openCalls()
-    void loadList()
+    refreshLists()
   } catch { if (name === selected.value) actionError.value = __('Callback invitation failed. Verify calling access and the WhatsApp reply window.') }
   finally { mutating.value = false }
 }
@@ -542,10 +767,10 @@ async function loadList(append = false) {
     if (generation === listGeneration && !disposed) loading.value = false
   }
 }
-async function loadThread(name) {
+async function loadThread(name, preserve = false) {
   const generation = ++threadGeneration
-  detail.value = null
-  messages.value = []
+  const previous = preserve && detail.value?.name === name ? messages.value : []
+  if (!preserve) { detail.value = null; messages.value = [] }
   moreMessages.value = false
   olderLoading.value = false
   error.value = ''
@@ -553,28 +778,28 @@ async function loadThread(name) {
     threadLoading.value = false
     return
   }
-  threadLoading.value = true
+  threadLoading.value = !preserve
   try {
     const result = await call(api + (reviewMode.value ? 'review_thread' : 'thread'), { name, limit: 40 })
     if (disposed || generation !== threadGeneration || name !== selected.value) return
     detail.value = result.conversation
     if (reviewMode.value) { reviewCount.value = result.staged_count; reviewSnapshot.value = result.snapshot }
     assignee.value = detail.value.assigned_to || ''
-    messages.value = [...(result.messages || [])].reverse()
-    moreMessages.value = messages.value.length === 40
+    const fresh = [...(result.messages || [])].reverse()
+    const older = fresh[0]?.creation ? previous.filter(item => String(item.creation) < String(fresh[0].creation)) : []
+    messages.value = [...older, ...fresh]
+    moreMessages.value = fresh.length === 40
     subjectDraft.value = detail.value.subject || ''
-    if (!reviewMode.value && detail.value.assigned_to === currentUser && detail.value.issue_unread_count && messages.value.length) {
-      void call(api + 'mark_read', {name, latest: messages.value.at(-1).name}).then(ok => { if (ok && name === selected.value && !disposed) void loadList() }).catch(() => {})
-    }
     if (!reviewMode.value) void loadAgents(name)
   } catch {
     if (generation === threadGeneration && !disposed) {
       error.value = __('This conversation is unavailable or no longer assigned to you.')
       detail.value = null
       messages.value = []
+      clearTransient()
     }
   } finally {
-    if (generation === threadGeneration && !disposed) threadLoading.value = false
+    if (generation === threadGeneration && !disposed) { threadLoading.value = false; await nextTick(); scrollEnd(); if (!reviewMode.value) void acknowledge() }
   }
 }
 async function loadAgents(name) {
@@ -593,10 +818,10 @@ async function assignOwner() {
   try {
     const result = await call(api + 'assign', { name, owner: assignee.value || null })
     if (disposed || name !== selected.value) return
-    if (result.transferred) { select(null); rows.value = []; void loadList(); return }
+    if (result.transferred) { select(null); rows.value = []; refreshLists(); return }
     detail.value = result.conversation
     assignee.value = detail.value.assigned_to || ''
-    void loadList()
+    refreshLists()
   } catch {
     if (!disposed && name === selected.value) {
       assignee.value = detail.value?.assigned_to || ''
@@ -614,11 +839,11 @@ async function sendText() {
   error.value = ''
   try {
     let attach = null, content_type = 'text'
-    const file = selectedFile.value, generation = threadGeneration
+    const file = selectedFile.value, generation = accessGeneration
     if (file) {
       const uploader = new FileUploadHandler()
       const uploaded = await uploader.upload(file, {upload_endpoint: '/api/method/onechat.whatsapp.message.upload_whatsapp_attachment', private: true, doctype: 'OneChat Conversation', docname: name})
-      if (disposed || name !== selected.value || generation !== threadGeneration) return
+      if (disposed || name !== selected.value || generation !== accessGeneration || detail.value?.assigned_to !== currentUser) return
       attach = uploaded.file_url
       if (!attach) throw new Error('Upload not confirmed')
       const type = (file.type || '').split('/')[0]
@@ -630,7 +855,7 @@ async function sendText() {
     selectedFile.value = null
     quoted.value = null
     await loadThread(name)
-    void loadList()
+    refreshLists()
   } catch {
     if (!disposed && name === selected.value) error.value = __('Message could not be sent. Check the WhatsApp window and conversation assignment.')
   } finally {
@@ -670,9 +895,10 @@ function filter(value) {
   status.value = value
   rows.value = []
   select(null)
-  void loadList()
+  refreshLists()
 }
 function revokeAndRefresh() {
+  clearTransient()
   teamRequest++
   showDetails.value = false
   approvalOpen.value = false
@@ -697,17 +923,22 @@ function revokeAndRefresh() {
   actionError.value = ''
   refresh()
 }
+function onIssueMessage(event) {
+  refreshLists()
+  if (event?.issue === selected.value && !reviewMode.value) void loadThread(selected.value, !!detail.value)
+}
 function refresh() {
   // Revoke rendered history immediately; late responses from an earlier
   // selection or assignment must not repopulate it.
   rows.value = []
-  void loadList()
+  refreshLists()
   void loadThread(selected.value)
 }
 watch(
   () => route.params.issue,
   (name) => {
     selected.value = name || null
+    clearTransient()
     showDetails.value = false
     approvalOpen.value = false
     reviewConfirm.value = ''
@@ -736,9 +967,11 @@ onMounted(() => {
     startInbox()
     setFilters({view: ['unread','mine','mentions','overdue','followups','snoozed'].includes(route.query.view)?route.query.view:'all',link:route.query.link||null,status:route.query.status in STATUSES?route.query.status:null,label:route.query.label||null})
   }
-  void loadList()
+  refreshLists()
   socket.on('onechat_access_changed', revokeAndRefresh)
-  socket.on('onechat_issue_message', refresh)
+  socket.on('onechat_issue_message', onIssueMessage)
+  document.addEventListener('visibilitychange', visibleRead)
+  document.addEventListener('keydown', keydown)
   socket.on('connect', revokeAndRefresh)
 })
 onBeforeUnmount(() => {
@@ -748,7 +981,9 @@ onBeforeUnmount(() => {
   listGeneration++
   threadGeneration++
   socket.off('onechat_access_changed', revokeAndRefresh)
-  socket.off('onechat_issue_message', refresh)
+  socket.off('onechat_issue_message', onIssueMessage)
+  document.removeEventListener('visibilitychange', visibleRead)
+  document.removeEventListener('keydown', keydown)
   socket.off('connect', revokeAndRefresh)
   rows.value = []
   messages.value = []

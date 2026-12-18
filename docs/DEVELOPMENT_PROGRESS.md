@@ -450,3 +450,10 @@ Frappe context with mocked database (job_01MA1G5XZR0012TMNQSZN63GAB);
 (job_01MA1G3X5S00447CYPCYY813HM). Python compileall and diff checks passed.
 These are not real-site database, browser or provider acceptance tests.
 The remaining release gates in the roadmap must be verified before rollout.
+
+## 2026-12-18 — Issue workspace parity release candidate
+
+- Restored shared conversation UI, configurable actions, issue-scoped composer, message history and control adapters. Issue labels, snooze, search, read acknowledgement and supervisor confirmation no longer use contact-wide state. Recovered native voice conversation flow steps from the prior development worktree.
+- Verified 151 focused Python tests, 116 frontend tests, production Vite build, and fresh isolated Frappe/MariaDB schema installation. Actual database acceptance scripts `check_issue_foundation_site.py` and `check_issue_access_site.py` passed (independent ownership/read state, labels, search, quotes, routing, selector, reassignment, permissions for messages/notes/files, legacy staging, and replay denial); fixtures rolled back. The selector fixtures now assert reference-bearing descriptions and explicitly expire a previous selection before testing ambiguity.
+- Broad mocked discovery is not an acceptance gate: existing base and candidate both report the same 12 failures and 86 errors and one skip under a generic MagicMock database; no added failing/error test names. No live provider or human browser/audio acceptance was claimed.
+- Remaining work: see the release gates in `CONVERSATION_CENTRIC_ROADMAP.md`. Do not ask the product owner for incremental UAT; consolidate acceptance after the remaining roadmap and provider gates are delivered.

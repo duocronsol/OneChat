@@ -108,11 +108,12 @@ def offer(contact, account, message, *, offset=0, navigation=False):
 		).insert(ignore_permissions=True)
 		choices.append({"id": token, "title": title[:24], "description": description[:72]})
 
+	from onechat.calling.voice_issue import reference
 	for target in rows[:PAGE_SIZE]:
 		add(
 			"Continue",
 			"Continue existing" if len(rows) == 1 and not offset else (target.subject or "Conversation")[:15] + " · " + target.name[-5:],
-			target.subject or "",
+			"Ref " + reference(target.name) + " · " + (target.subject or ""),
 			target.name,
 		)
 	if offset:

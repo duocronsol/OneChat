@@ -1,6 +1,6 @@
 <template>
   <Button
-    v-if="actions.length"
+    v-if="actions.length || issue"
     variant="ghost"
     icon="lucide-zap"
     :label="__('Conversation actions')"
@@ -12,6 +12,7 @@
       <div class="flex flex-col gap-3">
         <ErrorMessage :message="error" />
         <template v-if="!selected">
+          <p v-if="!actions.length" class="text-sm text-ink-gray-5">{{ __('No actions are available for your permissions and this conversation assignment.') }}</p>
           <Button v-for="action in actions" :key="action.key" variant="subtle" :label="__(action.label)" @click="choose(action)" />
         </template>
         <template v-else-if="result">
@@ -55,7 +56,7 @@ import ResponsiveDialog from '@/components/Common/ResponsiveDialog.vue'
 import { errorMessage } from '@/utils/format'
 import { translate as __ } from '@/translation'
 
-const props = defineProps({ contact: { type: String, required: true } })
+const props = defineProps({ contact: { type: String, default: '' }, issue: { type: String, default: '' } })
 const emit = defineEmits(['completed'])
 const API = 'onechat.inbox.conversation_actions'
 const actions = ref([])
@@ -83,7 +84,7 @@ async function load() {
   error.value = ''
   busy.value = false
   try {
-    const rows = await call(`${API}.available`, { contact: props.contact })
+    const rows = await call(`${API}.available`, props.issue ? { issue: props.issue } : { contact: props.contact })
     if (id === generation) actions.value = rows || []
   } catch {
     // The action menu is optional; failures must not prevent opening a chat.
@@ -115,7 +116,7 @@ async function execute() {
   error.value = ''
   try {
     const data = await call(`${API}.execute`, {
-      contact, key: selected.value.key, payload: JSON.stringify(values.value), request_id: requestId,
+      ...(props.issue ? { issue: props.issue } : { contact }), key: selected.value.key, payload: JSON.stringify(values.value), request_id: requestId,
     })
     if (id !== generation) return
     result.value = data
@@ -127,5 +128,5 @@ async function execute() {
   }
 }
 
-watch(() => props.contact, load, { immediate: true })
+watch(() => [props.contact, props.issue], load, { immediate: true })
 </script>

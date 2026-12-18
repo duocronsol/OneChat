@@ -7,13 +7,15 @@ This is an original implementation; it does not execute calls.
 from collections import defaultdict
 
 NODE_TYPES = frozenset(
-	{"greeting", "menu", "gather", "http_callback", "transfer", "transfer_user", "dial_extension", "goto_flow", "timing", "hangup", "continue_chat"}
+	{"greeting", "menu", "gather", "http_callback", "transfer", "transfer_user", "dial_extension", "goto_flow", "timing", "hangup", "continue_chat", "issue_create", "issue_select", "issue_subject", "issue_assign", "issue_split", "issue_link", "issue_resolve", "issue_selection", "continue_flow"}
 )
-TERMINAL = frozenset({"goto_flow", "hangup", "continue_chat"})
+TERMINAL = frozenset({"goto_flow", "hangup", "continue_chat", "continue_flow"})
 MAX_NODES = 200
 MAX_EDGES = 1000
 OUTPUTS = {
 	"greeting": {"default"},
+	**{kind: {"default", "error"} for kind in ("issue_create", "issue_select", "issue_subject", "issue_assign", "issue_split", "issue_link", "issue_resolve")},
+	"issue_selection": {"existing", "new", "error"},
 	"menu": {"default", "max_retries"},
 	"gather": {"default", "max_retries"},
 	"http_callback": {"default", "http:2xx", "http:non2xx"},

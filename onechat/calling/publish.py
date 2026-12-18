@@ -102,6 +102,18 @@ def validate_publish(graph, team_exists, flow_exists, user_exists=lambda _: Fals
 			in_hours(config, datetime.now(timezone.utc))
 		if kind == "hangup":
 			text_value(config, "prompt", required=False)
+		from onechat.calling.voice_issue import ACTIONS, SELECTOR, validate
+		if kind in ACTIONS or kind == SELECTOR:
+			validate(kind, config, team_exists, user_exists)
+			ports = {e.get("condition", "default") for e in graph["edges"] if e["from"] == node["id"]}
+			required = {"existing", "new", "error"} if kind == SELECTOR else {"default", "error"}
+			if not required <= ports:
+				raise GraphError("Connect every conversation action outcome, including Error.")
+		if kind == "continue_flow":
+			if set(config) - {"flow", "version"} or not identifier(config.get("flow")):
+				raise GraphError("Choose a published chat flow.")
+			if "version" in config:
+				bounded_int(config, "version", 1, 2**31-1, 1)
 		if kind == "continue_chat":
 			from onechat.calling.chat_handoff import validate
 			validate(config)

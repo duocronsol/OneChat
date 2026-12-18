@@ -157,9 +157,11 @@ def prompt_asset_readiness(live, media_state, graphs):
     for graph in graphs.values():
         for node in graph["nodes"]:
             cfg = node.get("config", {})
-            if node["type"] in ("greeting", "menu", "gather", "dial_extension", "hangup") and cfg.get("prompt"):
+            kind = node["type"]
+            if (kind in ("greeting", "menu", "gather", "dial_extension", "hangup", "issue_selection")
+                    or (kind in ("issue_select", "issue_link") and cfg.get("mode", "reference") == "reference")) and cfg.get("prompt"):
                 prompts.add(cfg["prompt"])
-            if node["type"] == "continue_chat":
+            if kind in ("continue_chat", "continue_flow"):
                 prompts.add(PROMPT)
     if not prompts:
         return "ok", "No static speech prompts in the published route."

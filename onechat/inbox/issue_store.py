@@ -76,23 +76,56 @@ def read(name, user, lock=False):
 	return row
 
 
-def list_issues(user, limit=30, start=0, status=None, verified_only=False, view="all", search=""):
+def scoped_filters(user, view="all", label=None):
 	if not enabled_agent(user):
 		deny()
-	limit = min(100, max(1, int(limit)))
-	start = max(0, min(5000, int(start)))
-	filters = {"issue_access_state": "Verified"} if verified_only else {}
+	filters = {"issue_access_state": "Verified", "whatsapp_account": ["is", "set"]}
 	if not session.is_admin(user):
-		filters.update(assigned_to=user, issue_access_state="Verified")
+		filters["assigned_to"] = user
 	hidden = set(numbers.hidden(user)) | accounts.blocked(user)
 	if hidden:
-		filters["whatsapp_account"] = ["not in", sorted(hidden)]
-	if status in ("Open", "Pending", "Resolved"):
-		filters["status"] = status
+		filters["whatsapp_account"] = ["not in", sorted(hidden | {""})]
 	if view == "mine":
 		filters["assigned_to"] = user
 	elif view == "unread":
 		filters["issue_unread_count"] = [">", 0]
+	elif view == "overdue":
+		filters.update(status=["in", ["Open", "Pending"]], issue_sla_due_at=["<=", now_datetime()])
+	elif view == "snoozed":
+		filters.update(status=["in", ["Open", "Pending"]], issue_snoozed_until=[">", now_datetime()])
+	elif view == "followups":
+		ids = frappe.get_all("OneChat Reminder", filters={"user": user, "status": "Pending",
+			"issue_conversation": ["is", "set"]}, pluck="issue_conversation", limit_page_length=0)
+		filters.update(assigned_to=user, name=["in", ids or [""]])
+	if label:
+		ids = frappe.get_all("OneChat Contact Label", filters={"parenttype": ISSUE, "parentfield": "issue_labels",
+			"label": label}, pluck="parent", limit_page_length=0)
+		filters["name"] = ["in", sorted(set(ids) & set(filters["name"][1])) if "name" in filters else ids or [""]]
+	return filters
+
+
+def counts(user):
+	base = scoped_filters(user)
+	return {key: frappe.db.count(ISSUE, filters) for key, filters in {
+		"unread": scoped_filters(user, "unread"),
+		"mine": scoped_filters(user, "mine"),
+		"mine_unread": {**scoped_filters(user, "mine"), "issue_unread_count": [">", 0]},
+		"open": {**base, "status": "Open"}, "pending": {**base, "status": "Pending"},
+		"overdue": scoped_filters(user, "overdue"), "snoozed": scoped_filters(user, "snoozed"),
+		"followups": scoped_filters(user, "followups"),
+	}.items()}
+
+
+def list_issues(user, limit=30, start=0, status=None, verified_only=False, view="all", search="", label=None):
+	if not enabled_agent(user):
+		deny()
+	limit = min(100, max(1, int(limit)))
+	start = max(0, min(5000, int(start)))
+	filters = scoped_filters(user, view, label)
+	if status in ("Open", "Pending", "Resolved"):
+		if view in ("overdue", "snoozed") and status == "Resolved":
+			return []
+		filters["status"] = status
 	or_filters = None
 	if search:
 		term = "%" + search[:100] + "%"
@@ -114,8 +147,16 @@ def list_issues(user, limit=30, start=0, status=None, verified_only=False, view=
 
 def project(row, user):
 	value = dict(row)
+	if row.issue_access_state == "Verified":
+		from onechat.calling.voice_issue import reference
+		value["voice_reference"] = reference(row.name)
 	# Identity-only projection; never import contact-wide previews/notes.
-	value["contact_name"] = frappe.db.get_value(CONTACT, row.contact, "contact_name") or row.contact
+	identity = frappe.db.get_value(CONTACT, row.contact, ["contact_name", "mobile_no"], as_dict=True)
+	value["contact_name"] = (identity or {}).get("contact_name") or row.contact
+	value["mobile_no"] = (identity or {}).get("mobile_no")
+	# Labels are independent; never fall back to another conversation's tags.
+	value["labels"] = frappe.get_all("OneChat Contact Label", filters={"parent": row.name,
+		"parenttype": ISSUE, "parentfield": "issue_labels"}, pluck="label", order_by="idx asc")
 	latest = frappe.db.get_value(
 		MESSAGE,
 		{
@@ -153,11 +194,28 @@ def message_rows(name, user, limit=40, before=None):
 	rows = frappe.get_all(
 		MESSAGE,
 		filters=filters,
-		fields=["name", "type", "content_type", "message", "status", "creation", "source", "attach"],
+		fields=["name", "type", "content_type", "message", "status", "creation", "source", "attach", "message_type", "message_id", "is_reply", "reply_to_message_id"],
 		order_by="creation desc,name desc",
 		limit_page_length=min(100, max(1, int(limit))),
 	)
+	ids = [item.message_id for item in rows if item.message_id]
+	reply_ids = [item.reply_to_message_id for item in rows if item.is_reply and item.reply_to_message_id]
+	scope = {k: v for k, v in filters.items() if k != "creation"}
+	reactions = {}
+	if ids:
+		for reaction in frappe.get_all(MESSAGE, filters={**scope, "content_type": "reaction", "reply_to_message_id": ["in", ids]},
+			fields=["reply_to_message_id", "type", "message"], order_by="creation asc,name asc", limit_page_length=0):
+			reactions.setdefault(reaction.reply_to_message_id, {})[reaction.type] = reaction.message
+	replies = {}
+	if reply_ids:
+		for reply in frappe.get_all(MESSAGE, filters={**scope, "message_id": ["in", reply_ids]},
+			fields=["name", "message_id", "type", "content_type", "message"], limit_page_length=100):
+			replies[reply.message_id] = {"name": reply.name, "type": reply.type, "content_type": reply.content_type, "text": reply.message}
 	for item in rows:
+		item["reactions"] = [v for v in reactions.get(item.message_id, {}).values() if v]
+		item["reply"] = replies.get(item.reply_to_message_id) if item.is_reply else None
+		item.pop("message_id", None)
+		item.pop("reply_to_message_id", None)
 		url = item.pop("attach", None)
 		if not isinstance(url, str) or not url.startswith("/private/files/"):
 			continue

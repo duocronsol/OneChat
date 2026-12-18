@@ -28,7 +28,7 @@
         </button>
 
         <p v-if="group.key === 'voice' && trigger && trigger !== 'voice_call_trigger'" class="px-2 py-1 text-xs text-ink-gray-5">{{ __('Use Invite customer to call to enter a voice journey. Live voice actions require a call context.') }}</p>
-        <p v-if="group.key === 'voice' && trigger === 'voice_call_trigger'" class="px-2 py-1 text-xs text-ink-gray-5">{{ __('Live call actions use this canvas and the voice runtime. Use Continue in chat for a consented message handoff.') }}</p>
+        <p v-if="group.key === 'voice' && trigger === 'voice_call_trigger'" class="px-2 py-1 text-xs text-ink-gray-5">{{ __('Live call actions use this canvas and the voice runtime. Use conversation actions and Continue in chat flow for a consented handoff.') }}</p>
         <div v-show="!closed.includes(group.key) || search" class="mt-0.5 flex flex-col gap-0.5">
           <button
             v-for="item in group.items"
@@ -73,7 +73,7 @@ const groups = computed(() => {
   return CATEGORIES.map((category) => ({
     ...category,
     items: NODE_TYPES.filter(
-      (item) => item.category === category.key && !item.hidden && !(props.channel === 'Instagram' && item.whatsappOnly) && !(props.trigger === 'voice_call_trigger' && item.type === 'go_to_flow') && !(props.trigger && props.trigger !== 'voice_call_trigger' && item.type === 'voice_jump'),
+      (item) => item.category === category.key && !item.hidden && !(props.channel === 'Instagram' && item.whatsappOnly) && !(props.trigger === 'voice_call_trigger' && item.category !== 'trigger' && !item.voiceOnly) && !(props.trigger && props.trigger !== 'voice_call_trigger' && item.voiceOnly),
     ).filter(
       (item) =>
         !text ||

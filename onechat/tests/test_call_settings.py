@@ -38,7 +38,7 @@ class TestCallSettings(TestCase):
 
     def test_feature_dependencies(self):
         for bad in ({"voice_correlation":1},{"voice_invitation_route":1},{"voice_cta":1,"voice_invitation_route":1},{"token":"x"}):
-            with self.assertRaises(PermissionError):s.normalize_features(bad)
+            with self.assertRaises(frappe.ValidationError):s.normalize_features(bad)
         valid=s.normalize_features({"voice_cta":1,"voice_correlation":1,"voice_invitation_route":1})
         self.assertEqual(valid["voice_invitation_route"],1)
         self.assertEqual(valid["voice_chat_handoff"],0)
@@ -70,13 +70,13 @@ class TestCallSettings(TestCase):
     def test_blocked_readiness_does_not_enable(self):
         doc=MagicMock();doc.voice_flow="New"
         with patch.object(s,"guard",return_value=doc),patch.object(ivr,"snapshot",return_value={"native:New":{}}),patch.object(s,"readiness",return_value={"ready":False}),patch.object(frappe.db,"set_value") as write:
-            with self.assertRaises(PermissionError):s.save("account","New",1)
+            with self.assertRaises(frappe.ValidationError):s.save("account","New",1)
             write.assert_not_called()
 
     def test_cannot_enable_without_matching_native_trigger(self):
         doc=MagicMock()
         with patch.object(s,"guard",return_value=doc),patch.object(s,"readiness",return_value={"ready":False}) as ready:
-            with self.assertRaises(PermissionError):s.save("account",None,1)
+            with self.assertRaises(frappe.ValidationError):s.save("account",None,1)
             ready.assert_called_once_with(doc,None,live=True)
 
     def test_enable_uses_resolved_trigger_not_legacy_field(self):
@@ -98,7 +98,7 @@ class TestCallSettings(TestCase):
 
     def test_migrate_diagnostic_failure_does_not_break_messaging_install(self):
         from onechat.calling import deployment
-        with patch.object(deployment,"check",side_effect=RuntimeError),patch("builtins.print") as report:
+        with patch.object(deployment,"check",side_effect=RuntimeError),patch("onechat.workspace.communication_health.infrastructure",side_effect=RuntimeError),patch("builtins.print") as report:
             deployment.after_sync()
             report.assert_any_call("OneChat realtime: infrastructure preflight unavailable.")
             report.assert_any_call("OneChat calling: deployment preflight unavailable; check account calling readiness.")

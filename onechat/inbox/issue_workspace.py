@@ -21,17 +21,17 @@ def guard():
 
 
 @frappe.whitelist(methods=["POST"])
-def list_issues(status: str = "Open", start: str | int = 0, limit: str | int = 30, view: str = "all", search: str = ""):
+def list_issues(status: str = "Open", start: str | int = 0, limit: str | int = 30, view: str = "all", search: str = "", label: str | None = None):
 	user = guard()
 	session.require_read(store.MESSAGE)
-	if status not in ("All", "Open", "Pending", "Resolved") or view not in ("all", "mine", "unread"):
+	if status not in ("All", "Open", "Pending", "Resolved") or view not in ("all", "mine", "unread", "overdue", "followups", "snoozed"):
 		store.deny()
 	try:
 		start = max(0, min(5000, int(start)))
 		limit = min(100, max(1, int(limit)))
 	except (TypeError, ValueError):
 		store.deny()
-	return {"rows": store.list_issues(user, limit, start, status, verified_only=True, view=view, search=search.strip()[:100])}
+	return {"rows": store.list_issues(user, limit, start, status, verified_only=True, view=view, search=search.strip()[:100], label=label)}
 
 
 @frappe.whitelist(methods=["POST"])
@@ -134,7 +134,7 @@ def _outgoing(row, *, message="", attach=None, content_type="text", reply_to=Non
 		"content_type": content_type,
 	})
 	if quoted:
-		doc.is_reply = 1
+		doc.is_reply = int(content_type != "reaction")
 		doc.reply_to_message_id = quoted.message_id
 	if template:
 		doc.use_template = 1
@@ -146,6 +146,8 @@ def _outgoing(row, *, message="", attach=None, content_type="text", reply_to=Non
 	doc.insert(ignore_permissions=True)
 	from onechat.automation import engine
 
+	if content_type == "reaction":
+		return {"name": doc.name, "status": doc.status}
 	engine.stop_for_issue_agent(row.name)
 	frappe.db.set_value(
 		store.ISSUE,
@@ -166,6 +168,7 @@ def send(name: str, message: str = "", attach: str | None = None, content_type: 
 		store.deny()
 	if (content_type == "text" and attach) or (content_type != "text" and not attach):
 		frappe.throw(_("Choose a valid message attachment and content type."))
+	session.require(store.MESSAGE, "create")
 	return {"message": _outgoing(row, message=message, attach=attach, content_type=content_type, reply_to=reply_to)}
 
 
@@ -176,6 +179,7 @@ def send_template(name: str, template: str, parameters=None):
 		store.deny()
 	if not frappe.db.exists("WhatsApp Templates", {"name": template.strip(), "whatsapp_account": row.whatsapp_account, "status": "APPROVED"}):
 		store.deny()
+	session.require(store.MESSAGE, "create")
 	return {"message": _outgoing(row, template=template.strip(), parameters=parameters, message_type="Template")}
 
 
@@ -293,22 +297,64 @@ def split(name: str, subject: str, messages: list[str] | str):
 
 
 @frappe.whitelist(methods=["POST"])
-def mark_read(name: str, latest: str):
-	"""Acknowledge only the exact issue frontier actually rendered by its owner."""
+def mark_read(name: str, latest: str, supervisor_confirm: int = 0):
+	"""Clear only the rendered issue frontier; supervisors must explicitly opt in."""
+	from frappe.utils import cint
+
 	user = guard()
+	session.require_read(store.MESSAGE)
 	row = store.read(name, user)
 	store.lock_contact(row.contact, row.whatsapp_account)
 	row = store.read(name, user, lock=True)
-	if not store.allowed(row, user, alert=True):
+	if row.issue_access_state != "Verified" or not (
+		store.allowed(row, user, alert=True) or
+		(cint(supervisor_confirm) == 1 and session.is_admin(user) and store.allowed(row, user))
+	):
 		return False
 	last = frappe.db.get_value(store.MESSAGE, {
 		"issue_conversation": name, "whatsapp_contact": row.contact,
 		"whatsapp_account": row.whatsapp_account, "issue_route_state": "Linked",
 	}, "name", order_by="creation desc,name desc")
 	if latest == last and latest:
-		frappe.db.set_value(store.ISSUE, name, "issue_unread_count", 0, update_modified=False)
+		if row.issue_unread_count:
+			frappe.db.set_value(store.ISSUE, name, "issue_unread_count", 0, update_modified=False)
+			for recipient in {user, row.assigned_to} - {None, ""}:
+				frappe.publish_realtime("onechat_issue_read", {"issue": name}, user=recipient, after_commit=True)
 		return True
 	return False
+
+
+@frappe.whitelist(methods=["POST"])
+def search_messages(name: str, query: str):
+	user = guard()
+	session.require_read(store.MESSAGE)
+	row = store.read(name, user)
+	if row.issue_access_state != "Verified" or not isinstance(query, str) or not 1 <= len(query.strip()) <= 100:
+		store.deny()
+	return frappe.get_all(store.MESSAGE, filters={
+		"issue_conversation": row.name, "whatsapp_contact": row.contact,
+		"whatsapp_account": row.whatsapp_account, "issue_route_state": "Linked",
+		"message": ["like", "%" + query.strip().replace("%", r"\%").replace("_", r"\_") + "%"],
+	}, fields=["name", "message", "creation", "type"], order_by="creation desc,name desc", limit_page_length=50)
+
+
+@frappe.whitelist(methods=["POST"])
+def snooze(name: str, until: str = ""):
+	user, row = _send_guard(name)
+	from onechat.inbox.followups import future
+	value = future(until) if until else None
+	frappe.db.set_value(store.ISSUE, row.name, "issue_snoozed_until", value, update_modified=False)
+	return {"conversation": store.project(store.read(row.name, user), user)}
+
+
+@frappe.whitelist(methods=["POST"])
+def activity(name: str):
+	user = guard()
+	row = store.read(name, user)
+	if row.issue_access_state != "Verified":
+		store.deny()
+	return frappe.get_all("OneChat Action Log", filters={"issue_conversation": row.name, "contact": row.contact},
+		fields=["action_key", "actor", "result_reference", "creation"], order_by="creation desc,name desc", limit_page_length=100)
 
 
 @frappe.whitelist(methods=["POST"])
@@ -377,6 +423,7 @@ def review_unmatched(start: str | int = 0, limit: str | int = 30):
 def invite_call(name: str, message: str):
 	"""An owner may request a customer-initiated call from the exact issue."""
 	_, row = _send_guard(name)
+	session.require(store.MESSAGE, "create")
 	from onechat.calling.direct_invitation import send_issue
 
 	return send_issue(row, message)
@@ -396,6 +443,7 @@ def call_history(name: str):
 		fields=["name", "status", "creation", "expires_at", "voice_call"],
 		order_by="creation desc,name desc", limit_page_length=50)
 	result = []
+	shown_calls = set()
 	for invitation in invitations:
 		item = {"name": invitation.name, "status": invitation.status, "creation": invitation.creation,
 			"expires_at": invitation.expires_at}
@@ -405,9 +453,20 @@ def call_history(name: str):
 				"conversation": row.name, "call_invitation": invitation.name,
 			}, ["status", "started_at", "accepted_at", "ended_at"], as_dict=True)
 			if call:
+				shown_calls.add(invitation.voice_call)
 				item["call"] = dict(call)
 		result.append(item)
-	return {"rows": result}
+	# Explicit IVR actions may bind calls that have no invitation. Correlation
+	# remains exact; never list another issue's or a legacy contact's calls.
+	for call in frappe.get_all(ledger.CALL, filters={"conversation": row.name, "contact": row.contact,
+		"account": row.whatsapp_account},
+		fields=["name", "status", "started_at", "accepted_at", "ended_at", "creation"],
+		order_by="creation desc,name desc", limit_page_length=50):
+		if call.name not in shown_calls and call.get("status") and call.get("started_at"):
+			result.append({"name": call.name, "status": call.status, "creation": call.creation,
+				"call": {k: call.get(k) for k in ("status", "started_at", "accepted_at", "ended_at")}})
+	result.sort(key=lambda item: str(item.get("creation") or ""), reverse=True)
+	return {"rows": result[:50]}
 
 
 def _review_snapshot(row, *, lock=False):
@@ -521,6 +580,7 @@ def notes_and_followups(name: str):
 @frappe.whitelist(methods=["POST"])
 def add_note(name: str, text: str):
 	user, row = _send_guard(name)
+	session.require("OneChat Note", "create")
 	if not isinstance(text, str) or not text.strip() or len(text) > 4096:
 		store.deny()
 	from onechat.inbox.conversations import note_html
@@ -557,3 +617,116 @@ def cancel_followup(name: str, reminder: str):
 	if found.status == "Pending":
 		frappe.db.set_value("OneChat Reminder", found.name, "status", "Cancelled", update_modified=False)
 	return True
+
+
+def _flow_choices(row, user):
+    from onechat.automation import composition
+    from onechat.inbox import contact_accounts
+    window = next((x for x in contact_accounts.rows_of(row.contact) if x.account == row.whatsapp_account), None)
+    if not window or not contact_accounts.window_open(window):
+        return []
+    if not frappe.db.exists(store.CONTACT, {"name": row.contact, "disable": 0, "opted_out": 0}):
+        return []
+    choices = []
+    for flow in frappe.get_all(composition.FLOW, filters={"is_active": 1,
+        "trigger_type": ["in", ["Manual", "WhatsApp Incoming"]]},
+        fields=["name", "flow_name"], order_by="flow_name asc", limit_page_length=500):
+        try:
+            _doc, _rev, version, config = composition.published(flow.name)
+            if composition.allowed_entry(config) and composition.compatible(config, row.channel, row.whatsapp_account):
+                choices.append({"name": flow.name, "flow_name": flow.flow_name, "version": version})
+        except (ValueError, TypeError, KeyError):
+            continue
+    return choices
+
+
+@frappe.whitelist(methods=["POST"])
+def flow_options(name: str):
+    user, row = _send_guard(name)
+    session.require(store.MESSAGE, "create")
+    from onechat.automation import engine
+    active = frappe.db.get_value(engine.SESSION, {"contact": row.contact, "whatsapp_account": row.whatsapp_account,
+        "issue_conversation": row.name, "status": ["in", ["Running", "Waiting"]]}, ["name", "flow", "status"], as_dict=True)
+    return {"active": active, "flows": [] if active else _flow_choices(row, user)}
+
+
+@frappe.whitelist(methods=["POST"])
+def start_flow(name: str, flow: str, expected_version: int):
+    user, row = _send_guard(name)
+    session.require(store.MESSAGE, "create")
+    from onechat.automation import engine, run_as
+    from frappe.utils import cint
+    selected = next((item for item in _flow_choices(row, user) if item["name"] == flow
+        and item["version"] == cint(expected_version)), None)
+    actor = run_as.automation_user()
+    if not selected or not actor or not store.enabled_agent(actor) or not store.account_allowed(row.whatsapp_account, actor):
+        frappe.throw(_("Choose an available published flow and verify automation settings."))
+    if frappe.db.exists(engine.SESSION, {"issue_conversation": row.name, "status": ["in", ["Running", "Waiting"]]}):
+        frappe.throw(_("Stop the active flow before starting another."))
+    result = engine.start(flow, {"trigger": "manual"}, contact=row.contact,
+        account=row.whatsapp_account, version=selected["version"], issue_conversation=row.name)
+    # Preserve execution log and uncertain delivery evidence; do not rollback
+    # an already attempted provider send merely because a later step failed.
+    return {"status": result.status, "session": result.name}
+
+
+@frappe.whitelist(methods=["POST"])
+def stop_flow(name: str):
+    user, row = _send_guard(name)
+    from onechat.automation import engine
+    engine.stop_open_sessions(row.contact, _("Stopped by agent"), issue_conversation=row.name)
+    return {"status": "Stopped"}
+
+
+@frappe.whitelist(methods=["POST"])
+def react(name: str, message: str, emoji: str):
+	_, row = _send_guard(name)
+	session.require(store.MESSAGE, "create")
+	if emoji not in ("👍", "❤️", "😂", "😮", "😢", "🙏") or not message:
+		store.deny()
+	return _outgoing(row, message=emoji, content_type="reaction", reply_to=message)
+
+
+@frappe.whitelist(methods=["POST"])
+def set_labels(name: str, labels):
+	_, row = _send_guard(name)
+	if isinstance(labels, str):
+		labels = frappe.parse_json(labels)
+	if not isinstance(labels, list) or len(labels) > 50 or any(not isinstance(x, str) or not x or len(x) > 140 for x in labels):
+		store.deny()
+	wanted = list(dict.fromkeys(labels))
+	known = set(frappe.get_all("OneChat Label", filters={"name": ["in", wanted]}, pluck="name")) if wanted else set()
+	if known != set(wanted):
+		store.deny()
+	scope = {"parenttype": store.ISSUE, "parentfield": "issue_labels", "parent": row.name}
+	frappe.db.delete("OneChat Contact Label", scope)
+	for idx, label in enumerate(wanted, 1):
+		frappe.get_doc({"doctype": "OneChat Contact Label", **scope, "idx": idx, "label": label}).db_insert()
+	return {"conversation": store.project(store.read(row.name, frappe.session.user), frappe.session.user)}
+
+@frappe.whitelist(methods=["POST"])
+def customer_context(name: str):
+	"""Ordinary ERP document permissions remain authoritative; never fetch other chat history."""
+	user = guard()
+	row = store.read(name, user)
+	if row.issue_access_state != "Verified":
+		store.deny()
+	from onechat import integrations
+	from onechat.integrations import links, helpdesk, projects
+	linked = []
+	for item in links.of(row.contact):
+		if session.can_read(item.doctype, item.name, user=user):
+			linked.append({"doctype": item.doctype, "name": item.name})
+	tickets = []
+	if integrations.find("helpdesk") and session.can_read("HD Ticket") and helpdesk.ready():
+		customers = helpdesk.customer_ids(row.contact)
+		if customers:
+			tickets = frappe.get_list("HD Ticket", filters={"customer": ["in", customers]},
+				fields=["name", "subject", "status", "priority"], order_by="modified desc", limit_page_length=20)
+	projects_found = []
+	if projects.ready() and session.can_read("Project"):
+		customers = projects.customers(row.contact)
+		if customers:
+			projects_found = frappe.get_list("Project", filters={"customer": ["in", customers]},
+				fields=["name", "project_name", "status"], order_by="modified desc", limit_page_length=20)
+	return {"links": linked, "tickets": tickets, "projects": projects_found}

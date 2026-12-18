@@ -5,6 +5,19 @@ const retry = out('max_retries', 'No valid input', true)
 const prompt = (required = true) => ({ key: 'prompt', label: 'Spoken prompt', type: 'textarea', required, default: '' })
 const number = (key, label, value) => ({ key, label, type: 'number', default: value, half: true })
 const assignment = { key: 'assign_on_connect', label: 'Conversation ownership', type: 'select', default: 'keep', options: [{ label: 'Keep existing ownership', value: 'keep' }, { label: 'Assign if unowned after connection', value: 'assign_unowned' }], description: 'Assign only after verified agent media connection. Never replace an existing owner or team.' }
+const issueOut = [out('default', 'Success'), out('error', 'Unavailable / error', true)]
+const subject = { key: 'subject', label: 'Conversation subject', type: 'text', required: true, default: '' }
+const referenceFields = (link = false) => [
+  { key: 'mode', label: 'Find conversation by', type: 'select', default: 'reference', options: [
+    {label:'Caller enters conversation reference', value:'reference'},
+    {label:'Exact subject (only one match)', value:'subject'},
+    {label:link ? 'Previous conversation' : 'Current correlated conversation', value:link ? 'previous' : 'current'},
+  ] },
+  {...subject, depends: c => c.mode === 'subject'},
+  {...prompt(), default:'Enter the eight-digit conversation reference.', depends: c => !c.mode || c.mode === 'reference'},
+  {...number('timeout','Wait (seconds)',20), depends: c => !c.mode || c.mode === 'reference'},
+  {...number('retries','Retries',1), depends: c => !c.mode || c.mode === 'reference'},
+]
 const common = { category: 'voice', color: 'blue', whatsappOnly: true, voiceOnly: true }
 export const VOICE_CATALOG = [
   { type: 'voice_call_trigger', category: 'trigger', color: 'blue', whatsappOnly: true,
@@ -33,7 +46,7 @@ export const VOICE_CATALOG = [
     fields: [{ key: 'team', label: 'Team', type: 'team', required: true }, number('timeout', 'Wait (seconds)', 30), assignment],
     outputs: [out('no_answer', 'No answer', true), out('default','Fallback',true)] },
   { ...common, type: 'voice_transfer_user', label: 'Transfer call to agent', description: 'Ring one specific OneChat user',
-    icon: 'lucide-user-round', fields: [{ key: 'user', label: 'Agent', type: 'agent', required: true }, number('timeout', 'Wait (seconds)', 30)],
+    icon: 'lucide-user-round', fields: [{ key: 'user', label: 'Agent', type: 'agent', required: true }, number('timeout', 'Wait (seconds)', 30), assignment],
     hint: 'Only this authorized, available agent can answer. Connect No answer to a team, another agent or an end-call action. No automatic widening to other agents.',
     outputs: [out('no_answer', 'No answer / unavailable', true), out('default','Fallback',true)] },
   { ...common, type: 'voice_dial_extension', label: 'Dial agent extension', description: 'Collect a four-digit extension and queue an authorized agent', icon: 'lucide-grid-3x3',
@@ -54,6 +67,33 @@ export const VOICE_CATALOG = [
   { ...common, type: 'voice_continue_chat', label: 'Continue in chat', description: 'Ask for consent, end call and send one WhatsApp message',
     icon: 'lucide-message-circle', fields: [{ key: 'message', label: 'Follow-up message', type: 'textarea', required: true, default: '' }],
     hint: 'Caller must press 1 to request a message. The call ends before any send attempt. Requires an open WhatsApp message window and explicit account opt-in. No automatic chat flow resume yet.', outputs: [] },
+  { ...common, type: 'voice_issue_create', label: 'Create conversation', description: 'Create and bind this call to a new issue',
+    icon:'lucide-message-square-plus', fields:[subject], outputs:issueOut,
+    hint:'Requires a verified customer/account. No historical messages are moved. Connect both outcomes.' },
+  { ...common, type: 'voice_issue_select', label:'Select existing conversation', description:'Bind this call to an exact open issue',
+    icon:'lucide-messages-square', fields:referenceFields(), outputs:issueOut,
+    hint:'The customer reference appears in chat selection and conversation details. A subject must match exactly one open issue; never picks the latest.' },
+  { ...common, type: 'voice_issue_subject', label:'Set conversation subject', description:'Rename the currently bound issue',
+    icon:'lucide-pencil', fields:[subject], outputs:issueOut },
+  { ...common, type: 'voice_issue_assign', label:'Assign conversation', description:'Assign the issue, independent of call transfer',
+    icon:'lucide-user-check', fields:[
+      {key:'mode',label:'Assign to',type:'select',default:'agent',options:[{label:'Specific agent',value:'agent'},{label:'Available agent in team',value:'team'}]},
+      {key:'agent',label:'Agent',type:'agent',required:true,depends:c=>c.mode==='agent'},
+      {key:'team',label:'Team',type:'team',required:true,depends:c=>c.mode==='team'},
+    ], outputs:issueOut, hint:'Rechecks account and team authorization. Does not transfer or answer the call.' },
+  { ...common, type: 'voice_issue_split', label:'Split conversation', description:'Move only this call into a separate issue',
+    icon:'lucide-split', fields:[subject], outputs:issueOut, hint:'Preserves the old issue and all of its messages and files.' },
+  { ...common, type: 'voice_issue_link', label:'Link related conversation', description:'Link a same-owner issue without merging history',
+    icon:'lucide-link', fields:referenceFields(true), outputs:issueOut },
+  { ...common, type: 'voice_issue_resolve', label:'Resolve conversation', description:'Resolve the bound issue and stop its chat flow',
+    icon:'lucide-circle-check', fields:[], outputs:issueOut, hint:'The call remains active until an End call or transfer step.' },
+  { ...common, type: 'voice_issue_selection', label:'Return to conversation selection', description:'Offer existing or new conversation choices',
+    icon:'lucide-list-restart', fields:[{...prompt(),default:'To continue an existing conversation, press one. To start a new conversation, press two.'},number('timeout','Wait (seconds)',10),number('retries','Retries',1)],
+    outputs:[out('existing','Key 1 · Existing'),out('new','Key 2 · New'),out('error','No valid input',true)],
+    hint:'Connect Existing to Select existing conversation, New to Create conversation, and Error to a fallback. May be reused as a menu.' },
+  { ...common, type: 'voice_continue_flow', label:'Continue in chat flow', description:'With consent, end call and start a published chat flow on the bound issue',
+    icon:'lucide-message-circle', fields:[{key:'flow',label:'Published chat flow',type:'chat_flow',required:true}],
+    outputs:[], hint:'Requires an exact open conversation, compatible active publication, an open message window and account opt-in. Does not interrupt another active chatbot.' },
   { ...common, type: 'voice_hangup', label: 'End call', description: 'Optionally speak a closing message', icon: 'lucide-phone-off',
     fields: [prompt(false)], outputs: [] },
   { ...common, type: 'voice_legacy_jump', hidden: true, label: 'Go to legacy IVR', description: 'Imported legacy jump', icon: 'lucide-git-fork',

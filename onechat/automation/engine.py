@@ -318,6 +318,14 @@ class Run:
 		config = Graph.config(node)
 		self.path.append(node_id)
 		attempt = 0
+		issue_action = (isinstance(kind, str) and kind.startswith("issue_")) or (kind in ("assign_agent", "set_status") and self.session and self.session.get("issue_conversation"))
+		atomic = bool(issue_action and not self.simulate)
+		if atomic:
+			from copy import deepcopy
+			context_before = deepcopy(self.context)
+			issue_before = self.session.get("issue_conversation") if self.session else None
+			stop_before = self.stop_reason
+			frappe.db.savepoint("onechat_flow_issue_action")
 		while True:
 			try:
 				handler = steps.STEPS.get(kind)
@@ -328,6 +336,14 @@ class Run:
 				self.log(node_id, kind, "Success", output=result.output)
 				return result
 			except Exception as error:
+				if atomic:
+					frappe.db.rollback(save_point="onechat_flow_issue_action")
+					self.context.clear()
+					self.context.update(context_before)
+					if self.session:
+						self.session.issue_conversation = issue_before
+					self.stop_reason = stop_before
+					return self.fail(node_id, node, kind, config, error)
 				if (
 					kind not in ("invite_customer_call", "go_to_flow", "issue_create", "issue_select", "issue_link_related", "issue_split")
 					and attempt < RETRIES
@@ -500,6 +516,9 @@ def issue_context(name):
 		"issue_access_state",
 	]
 	row = frappe.db.get_value(ISSUE, name, fields, as_dict=True)
+	if row and row.issue_access_state == "Verified":
+		from onechat.calling.voice_issue import reference
+		row["voice_reference"] = reference(row.name)
 	return plain(dict(row)) if row else {}
 
 def message_context(doc):

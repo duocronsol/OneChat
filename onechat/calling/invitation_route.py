@@ -28,15 +28,23 @@ def fingerprint(graphs):
     return hashlib.sha256(raw).hexdigest()
 
 
-def authorized(account, contact, flows, user):
+def authorized(account, contact, flows, user, issue=None):
     from onechat.calling.unified import split_ref
     from onechat.inbox import accounts, visibility
     from onechat.workspace import numbers
     from onechat.workspace.session import can_read, can_use_app
-    return bool(user and user not in ("Administrator", "Guest") and can_use_app(user)
-        and accounts.can_use(account, user) and visibility.can_see(contact, user)
-        and can_read("OneChat Contact", contact, user) and account not in numbers.hidden(user)
+    base = bool(user and user not in ("Administrator", "Guest") and can_use_app(user)
+        and accounts.can_use(account, user) and account not in numbers.hidden(user)
         and all(can_read(*split_ref(ref), user=user) for ref in flows))
+    if not base:
+        return False
+    if issue:
+        import frappe
+        from onechat.inbox import issue_store as store
+        row = frappe.db.get_value(store.ISSUE, {"name": issue, "contact": contact, "whatsapp_account": account,
+            "issue_access_state": "Verified", "status": ["in", ["Open", "Pending"]]}, store.FIELDS, as_dict=True)
+        return bool(row and store.allowed(row, user) and can_read(store.ISSUE, issue, user))
+    return bool(visibility.can_see(contact, user) and can_read("OneChat Contact", contact, user))
 
 
 def current_user():
@@ -44,7 +52,7 @@ def current_user():
     return automation_user()
 
 
-def freeze(account, target, contact):
+def freeze(account, target, contact, issue=None):
     import frappe
     from onechat.calling.ivr import snapshot
     from onechat.calling.unified import native_ref
@@ -53,7 +61,7 @@ def freeze(account, target, contact):
     root = native_ref(target)
     flows = snapshot(account, root)
     user = current_user()
-    if user != frappe.session.user or not authorized(account, contact, flows, user):
+    if user != frappe.session.user or not authorized(account, contact, flows, user, issue):
         raise GraphError("Destination voice flow is not permitted.")
     version = int(flows[root].get("published_version") or 0)
     if not version:
@@ -73,7 +81,7 @@ def resolve(call):
     if not isinstance(invitation, str) or not invitation or not enabled_for(call.account):
         return None
     row = frappe.db.get_value(DOCTYPE, invitation, ["account","contact","voice_call","status",
-        "expires_at","target_flow","target_version","target_digest","target_user"], as_dict=True)
+        "expires_at","target_flow","target_version","target_digest","target_user","issue_conversation"], as_dict=True)
     if (not row or not row.target_flow or row.status != "Claimed" or row.voice_call != call.name
         or row.account != call.account or row.contact != call.contact
         or not row.expires_at or get_datetime(row.expires_at) <= now_datetime()
@@ -87,7 +95,10 @@ def resolve(call):
         if fingerprint(flows) != row.target_digest:
             return None
         user = current_user()
-        if user != row.target_user or not authorized(call.account, call.contact, flows, user):
+        issue = getattr(row, "issue_conversation", None)
+        if issue and getattr(call, "conversation", None) != issue:
+            return None
+        if user != row.target_user or not authorized(call.account, call.contact, flows, user, issue):
             return None
     except (ValueError, TypeError, KeyError, RecursionError, frappe.PermissionError):
         # Inactive, republished, unauthorized or invalid destinations cannot

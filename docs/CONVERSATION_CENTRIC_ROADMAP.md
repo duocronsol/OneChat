@@ -151,3 +151,32 @@ production configuration are not changed.
 - Pending verification: real scheduler/worker, site-local dates, concurrency,
   actual permission enforcement, historical migration, mention/audit coverage,
   and cross-integration and call-provider acceptance. No production activation.
+
+
+## 2026-12-18 — issue workspace parity regression
+
+The issue ID changes routing, not the features or permissions of the chat.
+The native shared header, message bubbles and composer frame are used again;
+issue-specific adapters must never fall back to the contact-wide inbox.
+
+- Restored configured conversation actions under the original allowlist and
+  target document permissions, with per-issue action audit. Supervisors can
+  inspect authorized read-only actions; mutations require an active assignee.
+- Restored issue-specific search, reply previews, reactions, private media,
+  quick replies, call history/callback request, follow-ups, snooze, labels,
+  subject/status/assignment and related issues. Customer context only reads
+  ERP/Helpdesk records allowed by ordinary document permissions.
+- Owner read acknowledgement is frontier checked and refreshes the combined
+  Inbox list and counts; explicitly confirmed supervisor acknowledgement
+  does not change ownership or permission to send. Snooze excludes reply
+  reminder alerts, and issue labels/filters are independent.
+- Recovered previously uncommitted native voice conversation steps and
+  published exact-issue flow start/stop, call projection and chat-to-voice
+  continuation work. Existing legacy threads and internal conversations
+  retain their own handlers.
+
+Remaining release gates: full browser UAT, real provider callback and audio,
+all legacy contact panel capability adapters (including AI/payments and
+provider-qualified outbound calling), migration inventory and historical
+reconciliation, native mobile acceptance, and roadmap P2. Do not certify
+full roadmap completion solely from unit tests/build.

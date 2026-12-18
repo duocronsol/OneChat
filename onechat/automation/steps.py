@@ -370,7 +370,8 @@ def issue_create(run, node_id, config):
 	new = store.create(row.contact, row.whatsapp_account, subject, previous=row.name,
 		assigned_to=row.assigned_to, team=row.team)
 	store.visibility.invalidate_access([row.assigned_to])
-	run.context.setdefault("vars", {})["created_issue"] = new.name
+	from onechat.calling.voice_issue import reference
+	run.context.setdefault("vars", {}).update(created_issue=new.name, created_issue_reference=reference(new.name))
 	return Result(output={"conversation": new.name})
 
 
@@ -379,6 +380,22 @@ def issue_target(run, row, config):
 
 	target = text_of(run, config.get("conversation")).strip()
 	if not target or len(target) > 140:
+		store.deny()
+	mode = config.get("mode") or "id"
+	if mode in ("reference", "subject"):
+		from onechat.calling.voice_issue import by_reference, MAX_CANDIDATES
+		filters = {"contact": row.contact, "whatsapp_account": row.whatsapp_account,
+			"issue_access_state": "Verified"}
+		if mode == "subject":
+			filters["subject"] = target
+		rows = frappe.get_all(store.ISSUE, filters=filters, fields=["name", "subject"],
+			limit_page_length=MAX_CANDIDATES + 1 if mode == "reference" else 2)
+		match = by_reference(rows, target) if mode == "reference" else (
+			rows[0] if len(rows) == 1 and rows[0].subject == target else None)
+		if not match:
+			store.deny()
+		target = match.name
+	elif mode != "id":
 		store.deny()
 	# Filter by scope in the read itself: never lock a different contact.
 	other = frappe.db.get_value(store.ISSUE, {"name": target, "contact": row.contact,
@@ -480,8 +497,11 @@ def assign_issue(run, row, config):
 	agent = None
 	if mode in ("round_robin", "team"):
 		settings = routing.config()
-		agents = [a for a in routing.eligible_agents(settings, team) if store.account_allowed(row.whatsapp_account, a.user)]
+		agents = [a for a in routing.eligible_agents(settings, team) if store.enabled_agent(a.user) and store.account_allowed(row.whatsapp_account, a.user)]
 		load = routing.open_load([a.user for a in agents]) if agents else {}
+		for a in agents:
+			load[a.user] = load.get(a.user, 0) + frappe.db.count(store.ISSUE, {"assigned_to": a.user,
+				"issue_access_state": "Verified", "status": ["in", ["Open", "Pending"]]})
 		capacity = cint(settings.get("assign_capacity"))
 		if capacity:
 			agents = [a for a in agents if load.get(a.user, 0) < capacity]
@@ -490,7 +510,7 @@ def assign_issue(run, row, config):
 	else:
 		user = config.get("agent")
 	if not user:
-		return Result(output={"assigned": None})
+		frappe.throw(_("No eligible agent is available for this conversation."))
 	store.validate_owner(row.whatsapp_account, user, team)
 	frappe.db.set_value(store.ISSUE, row.name, {"assigned_to": user, "team": team}, update_modified=False)
 	if agent:
@@ -615,9 +635,13 @@ def set_status(run, node_id, config):
 			store.deny()
 		values = {"status": status}
 		if status == "Resolved":
-			values.update(resolved_at=now_datetime(), resolved_by=frappe.session.user, issue_sla_due_at=None, issue_sla_breached=0)
+			stamp = now_datetime()
+			values.update(resolved_at=stamp, resolved_by=frappe.session.user, issue_sla_due_at=None, issue_sla_breached=0,
+				issue_bot_session=None, bot_flow=None, issue_snoozed_until=None,
+				resolution_seconds=max(0, int(time_diff_in_seconds(stamp, issue.opened_at))) if issue.opened_at else 0)
 			run.stop_reason = _("Issue resolved by flow")
 		frappe.db.set_value(store.ISSUE, issue.name, values, update_modified=False)
+		store.visibility.invalidate_access([issue.assigned_to])
 		run.context["issue"] = {**(run.context.get("issue") or {}), "status": status}
 		return Result(end=status == "Resolved", output={"status": status})
 

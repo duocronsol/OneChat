@@ -318,7 +318,7 @@ def counts(channel: str | None = None):
 	if channel in ("WhatsApp", INSTAGRAM):
 		base["channel"] = channel
 	me = frappe.session.user
-	return {
+	result = {
 		"unread": count_where({**base, "unread_count": [">", 0]}),
 		"mine": count_where({**base, "assigned_to": me}),
 		"mine_unread": count_where({**base, "assigned_to": me, "unread_count": [">", 0]}),
@@ -329,6 +329,12 @@ def counts(channel: str | None = None):
 		"followups": followup_count(me),
 		"channels": active_channels(),
 	}
+	from onechat.inbox import issue_security, issue_store
+	if channel in (None, "", "WhatsApp") and issue_security.ready() and issue_store.enabled_agent(me):
+		for key, value in issue_store.counts(me).items():
+			result[key] += value
+	return result
+
 
 
 def active_channels():

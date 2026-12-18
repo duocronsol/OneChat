@@ -214,6 +214,19 @@ def check_graph(graph):
 	out = []
 	for node_id, node in graph.nodes.items():
 		kind = graph.kind(node)
+		if kind in ("issue_create", "issue_set_subject", "issue_split", "issue_select", "issue_link_related", "issue_return_selection"):
+			config = graph.config(node)
+			key = "subject" if kind in ("issue_create", "issue_set_subject", "issue_split") else "conversation" if kind in ("issue_select", "issue_link_related") else None
+			if kind in ("issue_select", "issue_link_related") and (config.get("mode") or "id") not in ("id", "reference", "subject"):
+				out.append(issue("error", _("Choose a valid conversation lookup method."), node_id))
+			if key:
+				value = config.get(key)
+				if not isinstance(value, str) or not value.strip() or (literal(value) and len(value.strip()) > 140):
+					out.append(issue("error", _("Enter a valid conversation {0}.").format(key), node_id))
+			if kind in ("issue_split", "issue_return_selection") and any(
+				(edge.get("sourceHandle") or "default") != "error" for edge in graph.edges.get(node_id, [])
+			):
+				out.append(issue("error", _("This conversation action ends the flow on success. Only Error may continue."), node_id))
 		if kind not in RECORD_STEPS:
 			continue
 		data = node.get("data") or {}
