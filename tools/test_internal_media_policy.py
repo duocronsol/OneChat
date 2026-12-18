@@ -15,6 +15,30 @@ class Policy(unittest.TestCase):
     def test_reject_paths_markup_and_executable_types(self):
         for name in ("../file.txt","a\\b.txt","<b>.txt","a.svg","a.html","a.exe","a\n.txt"):
             with self.assertRaises(ValueError):p.validate(name,encode(b"abc"))
+    def test_generic_internal_files_are_download_only(self):
+        for name,blob in (("ASM Plan of action.xlsx",b"PK"+b"spreadsheet"),("budget.xls",b"excel"),
+                          ("report.docx",b"PKdoc"),("archive.zip",b"PKarchive"),("model.dwg",b"cad"),
+                          ("image.svg",b"<svg onload='alert(1)'/>"),("page.html",b"<script></script>"),
+                          ("extensionless",b"\x00\x01"),("any.unknown",b"binary")):
+            item=p.validate_internal(name,encode(blob))
+            self.assertEqual(item["filename"],name)
+            self.assertEqual(item["mime"],"application/octet-stream")
+            self.assertEqual(base64.b64decode(item["payload"]),blob)
+            self.assertFalse(item["voice_note"])
+            with self.assertRaises(ValueError):
+                p.validate(name,encode(blob))
+        for name in ("../bad.xlsx","a\\b.zip",".","..","<b>.docx","bad\n.xlsx"):
+            with self.assertRaises(ValueError):
+                p.validate_internal(name,encode(b"abc"))
+        with self.assertRaises(ValueError):
+            p.validate_internal("bad.xlsx",encode(b"abc"),True)
+        with self.assertRaises(ValueError):
+            p.validate_internal("fake.png",encode(b"not an image"))
+        self.assertEqual(p.validate_internal("legacy.csv",encode(b"\xff"))["mime"],"application/octet-stream")
+        with self.assertRaises(ValueError):
+            p.validate_internal("file.xlsx","*")
+        with self.assertRaises(ValueError):
+            p.validate_internal("file.xlsx",encode(b""))
     def test_size_and_encoding(self):
         for value in ("","*","A"*(p.MAX_ENCODED+4),encode(b"")):
             with self.assertRaises(ValueError):p.validate("a.txt",value)

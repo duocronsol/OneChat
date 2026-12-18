@@ -61,11 +61,23 @@ def run():
             from onechat.inbox import issue_workspace as api
             latest=frappe.db.get_value(s.MESSAGE, {"issue_conversation":billing.name}, "name", order_by="creation desc,name desc")
             sibling_count=frappe.db.get_value(s.ISSUE,support.name,"issue_unread_count")
+            from onechat.inbox import reply_reminders
+            assert {r.issue for r in reply_reminders.pending_issues(a)}=={billing.name}
+            assert {r.issue for r in reply_reminders.pending_issues(b)}=={support.name}
             assert api.mark_read(billing.name,latest) is False
             assert frappe.db.get_value(s.ISSUE,billing.name,"issue_unread_count")==2
             assert api.mark_read(billing.name,latest,supervisor_confirm=1) is True
             assert frappe.db.get_value(s.ISSUE,billing.name,"issue_unread_count")==0
             assert frappe.db.get_value(s.ISSUE,support.name,"issue_unread_count")==sibling_count
+            assert not reply_reminders.pending_issues(a)
+            assert {r.issue for r in reply_reminders.pending_issues(b)}=={support.name}
+            fresh=incoming("-after-read")
+            assert s.route_message(fresh,explicit=billing.name)["issue"]==billing.name
+            assert {r.issue for r in reply_reminders.pending_issues(a)}=={billing.name}
+            latest=frappe.db.get_value(s.MESSAGE,{"issue_conversation":billing.name},"name",order_by="creation desc,name desc")
+            assert api.mark_read(billing.name,latest,supervisor_confirm=1)
+            assert not reply_reminders.pending_issues(a)
+            assert {r.issue for r in reply_reminders.pending_issues(b)}=={support.name}
             label=insert("OneChat Label", tag+"-label", label_name=tag, color="gray")
             frappe.set_user(b)
             assert api.set_labels(support.name,[label])["conversation"]["labels"]==[label]

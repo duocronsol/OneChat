@@ -193,6 +193,7 @@ class TestWebIssueControls(UnitTestCase):
 		self.assertIn("m.issue_conversation=i.name", query)
 		self.assertIn("answer.issue_conversation=i.name", query)
 		self.assertIn("i.assigned_to=%s", query)
+		self.assertIn("coalesce(i.issue_unread_count,0)>0", query)
 
 	def test_due_flow_locks_contact_before_session(self):
 		from datetime import datetime

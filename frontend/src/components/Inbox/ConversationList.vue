@@ -79,15 +79,15 @@
             <Button v-if="issuesMore" class="w-full" variant="ghost" size="sm" :label="__('Load more')" :loading="issuesLoading" @click="loadIssues(true)" />
           </template>
         </section>
-        <section v-if="showExternal" :aria-label="__('Contact conversations')">
-          <div v-if="showInternal" class="flex items-center gap-1 px-2 pb-1 pt-2">
+        <section v-if="showExternal" :aria-label="contactSectionLabel">
+          <div v-if="showInternal || showIssues" class="flex items-center gap-1 px-2 pb-1 pt-2">
             <button type="button" class="flex min-w-0 flex-1 items-center gap-1.5 rounded-4 px-1 py-1 text-left text-sm font-medium text-ink-gray-7 hover:bg-surface-gray-2" :aria-expanded="expanded('External',externalRows,active)" @click="toggleSection('External')">
               <span :class="expanded('External',externalRows,active)?'lucide-chevron-down':'lucide-chevron-right'" class="size-3.5 shrink-0"/>
-              <span class="lucide-messages-square size-4 shrink-0"/><span class="truncate">{{ __('Contact conversations') }}</span>
+              <span class="lucide-messages-square size-4 shrink-0"/><span class="truncate">{{ contactSectionLabel }}</span>
             </button>
           </div>
-          <template v-if="!showInternal||expanded('External',externalRows,active)">
-            <nav class="flex flex-col gap-0.5" :aria-label="__('Contact conversations')">
+          <template v-if="(!showInternal&&!showIssues)||expanded('External',externalRows,active)">
+            <nav class="flex flex-col gap-0.5" :aria-label="contactSectionLabel">
               <ConversationRow v-for="row in externalRows" :key="row.name" :row="row" :active="row.name===active" :compact="compact"
                 :selectable="selecting" :selected="picked.has(row.name)" @toggle="pick(row.name)" />
             </nav>
@@ -214,6 +214,7 @@ const route=useRoute(),router=useRouter()
 const types=[{value:'all',label:'All'},{value:'internal',label:'Internal'},{value:'external',label:'External'}]
 const showInternal=computed(()=>internalAllowed(inbox)&&!selecting.value)
 const showExternal=computed(()=>externalAllowed(inbox))
+const contactSectionLabel=computed(()=>session.user.issue_inbox_enabled&&inbox.channel!=='Instagram'?__('Contact conversations (not issue-linked)'):__('Contact conversations'))
 const externalRows=computed(()=>showExternal.value?inbox.rows:[])
 const showIssues=computed(()=>showExternal.value&&!selecting.value&&!inbox.link&&(!inbox.channel||inbox.channel==='WhatsApp')&&['all','chats'].includes(inbox.activity)&&['all','mine','unread','overdue','followups','snoozed'].includes(inbox.view)&&session.user.name!=='Guest')
 const issueRows=ref([]),issuesLoading=ref(false),issuesMore=ref(false),issuesError=ref(false)

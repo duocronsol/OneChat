@@ -365,6 +365,7 @@ import EmptyStateIllustration from '@/components/Common/EmptyStateIllustration.v
 import { clock } from '@/utils/format'
 import { useSocket } from '@/data/socket'
 import { translate as __ } from '@/translation'
+import { invalidateReplyAlerts } from '@/data/notifications'
 import { session } from '@/data/session'
 import { startInbox, setFilters, STATUSES, counts, labels, quickReplies, fillQuickReply } from '@/data/inbox'
 defineProps({ compact: Boolean })
@@ -428,9 +429,11 @@ async function acknowledge(supervisor = false) {
   if (!latest || reading.value || reviewMode.value || !detail.value?.issue_unread_count || document.visibilityState !== 'visible') return
   if (!supervisor && detail.value.assigned_to !== currentUser) return
   reading.value = true
+  invalidateReplyAlerts()
   try {
     const ok = await call(api + 'mark_read', {name, latest, supervisor_confirm: supervisor ? 1 : 0})
     if (!disposed && ok) {
+      invalidateReplyAlerts()
       if (name === selected.value && generation === threadGeneration && detail.value) detail.value.issue_unread_count = 0
       refreshLists()
     }

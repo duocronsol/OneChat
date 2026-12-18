@@ -1,7 +1,7 @@
-"""Read-only scoped pending-reply snapshot for open OneChat clients.
+"""Read-only scoped repeating alerts for unread, unanswered messages.
 
-Use persisted per-account incoming activity, not unread counters. Opening a
-chat does not acknowledge a reply. Never send reminders to the customer.
+A read acknowledgement stops the recurring chime, not the reply/SLA clock.
+Never send reminders to the customer or ring for another agent’s issue.
 """
 import frappe
 from frappe.query_builder.functions import IfNull
@@ -21,6 +21,7 @@ def pending_issues(user):
         join `tabOneChat Message` m on m.issue_conversation=i.name
           and m.whatsapp_contact=i.contact and m.whatsapp_account=i.whatsapp_account
         where i.assigned_to=%s and i.status in ('Open','Pending') and {predicate}
+          and coalesce(i.issue_unread_count,0)>0
           and (i.issue_snoozed_until is null or i.issue_snoozed_until<=now())
           and m.issue_route_state='Linked' and m.type='Incoming'
           and m.content_type not in ('flow','reaction')
@@ -48,7 +49,7 @@ def pending():
     hidden = set(numbers.hidden()) | set(accounts.blocked())
     teams = set(numbers.hidden_teams())
     condition = conversations.where(c, {"disable": 0, "conversation_status": "Open"})
-    condition &= c.assigned_to == frappe.session.user
+    condition &= (c.assigned_to == frappe.session.user) & (IfNull(a.unread_count, 0) > 0)
     if hidden:
         condition &= a.account.notin(sorted(hidden))
     if teams:

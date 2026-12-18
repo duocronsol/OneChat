@@ -13,3 +13,22 @@ test('bounded file and microphone policy',async()=>{
   await assert.rejects(encodeAttachment({size:MAX_ATTACHMENT_BYTES+1}))
   await assert.rejects(encodeAttachment({size:0}))
 })
+
+test('internal picker accepts arbitrary extensions; preview remains allowlisted',async()=>{
+  const {readFile}=await import('node:fs/promises')
+  const composer=await readFile(new URL('../src/pages/InternalConversations.vue',import.meta.url),'utf8')
+  const preview=await readFile(new URL('../src/components/Inbox/InternalAttachment.vue',import.meta.url),'utf8')
+  assert.match(composer,/ref="fileInput" type="file" class="hidden" @change="chooseFile"/)
+  assert.match(preview,/previewTypes\.has\(props\.attachment\.mime\)/)
+  assert.match(preview,/download\?'application\/octet-stream':r\.mime/)
+})
+
+test('read acknowledgements invalidate pending alert snapshots without invalidating on new internal activity',async()=>{
+  const {readFile}=await import('node:fs/promises')
+  const inbox=await readFile(new URL('../src/data/inbox.js',import.meta.url),'utf8')
+  const notifications=await readFile(new URL('../src/data/notifications.js',import.meta.url),'utf8')
+  assert.match(inbox,/socket\.on\('onechat_internal_read', invalidateInternalAlerts\)/)
+  assert.match(inbox,/socket\.on\('onechat_issue_read', invalidateReplyAlerts\)/)
+  assert.match(notifications,/epoch!==replyEpoch/)
+  assert.match(notifications,/epoch!==internalEpoch/)
+})

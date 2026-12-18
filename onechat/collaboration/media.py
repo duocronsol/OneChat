@@ -29,7 +29,7 @@ def send(thread:str,filename:str,encoded:str,nonce:str,caption="",voice_note=0,r
     if voice_note not in (0,1,False,True,"0","1"):
         frappe.throw(_("Invalid attachment type."))
     try:
-        item=policy.validate(filename,encoded,int(voice_note)==1)
+        item=policy.validate_internal(filename,encoded,int(voice_note)==1)
     except ValueError as exc:
         frappe.throw(str(exc))
     if not isinstance(caption,str):
