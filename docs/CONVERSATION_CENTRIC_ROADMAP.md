@@ -180,3 +180,9 @@ all legacy contact panel capability adapters (including AI/payments and
 provider-qualified outbound calling), migration inventory and historical
 reconciliation, native mobile acceptance, and roadmap P2. Do not certify
 full roadmap completion solely from unit tests/build.
+
+### 2026-12-18 — Internal attachment and personal notification regression
+
+- Internal private attachments use a separate generic download-only path for non-media formats, including Office files and archives; the existing size cap, membership/join fence, filename/encoding validation and strict voice/image previews remain. External provider-specific validators remain unchanged.
+- Repeating customer message sounds require both unread and unanswered status and the current assigned owner, not merely an outstanding reply. Opening/acknowledging an issue stops the recurring chime without clearing the SLA or resolving the conversation. Realtime read events invalidate in-flight browser snapshots. Internal reminders remain member-specific.
+- Existing contact conversations are unlinked legacy/contact-level work items; the inbox labels them accordingly while preserving history. Do not silently migrate or merge historical messages; new managed inbound conversations use specific issue IDs.

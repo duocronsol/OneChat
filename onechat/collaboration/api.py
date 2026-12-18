@@ -219,7 +219,9 @@ def mark_read(thread: str, sequence):
     new=max(member.read_seq or 0,member.joined_seq or 0,seq)
     if new > (member.read_seq or 0):
         frappe.db.set_value(t.MEMBER,member.name,"read_seq",new,update_modified=False)
-        try: frappe.publish_realtime("onechat_internal_activity",{},user=frappe.session.user,after_commit=True)
+        try:
+            frappe.publish_realtime("onechat_internal_activity",{},user=frappe.session.user,after_commit=True)
+            frappe.publish_realtime("onechat_internal_read",{},user=frappe.session.user,after_commit=True)
         except Exception: pass
     return {"sequence":new}
 

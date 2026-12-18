@@ -17,7 +17,7 @@ export const TONES = [
 export const EVENTS = [
   { key: 'internal_messages', label: 'Internal messages', description: 'New direct messages and channel messages outside muted conversations' },
   { key: 'internal_unread_reminders', label: 'Internal unread reminders', description: 'Repeat every 10 seconds while internal messages remain unread' },
-  { key: 'unanswered_messages', label: 'Unanswered message reminders', description: 'Repeat every 10 seconds until the conversation is answered, resolved or snoozed' },
+  { key: 'unanswered_messages', label: 'Unread customer message reminders', description: 'Repeat every 10 seconds for your unread, unanswered messages until read, answered, resolved or snoozed' },
   { key: 'incoming_calls', label: 'Incoming calls', description: 'Repeat the ringtone while a call is waiting for you' },
   {
     key: 'new_chat',
@@ -304,8 +304,8 @@ export function startReplyReminders(onOpen) {
         const count = result.limited ? '100+' : String(rows.length)
         replyPopup = showDesktop({
           key: 'onechat-pending-replies',
-          title: __('Unanswered messages'),
-          body: __('{0} conversation(s) awaiting a reply.').replace('{0}', count),
+          title: __('Unread customer messages'),
+          body: __('{0} of your conversations have unread messages awaiting a reply.').replace('{0}', count),
           persistent: true, repeat: true,
           onOpen: () => onOpen(rows[0].contact, rows[0].issue),
         })
@@ -323,7 +323,8 @@ export function startReplyReminders(onOpen) {
 
 // Site-authorized snapshot, generic alerts only. Do not ring from stale
 // cached thread data. A visible thread marks itself read through its API.
-let internalTimer, internalBusy=false, internalPopup
+let internalTimer, internalBusy=false, internalPopup, internalEpoch=0
+export function invalidateInternalAlerts(){++internalEpoch;internalPopup?.close();internalPopup=undefined}
 let internalPrevious=new Map(), internalInitialized=false
 export function startInternalAlerts(onOpen,enabled){
   if(internalTimer)return
@@ -334,10 +335,11 @@ export function startInternalAlerts(onOpen,enabled){
       internalPopup?.close();internalPopup=undefined;internalPrevious.clear();internalInitialized=false;return
     }
     internalBusy=true
+    const epoch=internalEpoch
     try{
       const result=await call('onechat.collaboration.alerts.pending')
       const rows=result.rows||[]
-      if(!notifications.settings.events.internal_messages||inQuietHours()||!enabled())return
+      if(epoch!==internalEpoch||!notifications.settings.events.internal_messages||inQuietHours()||!enabled())return
       const fresh=rows.some(r=>!internalPrevious.has(r.thread)||internalPrevious.get(r.thread)<r.sequence)
       internalPrevious=new Map(rows.map(r=>[r.thread,r.sequence]))
       const initial=!internalInitialized;internalInitialized=true

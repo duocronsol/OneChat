@@ -22,11 +22,12 @@ import {translate as __} from '@/translation'
 const props=defineProps({thread:String,name:String,attachment:{type:Object,required:true}})
 const url=ref(''),busy=ref(false),error=ref('')
 let generation=0
-const playable=computed(()=>/^(image|audio)\//.test(props.attachment.mime))
+const previewTypes=new Set(['image/png','image/jpeg','image/webp','audio/webm','audio/ogg','audio/wav','audio/mp4','audio/mpeg'])
+const playable=computed(()=>previewTypes.has(props.attachment.mime))
 const sizeLabel=computed(()=>props.attachment.size_bytes>=1048576?(props.attachment.size_bytes/1048576).toFixed(1)+' MiB':Math.ceil(props.attachment.size_bytes/1024)+' KiB')
 function clear(){++generation;if(url.value)URL.revokeObjectURL(url.value);url.value='';busy.value=false;error.value=''}
 async function load(download){
-  if(busy.value)return
+  if(busy.value||(!download&&!playable.value))return
   const g=generation;busy.value=true;error.value=''
   try{
     // Reauthorize on every explicit retrieval, including repeated downloads.

@@ -1,5 +1,4 @@
 export const MAX_ATTACHMENT_BYTES=4*1024*1024
-export const ATTACHMENT_ACCEPT='.pdf,.png,.jpg,.jpeg,.webp,.txt,.csv,.webm,.ogg,.wav,.m4a,.mp3'
 export const RECORDING_LIMIT_SECONDS=60
 export function recordingType(recorder){
   return ['audio/webm;codecs=opus','audio/ogg;codecs=opus','audio/mp4','audio/webm'].find(type=>recorder.isTypeSupported(type))||''

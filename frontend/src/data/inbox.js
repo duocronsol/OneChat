@@ -2,7 +2,7 @@ import { computed, reactive } from 'vue'
 import { FileUploadHandler, call, createResource, dayjs, debounce, toast } from 'frappe-ui'
 import { session } from '@/data/session'
 import { internalInbox, checkInternal, refreshInternalCounts, invalidateInternal } from '@/data/internalInbox'
-import { alertUser, classify, notifications, startNotifications, startTabBadge, startReplyReminders, startInternalAlerts, invalidateReplyAlerts } from '@/data/notifications'
+import { alertUser, classify, notifications, startNotifications, startTabBadge, startReplyReminders, startInternalAlerts, invalidateReplyAlerts, invalidateInternalAlerts } from '@/data/notifications'
 import { subscribeDoctype, useSocket } from '@/data/socket'
 import { mergeRecentMessages } from './realtimeRecovery.js'
 import { errorMessage } from '@/utils/format'
@@ -567,8 +567,9 @@ export function markRead(contact) {
   if (row) row.unread_count = 0
   if (detail) detail.unread_count = 0
 
+  invalidateReplyAlerts()
   call(`${METHOD}mark_read`, { contact })
-    .then(refreshCounts)
+    .then(() => { invalidateReplyAlerts(); refreshCounts() })
     .catch(() => {})
 }
 
@@ -683,6 +684,7 @@ const refreshActivity = debounce(() => {
 function onInbox(data) {
   if (data?.removed) return forget(data.removed)
   if (!data?.contact) return
+  if (data.assigned || (data.contact.assigned_to === session.user.name && Number(data.contact.unread_count) === 0)) invalidateReplyAlerts()
 
   upsertContact(data.contact)
   if (data.message) addMessage(data.contact.name, data.message)
@@ -976,7 +978,9 @@ export function startInbox() {
   socket.on('onechat_access_changed', accessChanged)
   socket.on('onechat_inbox', onInbox)
   socket.on('onechat_internal_activity', refreshInternalCounts)
-  socket.on('onechat_internal_access_changed', () => invalidateInternal(inbox))
+  socket.on('onechat_internal_read', invalidateInternalAlerts)
+  socket.on('onechat_issue_read', invalidateReplyAlerts)
+  socket.on('onechat_internal_access_changed', () => { invalidateInternalAlerts(); invalidateInternal(inbox) })
   checkInternal().then(enabled=>{if(enabled){refreshInternalCounts();const tick=startInternalAlerts(thread=>import('@/router').then(({default:router})=>router.push({name:'InternalConversations',params:{thread}})),()=>internalInbox.enabled);if(tick){socket.on('onechat_internal_message',tick);socket.on('connect',tick)}}})
   socket.on('onechat_voice_incoming', refreshActivity)
   socket.on('onechat_call_activity', refreshActivity)

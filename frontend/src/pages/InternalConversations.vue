@@ -113,7 +113,7 @@
             class="block min-h-[56px] max-h-[180px] w-full resize-none rounded-t-xl border-0 bg-transparent px-3 py-3 text-sm leading-6 text-ink-gray-9 placeholder:text-ink-gray-5 focus:outline-none focus:ring-0 disabled:opacity-60"
             :disabled="sending" @keydown="composerKeydown" @paste="pasteAttachment"/>
           <template #tools>
-              <input v-if="attachmentsEnabled" ref="fileInput" type="file" class="hidden" :accept="ATTACHMENT_ACCEPT" @change="chooseFile"/>
+              <input v-if="attachmentsEnabled" ref="fileInput" type="file" class="hidden" @change="chooseFile"/>
               <Button v-if="attachmentsEnabled" variant="ghost" icon="lucide-paperclip" :label="__('Attach file')" :tooltip="__('Attach file')" :disabled="sending||recorder.recording.value||recorder.requesting.value||!!pendingFile" @click="fileInput?.click()"/>
               <Button v-if="attachmentsEnabled" variant="ghost" icon="lucide-mic" :label="__('Record voice message')" :tooltip="microphoneBusy?__('Microphone is in use by a call'):__('Record voice message')" :disabled="sending||recorder.recording.value||recorder.requesting.value||!!pendingFile||microphoneBusy" @click="recorder.start"/>
               <Button variant="ghost" icon="lucide-message-square-quote" :label="__('Quick replies')" :tooltip="__('Quick replies')" :disabled="sending" @click="openQuickReplies"/>
@@ -270,6 +270,7 @@ import {isConversationSearchShortcut} from '@/utils/conversationSearch'
 import {reconcileRows,sameSnapshot,accessFailure} from '@/utils/stableRefresh'
 import {internalInbox,loadInternal,refreshInternalCounts} from '@/data/internalInbox'
 import {inbox,startInbox,setFilters,setActive} from '@/data/inbox'
+import {invalidateInternalAlerts} from '@/data/notifications'
 import ResponsiveDialog from '@/components/Common/ResponsiveDialog.vue'
 import { useSocket } from '@/data/socket'
 import { useUI } from '@/stores/ui'
@@ -281,7 +282,7 @@ import {readinessLabel} from '@/utils/internalCallReadiness'
 import { useVoiceCall } from '@/composables/useVoiceCall'
 import InternalAttachment from '@/components/Inbox/InternalAttachment.vue'
 import { useInternalRecorder } from '@/composables/useInternalRecorder'
-import { ATTACHMENT_ACCEPT,MAX_ATTACHMENT_BYTES,encodeAttachment } from '@/utils/internalAttachment'
+import { MAX_ATTACHMENT_BYTES,encodeAttachment } from '@/utils/internalAttachment'
 import { mergeActivity, nonce } from '@/utils/internalConversation'
 import {shouldSendOnEnter,composerHeight,clipboardImage} from '@/utils/internalComposer'
 import {canCallAgent,presenceMessage} from '@/utils/callPresence'
@@ -487,8 +488,8 @@ let readRequest=null
 async function markRead(){
   const thread=selected.value, seq=timeline.value.at(-1)?.sequence||0
   if(readRequest||unreadBusy.value||!alive||!detail.value||document.visibilityState!=='visible'||!atBottom()||seq<=marked)return
-  const g=generation;readRequest=rpc('mark_read',{thread,sequence:seq})
-  try {await readRequest;if(g===generation&&thread===selected.value){marked=Math.max(marked,seq);loadInternal(inbox);refreshInternalCounts()}}catch{}finally{readRequest=null}
+  const g=generation;invalidateInternalAlerts();readRequest=rpc('mark_read',{thread,sequence:seq})
+  try {await readRequest;invalidateInternalAlerts();if(g===generation&&thread===selected.value){marked=Math.max(marked,seq);loadInternal(inbox);refreshInternalCounts()}}catch{}finally{readRequest=null}
 }
 async function markUnread(){
   if(unreadBusy.value||!detail.value||sending.value||recorder.recording.value||recorder.requesting.value)return

@@ -272,7 +272,7 @@ Scheduled frequency selectors must require notification_type=Scheduler Event; do
 
 ## Incoming media and unanswered reminders — B34
 
-Store inbound WhatsApp media as private attachments, preserve the incoming message if attachment save/download fails; do not weaken Frappe public-file restrictions. Expose fixed failure diagnostics without raw provider URLs or content. Unanswered reply reminders use persisted account-specific incoming activity and eligible agent/team scope, not unread counters. Repeat every ten seconds while app is open and permission/settings permit, aggregate waiting conversations, stop on qualifying reply/resolution/snooze/reassignment. Never send these reminders to customers. Closed-tab push and capacity certification are separate acceptance gates.
+Store inbound WhatsApp media as private attachments, preserve the incoming message if attachment save/download fails; do not weaken Frappe public-file restrictions. Expose fixed failure diagnostics without raw provider URLs or content. Recurring message sounds use persisted account-specific incoming activity AND unread status in the currently assigned agent’s issue/contact account. Repeat every ten seconds while app is open and permission/settings permit, aggregate only that agent’s unread waiting conversations, stop on read acknowledgement/qualifying reply/resolution/snooze/reassignment. Read acknowledgement stops the sound without clearing SLA or reply clocks (user instruction 2026-12-18). Never send these reminders to customers. Closed-tab push and capacity certification are separate acceptance gates.
 
 ## Bounded inbound media — B35
 
