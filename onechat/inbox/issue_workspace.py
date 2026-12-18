@@ -704,29 +704,101 @@ def set_labels(name: str, labels):
 		frappe.get_doc({"doctype": "OneChat Contact Label", **scope, "idx": idx, "label": label}).db_insert()
 	return {"conversation": store.project(store.read(row.name, frappe.session.user), frappe.session.user)}
 
-@frappe.whitelist(methods=["POST"])
-def customer_context(name: str):
-	"""Ordinary ERP document permissions remain authoritative; never fetch other chat history."""
+# Customer support context deliberately excludes billing, balances, orders,
+# invoices, payments and account records, even for agents with ERP access.
+_CONTEXT_LINK_TYPES = frozenset({"Customer", "Contact", "Lead", "Prospect", "Address", "CRM Lead", "CRM Deal"})
+
+
+def _context_issue(name):
 	user = guard()
 	row = store.read(name, user)
 	if row.issue_access_state != "Verified":
 		store.deny()
+	return user, row
+
+
+@frappe.whitelist(methods=["POST"])
+def customer_context(name: str):
+	"""Explicitly linked, non-financial ERP records under ordinary permissions."""
+	user, row = _context_issue(name)
+	from onechat.integrations import links
+	linked = [
+		{"doctype": item.doctype, "name": item.name}
+		for item in links.of(row.contact)
+		if item.doctype in _CONTEXT_LINK_TYPES and session.can_read(item.doctype, item.name, user=user)
+	]
+	tickets = _customer_context_page(row, "tickets", 0)
+	projects = _customer_context_page(row, "projects", 0)
+	return {"links": linked, "tickets": tickets["rows"], "projects": projects["rows"],
+		"ticket_page": tickets, "project_page": projects}
+
+
+def _customer_context_page(row, section, start, project=None):
 	from onechat import integrations
-	from onechat.integrations import links, helpdesk, projects
-	linked = []
-	for item in links.of(row.contact):
-		if session.can_read(item.doctype, item.name, user=user):
-			linked.append({"doctype": item.doctype, "name": item.name})
-	tickets = []
-	if integrations.find("helpdesk") and session.can_read("HD Ticket") and helpdesk.ready():
+	from onechat.integrations import helpdesk, projects
+
+	def empty(reason):
+		return {"rows": [], "has_more": False, "next_start": 0, "reason": reason}
+
+	if section == "tickets":
+		if not integrations.find("helpdesk") or not helpdesk.ready():
+			return empty("unavailable")
+		if not session.can_read("HD Ticket"):
+			return empty("permission")
 		customers = helpdesk.customer_ids(row.contact)
-		if customers:
-			tickets = frappe.get_list("HD Ticket", filters={"customer": ["in", customers]},
-				fields=["name", "subject", "status", "priority"], order_by="modified desc", limit_page_length=20)
-	projects_found = []
-	if projects.ready() and session.can_read("Project"):
+		if not customers:
+			return empty("unlinked")
+		return projects.page("HD Ticket", {"customer": ["in", customers]},
+			["name", "subject", "status", "priority", "modified"], start)
+	if section == "projects":
+		if not projects.ready():
+			return empty("unavailable")
+		if not session.can_read("Project"):
+			return empty("permission")
 		customers = projects.customers(row.contact)
-		if customers:
-			projects_found = frappe.get_list("Project", filters={"customer": ["in", customers]},
-				fields=["name", "project_name", "status"], order_by="modified desc", limit_page_length=20)
-	return {"links": linked, "tickets": tickets, "projects": projects_found}
+		if not customers:
+			return empty("unlinked")
+		return projects.page("Project", {"customer": ["in", customers]},
+			["name", "project_name", "status", "percent_complete"], start)
+	if section == "tasks":
+		if not projects.ready():
+			return empty("unavailable")
+		if not session.can_read("Task") or not session.can_read("Project"):
+			return empty("permission")
+		if not isinstance(project, str) or not 0 < len(project) <= 140:
+			store.deny()
+		# Revalidate both the document and its explicit customer relationship
+		# on EVERY page, regardless of what the browser previously displayed.
+		projects.scoped_project(row.contact, project)
+		return projects.page("Task", {"project": project},
+			["name", "subject", "status", "priority"], start)
+	store.deny()
+
+
+@frappe.whitelist(methods=["POST"])
+def customer_context_page(name: str, section: str, start: int = 0, project: str | None = None):
+	_, row = _context_issue(name)
+	return _customer_context_page(row, section, start, project)
+
+
+@frappe.whitelist(methods=["POST"])
+def conversation_history(name: str, start: int = 0):
+	"""Only issues the signed-in agent can independently read, same identity."""
+	user, row = _context_issue(name)
+	try:
+		start = max(0, min(5000, int(start)))
+	except (TypeError, ValueError):
+		store.deny()
+	filters = {"contact": row.contact, "whatsapp_account": row.whatsapp_account,
+		"issue_access_state": "Verified", "name": ["!=", row.name]}
+	if not session.is_admin(user):
+		filters["assigned_to"] = user
+	items = frappe.get_all(store.ISSUE, filters=filters, fields=store.FIELDS,
+		order_by="opened_at desc,name desc", limit_start=start, limit_page_length=21)
+	return {"rows": [
+		{"name": item.name, "subject": item.subject, "status": item.status,
+			"opened_at": item.opened_at, "resolved_at": item.resolved_at,
+			"linked": item.name in (row.previous_conversation, row.related_conversation)
+			or row.name in (item.previous_conversation, item.related_conversation)}
+		for item in items[:20] if store.allowed(item, user)],
+		"has_more": len(items) > 20, "next_start": start + 20}
