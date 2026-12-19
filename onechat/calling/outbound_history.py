@@ -16,11 +16,11 @@ STAGES={"permission","dispatch_preflight","provider_unknown","provider_identity_
         "remote_answer","expired_or_disabled","lease_expired","access_revoked","media_lost","agent_ended","hold_unconfirmed","resume_unconfirmed","held_source_unavailable","attended_access_revoked"}
 
 def history_fields():
-    return FIELDS + (["transfer_count"] if frappe.db.has_column(DOCTYPE,"transfer_count") else [])
+    return FIELDS + (["issue_conversation"] if frappe.db.has_column(DOCTYPE,"issue_conversation") else []) + (["transfer_count"] if frappe.db.has_column(DOCTYPE,"transfer_count") else [])
 
 def visible(row,user=None):
     user=user or frappe.session.user
-    return bool(row.contact and accounts.can_use(row.account,user)
+    return bool(not getattr(row,"issue_conversation",None) and row.contact and accounts.can_use(row.account,user)
         and visibility.can_see(row.contact,user) and can_read("OneChat Contact",row.contact,user)
         and (row.status in TERMINAL or row.agent==user))
 
@@ -43,6 +43,7 @@ def project(row):
 def rows(contact,hidden=(),limit=100):
     if not ready():return []
     filters={"contact":contact}
+    if frappe.db.has_column(DOCTYPE,"issue_conversation"):filters["issue_conversation"]=["is","not set"]
     if hidden:filters["account"]=["not in",sorted(hidden)]
     out=[]
     for states in (PUBLIC_ACTIVE,TERMINAL):
@@ -79,6 +80,7 @@ def history(contact=None,days=7,start=0,status=None):
     if not ready():return {"rows":[],"summary":summarize([]),"next_start":start+PAGE,"has_more":False}
     filters={"creation":[">=",add_to_date(now_datetime(),days=-min(90,max(1,cint(days))))],
         "status":status or ["in",list(TERMINAL)]}
+    if frappe.db.has_column(DOCTYPE,"issue_conversation"):filters["issue_conversation"]=["is","not set"]
     if contact:filters["contact"]=contact
     hidden=set(numbers.hidden())
     if hidden:filters["account"]=["not in",sorted(hidden)]

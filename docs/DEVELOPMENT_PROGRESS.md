@@ -519,3 +519,22 @@ The remaining release gates in the roadmap must be verified before rollout.
   metric; reading a different assignee's issue was rejected. No record
   mutations or WhatsApp provider actions were performed. Authenticated
   browser visual acceptance remains separate.
+
+## Shared contact/issue toolbar — 2026-12-20
+
+- Central ordered toolbar and status control; existing labels, follow-up,
+  outbound calling, search, custom actions, Assistant icon and flow actions.
+  Issue-only related/new/split, notes and calls are independent of the graphical
+  sidebar; split uses inline selection rather than a blocking dialog.
+- Issue outbound attempts carry an explicit additive issue link and recheck
+  owner, account, customer and status at reservation/dispatch. Permission
+  requests and callbacks are scoped to the selected issue. Legacy call-history
+  readers exclude issue attempts. Callback target remains the assigned agent;
+  legacy arbitrary contact routes are not a safe issue fallback.
+- Assistant uses the configured provider on explicit request with only 30
+  authorized recent issue messages, no contact-wide tools or history; allows
+  reply drafts, no automatic sends. No billing/ERP tools are enabled in this
+  issue assistant.
+- Tests and deployment evidence recorded separately after verification.
+
+Verification: 133 frontend tests passing; 73 targeted backend tests passing in the Portal Frappe environment with rollback. Read-only Portal smoke check confirmed scoped call options/history and denial for a non-owner. The sampled owner lacked outbound eligibility under current account/registration configuration.

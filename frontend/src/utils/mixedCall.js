@@ -28,7 +28,7 @@ export function createMixedCall({ref,inbound,outbound}){
     &&inbound.state?.value==='connected'&&!inbound.background.value&&!inbound.busy.value&&!inbound.holdBlocked?.value
     &&!outbound.active.value&&!outbound.busy.value&&!outbound.commanding.value&&!switching.value)
  }
- async function holdAndDial(contact,permission){
+ async function holdAndDial(contact,permission,issue=null){
   if(!canHoldDial(contact,permission))return false
   const source=inbound.active.value.name
   switching.value=true;error.value=''
@@ -38,7 +38,7 @@ export function createMixedCall({ref,inbound,outbound}){
    const held=inbound.heldSource()
    if(!held||held.name!==source||held.account!==permission.account||held.contact===contact)
      throw Error('Incoming call is no longer available.')
-   if(!await outbound.start(contact,held))
+   if(!await (issue?outbound.start(contact,held,issue):outbound.start(contact,held)))
      throw Error('Outgoing call could not be started. Resume the held call explicitly.')
    return true
   }catch(e){error.value=e?.message||'Outgoing call could not be connected.';throw e}

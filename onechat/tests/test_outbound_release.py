@@ -48,10 +48,10 @@ class TestOutboundRelease(unittest.TestCase):
     def test_confirmation_and_provider_eligibility_required(self):
         from onechat.calling import outbound_preflight as preflight
         with patch.object(p,"scope") as scope:
-            with self.assertRaises(PermissionError):p.send("contact","Call you?","NO")
+            with self.assertRaises(frappe.PermissionError):p.send("contact","Call you?","NO")
             scope.assert_not_called()
         with patch.object(p,"scope",return_value=(SimpleNamespace(name="account",phone_id="123"),"15550001234")),patch.object(preflight,"check",return_value={"can_request":True,"can_call":True}),patch.object(frappe,"cache") as cache:
-            with self.assertRaises(PermissionError):p.send("contact","Call you?","SEND")
+            with self.assertRaises(frappe.PermissionError):p.send("contact","Call you?","SEND")
             cache.assert_not_called()
 
     def test_permission_request_cooldown_across_agents(self):

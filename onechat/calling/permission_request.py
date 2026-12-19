@@ -21,7 +21,7 @@ def payload(body):
 def deny():
     frappe.throw(_("Call permission request is unavailable."),frappe.PermissionError)
 
-def scope(contact_name):
+def scope(contact_name,*,issue=None):
     from onechat.calling import outbound_attempts as outbound,outbound_preflight as preflight
     from onechat.inbox import contact_accounts
     from onechat.workspace import numbers
@@ -30,7 +30,8 @@ def scope(contact_name):
     if not isinstance(contact_name,str) or not 0<len(contact_name)<=140:deny()
     account_name=frappe.db.get_value("OneChat Contact",contact_name,"whatsapp_account")
     if not outbound.enabled(account_name) or account_name in numbers.hidden():deny()
-    account,number=preflight.scope(account_name,contact_name)
+    account,number=preflight.issue_scope(issue,contact_name) if issue else preflight.scope(account_name,contact_name)
+    if account.name!=account_name:deny()
     require("OneChat Message","create")
     # Unlike the legacy reply-window helper, missing window evidence is
     # not treated as an open service window.
@@ -42,9 +43,9 @@ def scope(contact_name):
 def key(account,number):
     return "onechat:call-permission-send:"+hashlib.sha256((str(account.phone_id)+"\n"+number).encode()).hexdigest()
 
-def request_available(contact_name):
+def request_available(contact_name,*,issue=None):
     try:
-        account,number=scope(contact_name)
+        account,number=scope(contact_name,issue=issue)
         cache=frappe.cache()
         return not cache.exists(key(account,number))
     except Exception:return False
@@ -52,24 +53,32 @@ def request_available(contact_name):
 def validate_message(doc):
     # Only the dedicated endpoint can construct this message. Revalidate
     # destination and current permissions at the normal message hook.
-    if not doc.flags.onechat_permission_request or doc.type!="Outgoing" or doc.reference_doctype!="OneChat Contact":deny()
+    if not doc.flags.onechat_permission_request or doc.type!="Outgoing":deny()
+    issue=doc.get("issue_conversation")
+    if issue:
+        if (not doc.flags.onechat_issue_writer or doc.reference_doctype!="OneChat Conversation"
+                or doc.reference_name!=issue or doc.issue_route_state!="Linked"):deny()
+        contact=doc.whatsapp_contact
+    else:
+        if doc.reference_doctype!="OneChat Contact":deny()
+        contact=doc.reference_name
     if frappe.flags.onechat_permission_request_scope!=(frappe.session.user,doc.reference_name,doc.whatsapp_account,doc.to):deny()
-    account,number=scope(doc.reference_name)
+    account,number=scope(contact,issue=issue)
     if doc.whatsapp_account!=account.name or doc.to!=number or doc.content_type!="interactive":deny()
     return payload(doc.message)
 
 @frappe.whitelist(methods=["POST"])
-def send(contact_name,body,confirm):
+def send(contact_name,body,confirm,issue=None):
     from onechat.calling import outbound_preflight as preflight
     if confirm!="SEND":deny()
     body=payload(body)["body"]["text"]
-    account,number=scope(contact_name)
+    account,number=scope(contact_name,issue=issue)
     # Fresh provider authority; a permission panel's stale response is
     # never sufficient. No request if calling is already permitted.
-    permission=preflight.check(account.name,contact_name)
+    permission=preflight.check(account.name,contact_name,issue=issue)
     if permission.get("can_request") is not True or permission.get("can_call") is True:deny()
     # Recheck the exact destination after the provider read.
-    current,current_number=scope(contact_name)
+    current,current_number=scope(contact_name,issue=issue)
     if current.name!=account.name or str(current.phone_id)!=str(account.phone_id) or current_number!=number:deny()
     cache=frappe.cache()
     if not cache.set(cache.make_key(key(current,number)),"1",ex=COOLDOWN,nx=True):
@@ -79,17 +88,30 @@ def send(contact_name,body,confirm):
         "source":"Agent","content_type":"interactive","whatsapp_account":current.name,"to":number,
         "reference_doctype":"OneChat Contact","reference_name":contact_name,
         "message":body,"buttons":frappe.as_json({"type":TYPE})})
+    if issue:
+        from onechat.inbox import issue_store as store
+        store.lock_contact(contact_name,current.name)
+        current,current_number=scope(contact_name,issue=issue)
+        doc.update({"whatsapp_contact":contact_name,"reference_doctype":store.ISSUE,"reference_name":issue,
+            "issue_conversation":issue,"issue_route_state":"Linked"})
+        doc.flags.onechat_issue_writer=True
     doc.flags.onechat_permission_request=True
     previous=frappe.flags.onechat_permission_request_scope
-    frappe.flags.onechat_permission_request_scope=(frappe.session.user,contact_name,current.name,number)
+    frappe.flags.onechat_permission_request_scope=(frappe.session.user,issue or contact_name,current.name,number)
     try:
-        doc.insert()
+        doc.insert(ignore_permissions=bool(issue))
         if not doc.message_id or doc.status!="Success":return {"status":"unknown"}
     except Exception:
         # Roll back partial message insertion but never remove the claim.
         frappe.db.rollback()
         return {"status":"unknown"}
     finally:frappe.flags.onechat_permission_request_scope=previous
+    if issue:
+        from onechat.automation import engine
+        from onechat.inbox import issue_store as store
+        engine.stop_for_issue_agent(issue)
+        frappe.db.set_value(store.ISSUE,issue,{"issue_last_message_at":doc.creation,
+            "agent_replies":int(frappe.db.get_value(store.ISSUE,issue,"agent_replies") or 0)+1},update_modified=False)
     return {"status":"sent","reference":doc.name}
 
 def is_reply(message):

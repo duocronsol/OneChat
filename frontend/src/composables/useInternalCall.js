@@ -388,7 +388,7 @@ function create(isSecondary=false){
   function canHoldAnswer(row){return !!(row?.can_hold_internal_answer&&canPair())}
   function holdAndAnswer(row){return canHoldAnswer(row)?holdForPair(source=>external.answerAfterInternal(row,source)):false}
   function canHoldDial(permission){return !!(permission?.internal_pair_ready&&permission.can_call&&permission.outbound_ready&&canPair())}
-  function holdAndDial(contact,permission){return canHoldDial(permission)?holdForPair(source=>outbound.start(contact,source)):false}
+  function holdAndDial(contact,permission,issue=null){return canHoldDial(permission)?holdForPair(source=>issue?outbound.start(contact,source,issue):outbound.start(contact,source)):false}
   function pairedExternal(){
     if(external.active.value&&!external.background.value&&!outbound.active.value)return external
     if(outbound.active.value&&!external.active.value)return outbound

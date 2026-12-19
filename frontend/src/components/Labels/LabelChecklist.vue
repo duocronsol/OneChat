@@ -23,7 +23,7 @@
           :aria-selected="selected.includes(row.name)"
           class="flex w-full items-center rounded-3 text-left text-ink-gray-8 focus-visible:focus-ring"
           :class="large ? 'h-11 gap-3 px-2 text-base active:bg-surface-gray-2' : 'gap-2 px-2 py-1.5 text-sm hover:bg-surface-gray-2'"
-          @click="toggle(row.name)"
+          :disabled="busy" @click="toggle(row.name)"
         >
           <span
             class="shrink-0 rounded-full"
@@ -52,18 +52,21 @@
 <script setup>
 import TruncatedText from '@/components/Common/TruncatedText.vue'
 import { computed, onMounted, ref } from 'vue'
-import { FormControl, ScrollArea, toast } from 'frappe-ui'
+import { FormControl, ScrollArea, toast, call } from 'frappe-ui'
 import { LABEL_DOTS, labels, setLabels } from '@/data/inbox'
 import { session } from '@/data/session'
 import { errorMessage } from '@/utils/format'
 import { translate as __ } from '@/translation'
 
 const props = defineProps({
-  contact: { type: String, required: true },
+  contact: { type: String, default: '' },
+  issue: { type: String, default: '' },
   modelValue: { type: Array, default: () => [] },
   large: { type: Boolean, default: false },
 })
 
+const emit = defineEmits(['completed'])
+const busy = ref(false)
 const query = ref('')
 
 const selected = computed(() => props.modelValue || [])
@@ -77,13 +80,16 @@ const filtered = computed(() => {
 })
 
 async function toggle(name) {
+  if (busy.value) return
   const next = selected.value.includes(name) ? selected.value.filter((value) => value !== name) : [...selected.value, name]
 
+  busy.value = true
   try {
-    await setLabels(props.contact, next)
+    if (props.issue) emit('completed', await call('onechat.inbox.issue_workspace.set_labels', { name:props.issue, labels:next }))
+    else await setLabels(props.contact, next)
   } catch (error) {
     toast.error(errorMessage(error))
-  }
+  } finally { busy.value = false }
 }
 
 onMounted(() => labels.reload())
