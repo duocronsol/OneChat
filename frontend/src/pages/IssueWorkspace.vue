@@ -112,7 +112,7 @@
             </button>
           </nav>
           <div class="min-h-0 flex-1 space-y-3 overflow-y-auto p-3">
-          <IssueCustomerContext v-if="panelMode === 'context'" :key="selected" :issue="selected" :detail="detail" :revision="contextRevision" />
+          <IssueCustomerContext v-if="panelMode === 'context'" :key="selected" :issue="selected" :detail="detail" :revision="contextRevision" @history="openPanel('history')" />
           <IssueHistoryPanel v-else-if="panelMode === 'history'" :key="selected" :issue="selected" :revision="contextRevision" @select="select" />
           <template v-else>
           <Button v-if="panelMode" variant="ghost" icon="lucide-arrow-left" :label="__('Back to details')" @click="openPanel('')" />

@@ -487,3 +487,35 @@ The remaining release gates in the roadmap must be verified before rollout.
   the Frappe environment. No provider send or live database change was
   made by those tests. Real-agent visual acceptance and actual deployment
   are separate from these results.
+
+## 2026-12-20 — Visual issue customer overview
+
+- Added responsive metric cards for visible conversations, Helpdesk tickets,
+  projects and tasks; click cards to drill into history or matching records.
+  Status distributions support configured/custom statuses; project progress
+  and project task summaries remain interactive, with a compact timeline
+  for historical conversations. Recent record previews expand to all pages.
+- Counts aggregate all permission-filtered records under the same customer
+  filters used by the existing list APIs, not the 20-row preview. Only
+  verified same-contact/account issues readable by the agent (or permitted
+  supervisor) contribute to conversation summaries. Per-project task
+  requests revalidate the project document and relationship. Global task
+  summary is omitted for more than 200 readable-list projects, with per-
+  project summaries available to bound the document-permission scan.
+- No billing/accounting data or unrestricted legacy contact engagement
+  scores. Optional integration summaries are hidden when inaccessible;
+  direct list actions remain separately permission checked.
+- Local: 5 focused frontend tests passed, Python compilation passed. Real
+  Frappe v16 query preflight confirmed the permission-aware grouped count
+  API supports configured statuses. Candidate production build, broader tests,
+  deployment and authenticated visual acceptance require separate evidence.
+
+- Candidate 3640adf: all 131 frontend tests, 18 focused Python parity/
+  permission tests, and production Vite/PWA build passed in a detached
+  Pilot worktree. Real read-only Portal checks compared complete summary
+  counts against permission-filtered lists (including a customer with 44
+  accessible tickets, one project, four tasks, and three visible issues).
+  A non-supervisor's owned issue returned only its permitted conversation
+  metric; reading a different assignee's issue was rejected. No record
+  mutations or WhatsApp provider actions were performed. Authenticated
+  browser visual acceptance remains separate.
