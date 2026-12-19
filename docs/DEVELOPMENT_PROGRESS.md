@@ -509,3 +509,13 @@ The remaining release gates in the roadmap must be verified before rollout.
   Frappe v16 query preflight confirmed the permission-aware grouped count
   API supports configured statuses. Candidate production build, broader tests,
   deployment and authenticated visual acceptance require separate evidence.
+
+- Candidate 3640adf: all 131 frontend tests, 18 focused Python parity/
+  permission tests, and production Vite/PWA build passed in a detached
+  Pilot worktree. Real read-only Portal checks compared complete summary
+  counts against permission-filtered lists (including a customer with 44
+  accessible tickets, one project, four tasks, and three visible issues).
+  A non-supervisor's owned issue returned only its permitted conversation
+  metric; reading a different assignee's issue was rejected. No record
+  mutations or WhatsApp provider actions were performed. Authenticated
+  browser visual acceptance remains separate.
