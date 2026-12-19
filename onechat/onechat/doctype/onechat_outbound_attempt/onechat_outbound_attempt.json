@@ -10,6 +10,7 @@
   "agent",
   "account",
   "contact",
+  "issue_conversation",
   "phone_id",
   "destination",
   "device_digest",
@@ -69,6 +70,16 @@
    "no_copy": 1,
    "options": "OneChat Contact",
    "reqd": 1,
+   "search_index": 1
+  },
+  {
+   "fieldname": "issue_conversation",
+   "fieldtype": "Link",
+   "label": "Issue conversation",
+   "options": "OneChat Conversation",
+   "hidden": 1,
+   "read_only": 1,
+   "no_copy": 1,
    "search_index": 1
   },
   {

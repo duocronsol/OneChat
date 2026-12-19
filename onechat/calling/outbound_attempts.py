@@ -51,7 +51,14 @@ def public(doc,media_ready=False):
         "connected_at":doc.connected_at,"failure_stage":doc.failure_stage,"media_ready":bool(media_ready)}
     from onechat.calling.route_access import chat_access
     result["conversation_access"]=chat_access(doc,frappe.session.user)
-    if not result["conversation_access"]:result["contact"]=None
+    if getattr(doc,"issue_conversation",None):
+        from onechat.inbox import issue_store as store
+        row=frappe.db.get_value(store.ISSUE,doc.issue_conversation,store.FIELDS,as_dict=True)
+        if row and (row.contact,row.whatsapp_account)==(doc.contact,doc.account) and store.allowed(row,frappe.session.user):
+            result["issue"]=row.name
+        # Existing global call controls must not link to a legacy contact thread.
+        result["conversation_access"]=False
+    if not result["conversation_access"] and not result.get("issue"):result["contact"]=None
     if doc.status in ("Connected","Held"):
         from onechat.calling import outbound_attended as transfer
         result["attended_phase"]=getattr(doc,"attended_phase",None)
@@ -76,7 +83,7 @@ def live_destination(doc,user):
     from onechat.calling.route_access import destination_allowed
     if not enabled(doc.account) or not destination_allowed(doc,user):deny()
     account,number=preflight.destination_scope(doc.account,doc.contact)
-    if str(account.phone_id)!=doc.phone_id or number!=doc.destination:deny()
+    if account.name!=doc.account or str(account.phone_id)!=doc.phone_id or number!=doc.destination:deny()
     return account
 
 
@@ -84,8 +91,9 @@ def check_scope(doc):
     if not enabled(doc.account):deny()
     if accepted_route(doc) and doc.agent==frappe.session.user:
         return live_destination(doc,doc.agent)
-    account,number=preflight.scope(doc.account,doc.contact)
-    if str(account.phone_id)!=doc.phone_id or number!=doc.destination:deny()
+    issue=getattr(doc,"issue_conversation",None)
+    account,number=preflight.issue_scope(issue,doc.contact) if issue else preflight.scope(doc.account,doc.contact)
+    if account.name!=doc.account or str(account.phone_id)!=doc.phone_id or number!=doc.destination:deny()
     return account
 
 def close_local(doc):
@@ -111,7 +119,7 @@ def begin_close(doc,stage=None):
     enqueue_cleanup(doc)
 
 @frappe.whitelist(methods=["POST"])
-def reserve(contact_name,attempt_key,token,held_inbound=None,held_internal=None):
+def reserve(contact_name,attempt_key,token,held_inbound=None,held_internal=None,issue=None):
     from onechat.workspace.session import require_app_user
     require_app_user()
     if not ready() or not isinstance(attempt_key,str) or not KEY.fullmatch(attempt_key) or not isinstance(contact_name,str) or not 0<len(contact_name)<=140:deny()
@@ -120,13 +128,15 @@ def reserve(contact_name,attempt_key,token,held_inbound=None,held_internal=None)
     try:digest=device.claim_digest(token)
     except ValueError:deny()
     user=frappe.session.user
+    if issue and not frappe.db.has_column(DOCTYPE,"issue_conversation"):deny()
     account_name=frappe.db.get_value("OneChat Contact",contact_name,"whatsapp_account")
     if not enabled(account_name) or not capabilities():deny()
-    account,number=preflight.scope(account_name,contact_name)
+    account,number=preflight.issue_scope(issue,contact_name) if issue else preflight.scope(account_name,contact_name)
+    if account.name!=account_name:deny()
     reservations.lock_user(user)
     old=lock(attempt_key)
     if old:
-        if old.agent!=user or old.contact!=contact_name or not device.matches(old.device_digest,token) or (getattr(old,"held_inbound",None) or None)!=held_inbound or (getattr(old,"held_internal",None) or None)!=held_internal:deny()
+        if old.agent!=user or old.contact!=contact_name or (getattr(old,"issue_conversation",None) or None)!=(issue or None) or not device.matches(old.device_digest,token) or (getattr(old,"held_inbound",None) or None)!=held_inbound or (getattr(old,"held_internal",None) or None)!=held_internal:deny()
         return public(old)
     if not reservations.available_agent(user):deny()
     from onechat.calling import mixed_switch
@@ -139,7 +149,8 @@ def reserve(contact_name,attempt_key,token,held_inbound=None,held_internal=None)
     # One attempt to a contact at a time, even across agents. Serialize
     # duplicate destinations via contact row; different contacts remain parallel.
     frappe.db.sql("select name from `tabOneChat Contact` where name=%s for update",(contact_name,))
-    account,number=preflight.scope(account_name,contact_name)
+    account,number=preflight.issue_scope(issue,contact_name) if issue else preflight.scope(account_name,contact_name)
+    if account.name!=account_name:deny()
     if held_inbound:
         mixed_switch.verify_reverse(user,held_inbound,account.name,str(account.phone_id),contact_name,digest)
     if held_internal:outbound_admission(user,held_internal,account.name,digest)
@@ -147,6 +158,7 @@ def reserve(contact_name,attempt_key,token,held_inbound=None,held_internal=None)
         frappe.throw(_("This contact already has an outbound call in progress."))
     doc=frappe.get_doc({"doctype":DOCTYPE,"attempt_key":attempt_key,"agent":user,"account":account_name,
         "contact":contact_name,"phone_id":str(account.phone_id),"destination":number,"device_digest":digest,"status":"Reserved","deadline":add_to_date(now_datetime(),seconds=45)})
+    if issue:doc.issue_conversation=issue
     if held_inbound:doc.held_inbound=held_inbound
     if held_internal:doc.held_internal=held_internal
     doc.insert(ignore_permissions=True)
@@ -226,7 +238,7 @@ def dispatch(name):
         account=check_scope(doc)
         if not reverse_valid(doc):
             finalize(doc,"Failed","held_source_unavailable");return
-        if not preflight.check(doc.account,doc.contact).get("can_call"):
+        if not preflight.check(doc.account,doc.contact,issue=getattr(doc,"issue_conversation",None)).get("can_call"):
             finalize(doc,"Failed","permission");return
         status=media(doc,"status")
         if status.get("agent")!="connected" or status.get("held") is not True:raise SignalError("Agent media unavailable.")

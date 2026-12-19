@@ -21,22 +21,14 @@
         </p>
       </template>
       <template #actions>
-      <OutboundPermission v-if="contact.channel==='WhatsApp'" :contact="contactName" :title="title" compact />
-      <ConversationSearchButton compact :active="searching" @toggle="toggleSearch"/>
-      <ConversationActions :contact="contactName" @completed="loadDetails(contactName)" />
-      <FollowUpMenu :contact="{ ...contact, name: contactName }" size="lg" icon-class="size-[1.05rem]" />
-      <Dropdown :options="statusMenu" align="end">
-        <Button
-          variant="ghost"
-          size="lg"
-          :icon="STATUS_LOOK[status].icon"
-          :label="__('Status: {0}').format(__(status))"
-          :loading="statusBusy"
-        />
-      </Dropdown>
-      <Dropdown :options="phoneMenu" align="end">
-        <Button variant="ghost" size="lg" icon="lucide-ellipsis-vertical" :label="__('More actions')" />
-      </Dropdown>
+        <ConversationToolbar>
+          <template #calling><OutboundPermission v-if="contact.channel==='WhatsApp'" :contact="contactName" :title="title" compact /></template>
+          <template #search><ConversationSearchButton compact :active="searching" @toggle="toggleSearch"/></template>
+          <template #actions><ConversationActions :contact="contactName" @completed="loadDetails(contactName)" /></template>
+          <template #followup><FollowUpMenu :contact="{ ...contact, name: contactName }" size="lg" icon-class="size-[1.05rem]" /></template>
+          <template #status><ConversationStatusButton :options="statusMenu" :status="status" :busy="statusBusy" compact /></template>
+          <template #more><Dropdown :options="phoneMenu" align="end"><Button variant="ghost" size="lg" icon="lucide-ellipsis-vertical" :label="__('More actions')" /></Dropdown></template>
+        </ConversationToolbar>
       </template>
     </ConversationHeaderFrame>
 
@@ -89,7 +81,9 @@
         </p>
       </template>
       <template #actions>
-      <Tooltip v-if="present.length" :text="presentTooltip">
+        <ConversationToolbar>
+          <template #presence>
+            <Tooltip v-if="present.length" :text="presentTooltip">
         <div class="mr-1 flex shrink-0 items-center -space-x-1.5" :aria-label="presentTooltip">
           <span v-for="person in present.slice(0, 3)" :key="person.user" class="relative rounded-full ring-2 ring-surface-base">
             <Avatar :image="person.image" :label="person.name" size="sm" />
@@ -108,9 +102,15 @@
           </span>
         </div>
       </Tooltip>
-      <OutboundPermission v-if="contact.channel==='WhatsApp'" :contact="contactName" :title="title" />
-      <ConversationSearchButton :active="searching" @toggle="toggleSearch"/>
-      <Button
+          </template>
+          <template #calling>
+            <OutboundPermission v-if="contact.channel==='WhatsApp'" :contact="contactName" :title="title" />
+          </template>
+          <template #search>
+            <ConversationSearchButton :active="searching" @toggle="toggleSearch"/>
+          </template>
+          <template #activity>
+            <Button
         v-if="isAdmin"
         variant="ghost"
         icon="lucide-history"
@@ -119,10 +119,18 @@
         :class="{ 'bg-surface-gray-3': showActivity }"
         @click="showActivity = !showActivity"
       />
-      <ConversationActions :contact="contactName" @completed="loadDetails(contactName)" />
-      <FollowUpMenu :contact="{ ...contact, name: contactName }" />
-      <LabelPicker :contact="contactName" :model-value="contact.labels || []" />
-      <Button
+          </template>
+          <template #actions>
+            <ConversationActions :contact="contactName" @completed="loadDetails(contactName)" />
+          </template>
+          <template #followup>
+            <FollowUpMenu :contact="{ ...contact, name: contactName }" />
+          </template>
+          <template #labels>
+            <LabelPicker :contact="contactName" :model-value="contact.labels || []" />
+          </template>
+          <template #assistant>
+            <Button
         v-if="assistantOn"
         variant="ghost"
         :label="__('Assistant')"
@@ -134,21 +142,17 @@
           <AssistantIcon class="size-4.5" still />
         </template>
       </Button>
-      <Dropdown v-if="!embedded" :options="flowMenu" align="end">
+          </template>
+          <template #flow>
+            <Dropdown v-if="!embedded" :options="flowMenu" align="end">
         <Button variant="ghost" icon="lucide-workflow" :label="__('Start flow')" :tooltip="__('Start flow')" :loading="flowLoading||botBusy" @click="refreshFlowChoices" />
       </Dropdown>
-      <Dropdown :options="statusMenu" align="end">
-        <Button
-          variant="subtle"
-          :theme="STATUS_LOOK[status].theme"
-          :icon-left="STATUS_LOOK[status].icon"
-          icon-right="lucide-chevron-down"
-          :label="__(status)"
-          :tooltip="__('Change status (Alt+R to resolve or reopen)')"
-          :loading="statusBusy"
-        />
-      </Dropdown>
-      <Button
+          </template>
+          <template #status>
+            <ConversationStatusButton :options="statusMenu" :status="status" :busy="statusBusy" :tooltip="__('Change status (Alt+R to resolve or reopen)')" />
+          </template>
+          <template #details>
+            <Button
         variant="ghost"
         :icon="panelOpen ? 'lucide-panel-right-close' : 'lucide-panel-right-open'"
         :tooltip="__('Contact details')"
@@ -156,6 +160,8 @@
         :class="{ 'bg-surface-gray-3': panelOpen }"
         @click="emit('details')"
       />
+          </template>
+        </ConversationToolbar>
       </template>
     </ConversationHeaderFrame>
 
@@ -452,6 +458,8 @@ import Composer from './Composer.vue'
 import ConversationHeaderFrame from './ConversationHeaderFrame.vue'
 import ConversationSearchButton from './ConversationSearchButton.vue'
 import OutboundPermission from './OutboundPermission.vue'
+import ConversationToolbar from './ConversationToolbar.vue'
+import ConversationStatusButton from './ConversationStatusButton.vue'
 import {isConversationSearchShortcut} from '@/utils/conversationSearch'
 import DaySeparator from './DaySeparator.vue'
 import MessageBubble from './MessageBubble.vue'
@@ -552,12 +560,6 @@ const assignee = computed(() => {
 })
 
 const status = computed(() => statusOf(contact.value))
-
-const STATUS_LOOK = {
-  Open: { icon: 'lucide-circle-dot', theme: 'gray' },
-  Pending: { icon: 'lucide-clock', theme: 'gray' },
-  Resolved: { icon: 'lucide-circle-check', theme: 'green' },
-}
 
 const rules = ref({ require_reason: false, reasons: [], when_waiting: 'Allow', only_owner: false, is_admin: false })
 const resolving = ref(false)

@@ -419,3 +419,15 @@ all pages (not preview counts); omit unavailable/restricted metrics instead
 of presenting false zeroes. Never expose contact-wide engagement scores or
 financial/accounting indicators in the issue sidebar. Revalidate on selection,
 refresh and permission invalidation and discard stale responses.
+
+## Shared conversation toolbar — user direction 2026-12-20
+
+Contact and issue conversations share one ordered toolbar, native status control,
+labels, follow-up menu, calling dialog and action control. The selected issue
+adapter must enforce exact issue identity and current owner for writes; contact-
+wide history, messages, financial data and legacy assistant tools are forbidden
+fallbacks. Preserve the customer dashboard and historical tabs when opening toolbar
+dialogs or menus; split mode is inline with the messages. Compact overflow must
+retain the same capabilities. Resolved issues remain terminal. Any provider or
+permission restrictions must be explicit rather than silently routing to another
+conversation. Test both toolbar types and all permission boundaries before release.

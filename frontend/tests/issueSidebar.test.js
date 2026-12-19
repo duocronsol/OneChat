@@ -1,16 +1,43 @@
 import { readFileSync } from 'node:fs'
 import assert from 'node:assert/strict'
 import test from 'node:test'
-const read = (path) => readFileSync(new URL(path, import.meta.url), 'utf8')
-test('issue workspace retains all actions and exposes separate agent-only customer/history tabs', () => {
-  const workspace = read('../src/pages/IssueWorkspace.vue')
-  for (const action of ['labels','activity','notes','flows','invite','calls','related','new_conversation','split','resolve','snooze'])
-    assert.ok(workspace.includes("'" + action + "'"), action)
-  assert.ok(workspace.includes('<IssueCustomerContext'))
-  assert.ok(workspace.includes('<IssueHistoryPanel'))
-  assert.ok(workspace.includes('@select="select"'))
-  assert.ok(workspace.includes('v-if="detail && showDetails && !reviewMode"'))
-  assert.ok(workspace.includes('const props = defineProps({ compact: Boolean })'))
+const read = path => readFileSync(new URL(path, import.meta.url), 'utf8')
+test('contact and issue share one ordered toolbar and native controls', () => {
+  const issue = read('../src/pages/IssueWorkspace.vue')
+  const contact = read('../src/components/Inbox/Thread.vue')
+  const toolbar = read('../src/components/Inbox/ConversationToolbar.vue')
+  const slots=[...toolbar.matchAll(/<slot name="([^"]+)"/g)].map(m=>m[1])
+  assert.deepEqual(slots,['presence','calling','search','activity','actions','followup','labels','assistant','flow','status','more','details','refresh'])
+  for (const source of [issue,contact]) {
+    for (const control of ['ConversationToolbar','ConversationStatusButton','OutboundPermission','FollowUpMenu','ConversationActions','ConversationSearchButton','LabelPicker'])
+      assert.ok(source.includes('<'+control),control)
+  }
+  assert.ok(issue.includes(':issue="selected"'))
+})
+test('toolbar actions do not replace customer or history sidebar', () => {
+  const issue = read('../src/pages/IssueWorkspace.vue')
+  const sidebar = issue.slice(issue.indexOf('<aside v-if="detail && showDetails'),issue.indexOf('</aside>'))
+  for(const control of ['IssueCustomerContext','IssueHistoryPanel'])assert.ok(sidebar.includes('<'+control))
+  for(const mode of ['related','new_conversation','flows','notes','calls','resolve','split']){
+    assert.ok(issue.includes("actionMode === '"+mode+"'"), mode)
+    assert.ok(!sidebar.includes("actionMode === '"+mode+"'"),mode)
+  }
+  assert.ok(issue.includes('v-model:open="actionOpen"'))
+  assert.ok(issue.includes("actionMode === 'split' && !item.toolbar_activity"))
+  assert.ok(issue.includes('@select="select"'))
+  assert.ok(issue.includes('const props = defineProps({ compact: Boolean })'))
+})
+test('issue control adapters use issue-specific routes, not legacy writes', () => {
+  const labels=read('../src/components/Labels/LabelChecklist.vue')
+  const follow=read('../src/components/Inbox/FollowUpMenu.vue')
+  const call=read('../src/components/Inbox/OutboundPermission.vue')
+  const assistant=read('../src/components/Inbox/IssueAssistantDialog.vue')
+  assert.ok(labels.includes("props.issue) emit('completed', await call('onechat.inbox.issue_workspace.set_labels'"))
+  for(const endpoint of ['snooze','add_followup'])assert.ok(follow.includes('onechat.inbox.issue_workspace.'+endpoint))
+  assert.ok(call.includes('onechat.inbox.issue_workspace.invite_call'))
+  assert.ok(call.includes('props.issue?{issue:props.issue}'))
+  assert.ok(assistant.includes('onechat.inbox.issue_workspace.assistant_ask'))
+  assert.ok(!assistant.includes('onechat.assistant.api.ask'))
 })
 test('customer and historical panels use issue-scoped endpoints only, with stale response guards', () => {
   const customer = read('../src/components/Inbox/IssueCustomerContext.vue')

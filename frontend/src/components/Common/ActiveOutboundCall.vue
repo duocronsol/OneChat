@@ -23,7 +23,7 @@
     </div>
     <Button v-else-if="active?.attended_enabled&&active.status==='Held'&&internal.active.value?.anchored&&internal.active.value.status==='Connected'" variant="solid" size="sm" :label="__('Transfer to consulting agent')" @click="api.beginAttended(internal.active.value.name)"/>
     <Button v-if="!active" size="sm" :label="__('Dismiss')" @click="error='';mixed.error.value=''"/>
-    <Button v-if="active?.contact && expanded" variant="subtle" size="sm" :label="__('Open conversation')" @click="router.push({name:'Inbox',params:{contact:active.contact}})"/>
+    <Button v-if="expanded && (active?.issue || (active?.contact && active?.conversation_access))" variant="subtle" size="sm" :label="__('Open conversation')" @click="openConversation"/>
   </section>
 </template>
 <script setup>
@@ -43,6 +43,10 @@ const inbound=useVoiceCall(),mixed=useMixedCall(),router=useRouter(),ui=useUI(),
 watch(()=>active.value?.name,()=>{expanded.value=true})
 const incomingPresent=computed(()=>!!(inbound.active.value||inbound.pending.value))
 watch([remote,audio],async()=>{await nextTick();if(audio.value){audio.value.srcObject=remote.value;if(remote.value)audio.value.play().catch(()=>{})}})
+function openConversation(){
+  if(active.value?.issue)router.push({name:'IssueWorkspace',params:{issue:active.value.issue},query:{from:'inbox'}})
+  else if(active.value?.contact&&active.value?.conversation_access)router.push({name:'Inbox',params:{contact:active.value.contact}})
+}
 function leaving(e){if(active.value){e.preventDefault();e.returnValue=''}}
 onMounted(()=>window.addEventListener('beforeunload',leaving))
 onBeforeUnmount(()=>{window.removeEventListener('beforeunload',leaving);void stop()})

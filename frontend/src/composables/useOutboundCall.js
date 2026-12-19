@@ -47,7 +47,7 @@ function create(){
    }
    let row=await call(API+'.status',{name:key,token:claim})
    if(id!==generation||epoch!==mutation)return
-   active.value={...row,contact:active.value?.contact||row.contact};gate()
+   active.value=row;gate()
    if(terminal.has(row.status)){
     if(!['Completed','Rejected'].includes(row.status))error.value='Call ended or could not be confirmed.'
     reset()
@@ -60,7 +60,7 @@ function create(){
    if(id===generation&&epoch===mutation){error.value='Call state unavailable. Audio stopped.';await stop()}
   }finally{if(id===generation)polling=false}
  }
- async function start(contact,source=null){
+ async function start(contact,source=null,issue=null){
   if(busy.value||active.value)return false
   if(!navigator.mediaDevices?.getUserMedia||!window.RTCPeerConnection||!globalThis.crypto?.getRandomValues)throw new Error('Secure microphone and WebRTC access are required.')
   if(source&&(!source.name||!source.token||!source.owner||source.contact===contact))return false
@@ -70,7 +70,7 @@ function create(){
   name=key;token=claim;controller=new AbortController();const signal=controller.signal
   busy.value=true;error.value='';active.value={name:key,contact,status:'Reserved',media_ready:false}
   try{
-   const row=await call(API+'.reserve',{contact_name:contact,attempt_key:key,token:claim,...(source?(source.kind==='internal'?{held_internal:source.name}:{held_inbound:source.name}):{})})
+   const row=await call(API+'.reserve',{contact_name:contact,attempt_key:key,token:claim,...(issue?{issue}:{}),...(source?(source.kind==='internal'?{held_internal:source.name}:{held_inbound:source.name}):{})})
    if(id!==generation){await call(API+'.hangup',{name:key,token:claim}).catch(()=>{});return false}
    if(row.status!=='Reserved')throw new Error('Call reservation unavailable.')
    if(source&&source.kind!=='internal'&&row.account!==source.account)throw new Error('Workline changed during reservation.')

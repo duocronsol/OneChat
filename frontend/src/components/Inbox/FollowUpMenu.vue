@@ -47,7 +47,7 @@
 
 <script setup>
 import { computed, reactive } from 'vue'
-import { Button, Dropdown, ErrorMessage, FormControl, Switch, dayjs, toast } from 'frappe-ui'
+import { Button, Dropdown, ErrorMessage, FormControl, Switch, dayjs, toast, call } from 'frappe-ui'
 import ResponsiveDialog from '@/components/Common/ResponsiveDialog.vue'
 import { addReminder, isSnoozed, snooze, unsnooze } from '@/data/inbox'
 import { errorMessage } from '@/utils/format'
@@ -55,10 +55,11 @@ import { translate as __ } from '@/translation'
 
 const props = defineProps({
   contact: { type: Object, required: true },
+  issue: { type: String, default: '' },
   size: { type: String, default: 'md' },
   iconClass: { type: String, default: 'size-4.5' },
 })
-const emit = defineEmits(['reminded'])
+const emit = defineEmits(['reminded', 'completed'])
 
 const FORMAT = 'YYYY-MM-DD HH:mm:ss'
 const dialog = reactive({ open: false, mode: 'snooze', at: '', onlyIfNoReply: true, note: '', saving: false, error: '' })
@@ -89,7 +90,10 @@ function when(value) {
 
 async function doSnooze(value) {
   try {
-    await snooze(props.contact.name, value.format(FORMAT))
+    if (props.issue) {
+      const result = await call('onechat.inbox.issue_workspace.snooze', {name:props.issue, until:value.format(FORMAT)})
+      emit('completed', result)
+    } else await snooze(props.contact.name, value.format(FORMAT))
     toast.success(__('Snoozed until {0}').format(when(value)))
     return true
   } catch (err) {
@@ -100,7 +104,9 @@ async function doSnooze(value) {
 
 async function doRemind(value, onlyIfNoReply = true, note = '') {
   try {
-    const row = await addReminder(props.contact.name, { remindAt: value.format(FORMAT), onlyIfNoReply, note })
+    const row = props.issue
+      ? await call('onechat.inbox.issue_workspace.add_followup', {name:props.issue, remind_at:value.format(FORMAT), only_if_no_reply:onlyIfNoReply ? 1 : 0, note})
+      : await addReminder(props.contact.name, { remindAt: value.format(FORMAT), onlyIfNoReply, note })
     toast.success(
       onlyIfNoReply
         ? __('We will remind you {0} if they have not replied').format(when(value))
@@ -140,7 +146,8 @@ async function confirm() {
 
 async function wake() {
   try {
-    await unsnooze(props.contact.name)
+    if (props.issue) emit('completed', await call('onechat.inbox.issue_workspace.snooze', {name:props.issue, until:''}))
+    else await unsnooze(props.contact.name)
     toast.success(__('Back in your inbox'))
   } catch (err) {
     toast.error(errorMessage(err))
