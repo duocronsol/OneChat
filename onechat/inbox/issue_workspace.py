@@ -730,49 +730,132 @@ def customer_context(name: str):
 	tickets = _customer_context_page(row, "tickets", 0)
 	projects = _customer_context_page(row, "projects", 0)
 	return {"links": linked, "tickets": tickets["rows"], "projects": projects["rows"],
-		"ticket_page": tickets, "project_page": projects}
+		"ticket_page": tickets, "project_page": projects,
+		"task_access": not projects.get("reason") and session.can_read("Task")}
 
 
-def _customer_context_page(row, section, start, project=None):
+def _customer_context_scope(row, section, project=None):
+	"""Shared authorization and filters for record pages and their summaries."""
 	from onechat import integrations
 	from onechat.integrations import helpdesk, projects
 
-	def empty(reason):
-		return {"rows": [], "has_more": False, "next_start": 0, "reason": reason}
-
 	if section == "tickets":
 		if not integrations.find("helpdesk") or not helpdesk.ready():
-			return empty("unavailable")
+			return None, None, None, "unavailable"
 		if not session.can_read("HD Ticket"):
-			return empty("permission")
+			return None, None, None, "permission"
 		customers = helpdesk.customer_ids(row.contact)
 		if not customers:
-			return empty("unlinked")
-		return projects.page("HD Ticket", {"customer": ["in", customers]},
-			["name", "subject", "status", "priority", "modified"], start)
+			return None, None, None, "unlinked"
+		return "HD Ticket", {"customer": ["in", customers]}, ["name", "subject", "status", "priority", "modified"], ""
 	if section == "projects":
 		if not projects.ready():
-			return empty("unavailable")
+			return None, None, None, "unavailable"
 		if not session.can_read("Project"):
-			return empty("permission")
+			return None, None, None, "permission"
 		customers = projects.customers(row.contact)
 		if not customers:
-			return empty("unlinked")
-		return projects.page("Project", {"customer": ["in", customers]},
-			["name", "project_name", "status", "percent_complete"], start)
+			return None, None, None, "unlinked"
+		return "Project", {"customer": ["in", customers]}, ["name", "project_name", "status", "percent_complete"], ""
 	if section == "tasks":
 		if not projects.ready():
-			return empty("unavailable")
+			return None, None, None, "unavailable"
 		if not session.can_read("Task") or not session.can_read("Project"):
-			return empty("permission")
+			return None, None, None, "permission"
 		if not isinstance(project, str) or not 0 < len(project) <= 140:
 			store.deny()
-		# Revalidate both the document and its explicit customer relationship
-		# on EVERY page, regardless of what the browser previously displayed.
+		# Revalidate the selected project's customer and document-level access.
 		projects.scoped_project(row.contact, project)
-		return projects.page("Task", {"project": project},
-			["name", "subject", "status", "priority"], start)
+		return "Task", {"project": project}, ["name", "subject", "status", "priority"], ""
 	store.deny()
+
+
+def _customer_context_page(row, section, start, project=None):
+	from onechat.integrations import projects
+	doctype, filters, fields, reason = _customer_context_scope(row, section, project)
+	if reason:
+		return {"rows": [], "has_more": False, "next_start": 0, "reason": reason}
+	return projects.page(doctype, filters, fields, start)
+
+
+def _issue_history_scope(row, user, *, exclude_current=False):
+	# These predicates match store.allowed for Verified issues on the exact
+	# authorized account. No contact-wide or other-account aggregate.
+	filters = {"contact": row.contact, "whatsapp_account": row.whatsapp_account,
+		"issue_access_state": "Verified"}
+	if exclude_current:
+		filters["name"] = ["!=", row.name]
+	if not session.is_admin(user):
+		filters["assigned_to"] = user
+	return filters
+
+
+def _status_summary(doctype, filters, *, issue_acl=False):
+	"""All matching records, not just the current 20-row preview page.
+
+	ERP integrations MUST use the current user's permission-filtered get_list.
+	Only already-authorized issue scope uses the custom issue ACL instead.
+	"""
+	query = frappe.get_all if issue_acl else frappe.get_list
+	rows = query(doctype, filters=filters, fields=["status", {"COUNT": "name", "as": "count"}],
+		group_by="status", order_by="status asc", limit_page_length=0)
+	if any("status" not in item or "count" not in item for item in rows):
+		return None  # Do not invent a zero when a field is restricted.
+	statuses = [{"status": item.get("status") or _("Not set"), "count": int(item.get("count") or 0)}
+		for item in rows if item.get("count")]
+	return {"total": sum(item["count"] for item in statuses), "statuses": statuses}
+
+
+@frappe.whitelist(methods=["POST"])
+def customer_insights(name: str):
+	"""Permission-scoped support metrics; never include financial data."""
+	user, row = _context_issue(name)
+	result = {"conversations": _status_summary(store.ISSUE, _issue_history_scope(row, user), issue_acl=True)}
+	for section in ("tickets", "projects"):
+		doctype, filters, _, reason = _customer_context_scope(row, section)
+		if reason:
+			continue  # unavailable/forbidden/unlinked is not zero.
+		try:
+			summary = _status_summary(doctype, filters)
+			if summary is not None:
+				result[section] = summary
+		except frappe.PermissionError:
+			# Permissions may change between gate and query.
+			continue
+		if section == "projects" and session.can_read("Task"):
+			result["task_access"] = True
+			try:
+				# Use only projects the agent's list permission AND document-level
+				# check allow. Avoid an unbounded individual permission scan.
+				project_names = frappe.get_list(doctype, filters=filters, pluck="name",
+					order_by="name asc", limit_page_length=201)
+				if len(project_names) <= 200:
+					visible = [project for project in project_names
+						if session.can_read("Project", project, user=user)]
+					tasks = _status_summary("Task", {"project": ["in", visible]}) if visible else {"total": 0, "statuses": []}
+					if tasks is not None:
+						result["tasks"] = tasks
+				else:
+					result["tasks_per_project"] = True
+			except frappe.PermissionError:
+				# Keep the readable project summary; never publish restricted tasks.
+				result.pop("task_access", None)
+	return result
+
+
+@frappe.whitelist(methods=["POST"])
+def project_task_insights(name: str, project: str):
+	_, row = _context_issue(name)
+	doctype, filters, _, reason = _customer_context_scope(row, "tasks", project)
+	if reason:
+		return None
+	return _status_summary(doctype, filters)
+
+
+@frappe.whitelist(methods=["POST"])
+def conversation_insights(name: str):
+	user, row = _context_issue(name)
+	return _status_summary(store.ISSUE, _issue_history_scope(row, user, exclude_current=True), issue_acl=True)
 
 
 @frappe.whitelist(methods=["POST"])
@@ -789,10 +872,7 @@ def conversation_history(name: str, start: int = 0):
 		start = max(0, min(5000, int(start)))
 	except (TypeError, ValueError):
 		store.deny()
-	filters = {"contact": row.contact, "whatsapp_account": row.whatsapp_account,
-		"issue_access_state": "Verified", "name": ["!=", row.name]}
-	if not session.is_admin(user):
-		filters["assigned_to"] = user
+	filters = _issue_history_scope(row, user, exclude_current=True)
 	items = frappe.get_all(store.ISSUE, filters=filters, fields=store.FIELDS,
 		order_by="opened_at desc,name desc", limit_start=start, limit_page_length=21)
 	return {"rows": [

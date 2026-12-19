@@ -115,3 +115,77 @@ class TestIssueCustomerContext(UnitTestCase):
 			scope.assert_called_once_with("C","P")
 			self.assertEqual(page.call_args.args[:2],("Task",{"project":"P"}))
 			self.assertEqual(page.call_args.args[3],20)
+
+
+class TestIssueInsights(UnitTestCase):
+	def row(self):
+		return frappe._dict(name="I", contact="C", whatsapp_account="A",
+			assigned_to="owner", issue_access_state="Verified")
+
+	def test_erp_count_uses_permission_filtered_list_and_full_scope(self):
+		with (patch.object(frappe,"get_list",return_value=[
+			{"status":"Custom status","count":23},{"status":"Resolved","count":21}]) as query,
+			patch.object(frappe,"get_all") as unsafe):
+			result = api._status_summary("HD Ticket",{"customer":["in",["C1"]]})
+			self.assertEqual(result["total"],44)
+			self.assertEqual(result["statuses"][0],{"status":"Custom status","count":23})
+			self.assertEqual(query.call_args.kwargs["filters"],{"customer":["in",["C1"]]})
+			self.assertEqual(query.call_args.kwargs["limit_page_length"],0)
+			self.assertEqual(query.call_args.kwargs["group_by"],"status")
+			unsafe.assert_not_called()
+
+	def test_restricted_field_is_not_reported_as_zero(self):
+		with patch.object(frappe,"get_list",return_value=[{"count":12}]):
+			self.assertIsNone(api._status_summary("HD Ticket",{"customer":"C"}))
+
+	def test_insights_denied_issue_cannot_query_any_records(self):
+		with (patch.object(api,"_context_issue",side_effect=frappe.PermissionError),
+			patch.object(api,"_status_summary") as summary):
+			with self.assertRaises(frappe.PermissionError):
+				api.customer_insights("forbidden")
+			summary.assert_not_called()
+
+	def test_only_conversation_summary_without_erp_permissions(self):
+		with (patch.object(api,"_context_issue",return_value=("owner",self.row())),
+			patch.object(api.session,"is_admin",return_value=False),
+			patch.object(api,"_customer_context_scope",return_value=(None,None,None,"permission")),
+			patch.object(api,"_status_summary",return_value={"total":3,"statuses":[]}) as summary):
+			result = api.customer_insights("I")
+			self.assertEqual(set(result),{"conversations"})
+			summary.assert_called_once_with(store.ISSUE,{"contact":"C","whatsapp_account":"A",
+				"issue_access_state":"Verified","assigned_to":"owner"},issue_acl=True)
+
+	def test_task_counts_include_only_readable_customer_projects(self):
+		def scope(row,section):
+			if section == "tickets": return None,None,None,"unavailable"
+			return "Project",{"customer":["in",["C1"]]},[],""
+		def allowed(doctype,doc=None,user=None):
+			return doctype == "Task" or (doctype == "Project" and doc == "visible-project")
+		with (patch.object(api,"_context_issue",return_value=("owner",self.row())),
+			patch.object(api.session,"is_admin",return_value=False),
+			patch.object(api.session,"can_read",side_effect=allowed),
+			patch.object(api,"_customer_context_scope",side_effect=scope),
+			patch.object(frappe,"get_list",return_value=["visible-project","denied-project"]) as query,
+			patch.object(api,"_status_summary",return_value={"total":4,"statuses":[]}) as summary):
+			result = api.customer_insights("I")
+			self.assertEqual(set(result),{"conversations","projects","task_access","tasks"})
+			summary.assert_any_call("Task",{"project":["in",["visible-project"]]})
+			query.assert_called_once_with("Project",filters={"customer":["in",["C1"]]},
+				pluck="name",order_by="name asc",limit_page_length=201)
+
+	def test_project_task_insights_reuses_project_permission_scope(self):
+		with (patch.object(api,"_context_issue",return_value=("owner",self.row())),
+			patch.object(api,"_customer_context_scope",side_effect=frappe.PermissionError) as scope,
+			patch.object(api,"_status_summary") as summary):
+			with self.assertRaises(frappe.PermissionError):
+				api.project_task_insights("I","other-customer")
+			scope.assert_called_once_with(self.row(),"tasks","other-customer")
+			summary.assert_not_called()
+
+	def test_history_summary_excludes_current_and_other_assignees(self):
+		with (patch.object(api,"_context_issue",return_value=("owner",self.row())),
+			patch.object(api.session,"is_admin",return_value=False),
+			patch.object(api,"_status_summary",return_value={"total":2}) as summary):
+			api.conversation_insights("I")
+			summary.assert_called_once_with(store.ISSUE,{"contact":"C","whatsapp_account":"A",
+				"issue_access_state":"Verified","assigned_to":"owner","name":["!=","I"]},issue_acl=True)

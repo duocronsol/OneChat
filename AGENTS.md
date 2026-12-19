@@ -406,3 +406,16 @@ Never mount the contact-wide message/history APIs inside an issue workspace
 or expose billing/accounting records in its support sidebar. Test each
 replacement against the legacy capability inventory, document any remaining
 parity gaps, and do not declare complete product parity on build success.
+
+## Issue customer overview — user direction 2026-12-20
+
+Customer and History sidebars must be compact graphical overviews, not
+unstructured record dumps. Keep responsive number cards, status distribution
+visualizations with counts, project progress, task breakdowns and drilldown
+links; retain the underlying record lists and conversation actions. Compute
+all figures in the current selected issue's authorized account, assignment
+and linked ERP document scope. Use permission-filtered record counts across
+all pages (not preview counts); omit unavailable/restricted metrics instead
+of presenting false zeroes. Never expose contact-wide engagement scores or
+financial/accounting indicators in the issue sidebar. Revalidate on selection,
+refresh and permission invalidation and discard stale responses.
