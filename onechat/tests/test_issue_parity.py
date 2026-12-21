@@ -49,6 +49,7 @@ class TestIssueReadParity(UnitTestCase):
 	def test_search_scopes_exact_issue(self):
 		with (patch.object(api,"guard",return_value="owner"),
 			patch.object(api.session,"require_read"),
+			patch.object(api.session,"can_read",return_value=False),
 			patch.object(store,"read",return_value=self.row()),
 			patch.object(frappe,"get_all",return_value=[]) as query):
 			api.search_messages("I","invoice")

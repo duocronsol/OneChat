@@ -87,7 +87,7 @@
             <Button variant="ghost" icon="lucide-x" :tooltip="__('Close search')" @click="searching = false; searchResults = []" />
           </form>
           <div v-if="searchResults.length" class="mt-2 max-h-48 space-y-1 overflow-auto">
-            <div v-for="item in searchResults" :key="item.name" class="rounded bg-surface-gray-2 p-2 text-xs"><span class="text-ink-gray-5">{{ clock(item.creation) }}</span><p class="whitespace-pre-wrap break-words">{{ item.message }}</p></div>
+            <div v-for="item in searchResults" :key="item.name" class="rounded bg-surface-gray-2 p-2 text-xs"><span class="text-ink-gray-5">{{ clock(item.creation) }}<span v-if="item.type === 'Internal note'"> · {{ __('Internal note') }}</span></span><p class="whitespace-pre-wrap break-words">{{ item.message }}</p></div>
           </div>
           <p v-else-if="searchDone" class="mt-1 text-xs text-ink-gray-5">{{ __('No matching messages') }}</p>
         </div>
@@ -254,17 +254,30 @@
               class="self-center"
               variant="subtle"
               :loading="olderLoading"
-              :label="__('Earlier messages')"
+              :label="__('Earlier conversation activity')"
               @click="loadOlder"
             />
-            <p v-if="!messages.length" class="py-8 text-center text-sm text-ink-gray-5">{{ __('No messages in this conversation') }}</p>
-            <div v-for="(item, index) in timelineItems" v-show="reviewMode || item.content_type !== 'reaction'" :key="item.name">
+            <p v-if="!timelineItems.length" class="py-8 text-center text-sm text-ink-gray-5">{{ __('No messages in this conversation') }}</p>
+            <div v-for="(item, index) in timelineItems" v-show="reviewMode || item.content_type !== 'reaction'" :key="timelineKey(item)">
               <DaySeparator v-if="index === 0 || String(timelineItems[index-1].creation).slice(0,10) !== String(item.creation).slice(0,10)" :label="String(item.creation).slice(0,10)" />
-              <label v-if="actionMode === 'split' && !item.toolbar_activity" class="mb-1 flex items-center gap-2 text-xs">
+              <label v-if="actionMode === 'split' && !item.kind" class="mb-1 flex items-center gap-2 text-xs">
                 <input v-model="chosen" type="checkbox" :value="item.name" :disabled="chosen.length >= 100 && !chosen.includes(item.name)" />
                 {{ __('Move this message') }}
               </label>
-              <p v-if="item.toolbar_activity" class="mx-auto flex w-fit max-w-[90%] flex-wrap items-center gap-1.5 rounded-full bg-surface-gray-2 px-2.5 py-1 text-xs text-ink-gray-6"><span class="lucide-history size-3.5" aria-hidden="true" />{{ item.actor }} · {{ __(item.action_key) }} <span class="text-ink-gray-5">{{ clock(item.creation) }}</span></p>
+              <NoteBubble v-if="item.kind === 'note'" :note="item" :contact="detail.contact" :issue="selected" @changed="noteChanged" />
+              <div v-else-if="item.kind === 'call'" class="mx-auto flex w-fit max-w-[90%] flex-wrap items-center gap-2 rounded-lg border border-outline-gray-2 bg-surface-white p-2 text-xs">
+                <span class="lucide-phone size-4 text-ink-gray-5" aria-hidden="true" />
+                <span class="font-medium">{{ item.call?.direction === 'Outbound' ? __('Outgoing call') : item.call ? __('Voice call') : __('Call invitation') }}</span>
+                <Badge :label="__(item.call?.status || item.status)" /><span v-if="callDuration(item)" class="text-ink-gray-5">{{ callDuration(item) }}</span>
+                <span class="text-ink-gray-5">{{ clock(item.creation) }}</span>
+                <Button variant="ghost" size="sm" :label="__('Call history')" @click="openPanel('calls')" />
+              </div>
+              <div v-else-if="item.kind" class="mx-auto w-fit max-w-[90%] space-y-1 rounded-lg bg-surface-gray-2 px-3 py-1.5 text-center text-xs text-ink-gray-6">
+                <p class="flex flex-wrap items-center justify-center gap-1.5"><span :class="activityIcon(item)" class="size-3.5 shrink-0" aria-hidden="true" />
+                  <span>{{ activityText(item) }}</span><span class="text-ink-gray-5">{{ clock(item.creation) }}</span></p>
+                <p v-if="item.reason" class="font-medium">{{ __('Reason') }}: {{ item.reason }}</p>
+                <p v-if="item.note" class="whitespace-pre-wrap break-words">{{ item.note }}</p>
+              </div>
               <MessageBubble v-else :contact-name="detail?.contact_name || ''" :message="{...item, attach: item.attachment?.url, status: normalizeStatus(item.status)}" :first="index === 0 || timelineItems[index-1].type !== item.type" :read-only="!canReply || reviewMode" :allow-reactions="item.content_type !== 'reaction'" @react="reactTo(item, $event)" @reply="quoted = item" @open="mediaUrl = $event" />
             </div>
           </div>
@@ -273,12 +286,16 @@
           <img :src="mediaUrl" class="max-h-full max-w-full object-contain" alt="" />
           <Button class="absolute right-4 top-4" icon="lucide-x" :label="__('Close')" @click="mediaUrl = ''" />
         </div>
-        <form v-if="!reviewMode && detail?.assigned_to === currentUser && detail?.status !== 'Resolved'" class="border-t p-3" @submit.prevent="sendText">
-          <div v-if="quoted" class="mx-auto mb-2 flex max-w-3xl items-center gap-2 rounded-md bg-surface-gray-2 p-2 text-xs">
+        <form v-if="!reviewMode && detail?.assigned_to === currentUser && detail?.status !== 'Resolved'" class="border-t p-3" @submit.prevent="submitComposer">
+          <div class="mx-auto mb-2 flex max-w-3xl gap-1" role="group" :aria-label="__('Message type')">
+            <Button size="sm" :variant="!privateNote ? 'subtle' : 'ghost'" icon-left="lucide-message-circle" :label="__('Reply')" @click="privateNote=false" />
+            <Button size="sm" :variant="privateNote ? 'subtle' : 'ghost'" icon-left="lucide-lock" :label="__('Internal note')" @click="privateNote=true" />
+          </div>
+          <div v-if="quoted && !privateNote" class="mx-auto mb-2 flex max-w-3xl items-center gap-2 rounded-md bg-surface-gray-2 p-2 text-xs">
             <span class="flex-1 truncate">{{ __('Replying to') }}: {{ quoted.message || quoted.content_type }}</span>
             <Button variant="ghost" icon="lucide-x" :tooltip="__('Cancel reply')" @click="quoted = null" />
           </div>
-          <div v-if="selectedFile || templateOpen" class="mx-auto mb-2 flex max-w-3xl flex-wrap items-center gap-2 text-xs">
+          <div v-if="!privateNote && (selectedFile || templateOpen)" class="mx-auto mb-2 flex max-w-3xl flex-wrap items-center gap-2 text-xs">
             <span v-if="selectedFile" class="flex-1 truncate">{{ selectedFile.name }}</span>
             <Button v-if="selectedFile" variant="ghost" icon="lucide-x" :tooltip="__('Remove attachment')" @click="selectedFile = null" />
             <select v-if="templateOpen" v-model="selectedTemplate" class="min-w-32 flex-1 rounded-md border p-2">
@@ -288,29 +305,32 @@
             <Button v-if="templateOpen" :label="__('Send template')" :disabled="!selectedTemplate || sending" @click="sendTemplate" />
             <Button v-if="templateOpen" variant="ghost" icon="lucide-x" :tooltip="__('Close templates')" @click="templateOpen = false" />
           </div>
-          <ConversationComposerFrame class="mx-auto max-w-3xl">
+          <ConversationComposerFrame class="mx-auto max-w-3xl" :private-note="privateNote">
+            <textarea v-if="privateNote" v-model="inlineNote" rows="2" maxlength="4096" :disabled="sending || threadLoading" :placeholder="__('Write an internal note (not sent to customer)')" class="min-h-11 max-h-36 w-full resize-y bg-transparent px-3 py-2 text-sm outline-none" @keydown.ctrl.enter.prevent="sendInternalNote" @keydown.meta.enter.prevent="sendInternalNote" />
             <textarea
-              v-model="draft" rows="2" maxlength="4096" :disabled="sending || threadLoading"
+              v-else v-model="draft" rows="2" maxlength="4096" :disabled="sending || threadLoading"
               :placeholder="__('Write a reply…')"
               class="min-h-11 max-h-36 w-full resize-y bg-transparent px-3 py-2 text-sm outline-none"
               @keydown.ctrl.enter.prevent="sendText" @keydown.meta.enter.prevent="sendText"
             />
             <template #tools>
+            <template v-if="!privateNote">
             <input ref="fileInput" type="file" class="hidden" @change="chooseFile" />
             <Button variant="ghost" icon="lucide-paperclip" :tooltip="__('Attach file')" :disabled="sending" @click="fileInput?.click()" />
             <Button variant="ghost" icon="lucide-file-text" :tooltip="__('Approved templates')" :disabled="sending" @click="openTemplates" />
             <Button variant="ghost" icon="lucide-zap" :tooltip="__('Quick replies')" @click="quickOpen = !quickOpen; if (!quickReplies.data?.length) quickReplies.fetch()" />
-            <Button variant="ghost" icon="lucide-notebook-pen" :tooltip="__('Internal note')" @click="openPanel('notes')" />
+            </template>
+            <Button variant="ghost" icon="lucide-notebook-pen" :tooltip="__('Notes and follow-ups')" @click="openPanel('notes')" />
             </template>
             <template #actions>
-            <Button type="submit" icon="lucide-send" :label="__('Send')" :loading="sending" :disabled="(!draft.trim() && !selectedFile) || sending || threadLoading" />
+            <Button type="submit" :icon="privateNote ? 'lucide-lock' : 'lucide-send'" :label="privateNote ? __('Add note') : __('Send')" :loading="sending" :disabled="(privateNote ? !inlineNote.trim() : (!draft.trim() && !selectedFile)) || sending || threadLoading" />
             </template>
           </ConversationComposerFrame>
-          <div v-if="quickOpen" class="mx-auto mt-2 max-h-36 max-w-3xl overflow-auto rounded-md border p-1">
+          <div v-if="quickOpen && !privateNote" class="mx-auto mt-2 max-h-36 max-w-3xl overflow-auto rounded-md border p-1">
             <Button v-for="item in quickReplies.data || []" :key="item.name" variant="ghost" :label="item.title || item.name" @click="chooseQuick(item)" />
             <p v-if="!quickReplies.data?.length" class="p-2 text-xs">{{ __('No quick replies configured.') }}</p>
           </div>
-          <p class="mx-auto mt-1 max-w-3xl text-xs text-ink-gray-5">{{ __('Replies are sent only within this assigned conversation.') }}</p>
+          <p class="mx-auto mt-1 max-w-3xl text-xs text-ink-gray-5">{{ privateNote ? __('Internal notes are visible only within this issue to authorized agents and supervisors.') : __('Replies are sent only within this assigned conversation.') }}</p>
         </form>
         <div v-else class="border-t px-4 py-3 text-center text-xs text-ink-gray-5">
           {{ reviewMode ? __('Staged review is read-only.') : detail?.status === 'Resolved' ? __('This conversation is resolved.') : __('Only the assigned agent can reply.') }}
@@ -354,6 +374,7 @@ import ConversationList from '@/components/Inbox/ConversationList.vue'
 import ConversationActions from '@/components/Inbox/ConversationActions.vue'
 import ConversationSearchButton from '@/components/Inbox/ConversationSearchButton.vue'
 import MessageBubble from '@/components/Inbox/MessageBubble.vue'
+import NoteBubble from '@/components/Inbox/NoteBubble.vue'
 import ConversationComposerFrame from '@/components/Inbox/ConversationComposerFrame.vue'
 import DaySeparator from '@/components/Inbox/DaySeparator.vue'
 import ConversationHeaderFrame from '@/components/Inbox/ConversationHeaderFrame.vue'
@@ -399,7 +420,7 @@ const sidebarTabs = [
 ]
 const activeTab = computed(() => ['context','history'].includes(panelMode.value) ? panelMode.value : '')
 const assistantOn = computed(() => !!assistantStatus.data?.ready)
-const assistantOpen = ref(false), labelsOpen = ref(false), activityVisible = ref(false)
+const assistantOpen = ref(false), labelsOpen = ref(false), activityVisible = ref(true)
 const actionMode = ref('')
 const resolving = ref(false), resolutionRules = ref({require_reason:false, require_note:false, reasons:[], waiting:false})
 const resolutionBlocked = computed(()=>resolutionRules.value.waiting && resolutionRules.value.when_waiting === 'Block' && !resolutionRules.value.is_admin)
@@ -455,7 +476,8 @@ function chooseQuick(item) {
   draft.value = (draft.value + (draft.value ? '\n' : '') + text).slice(0,4096)
   quickOpen.value = false
 }
-const activityRows = ref([]), mediaUrl = ref('')
+const entries = ref([]), timelineCursor = ref(null), mediaUrl = ref('')
+const privateNote=ref(false), inlineNote=ref('')
 function normalizeStatus(value) { const v = String(value || '').toLowerCase(); return v === 'success' ? 'sent' : v }
 function refreshLists() { issueRevision.value++; void loadList(); counts.fetch() }
 function refreshAfterAction() { contextRevision.value++; void loadThread(selected.value, true); refreshLists() }
@@ -487,18 +509,53 @@ async function searchThread() {
   } catch { if (!disposed && name === selected.value) { searchDone.value = true; searchResults.value = [] } }
   finally { searchBusy.value = false }
 }
+function timelineKey(item){return (item.kind || 'message')+':'+item.name}
+function compareKey(a,b){return a===b?0:a<b?-1:1}
+function timelineCompare(a,b){return compareKey(String(a.creation),String(b.creation)) || compareKey(a.kind||'message',b.kind||'message') || compareKey(String(a.name),String(b.name))}
+function mergeTimeline(older,fresh){return [...new Map([...older,...fresh].map(item=>[timelineKey(item),item])).values()].sort(timelineCompare)}
 const timelineItems = computed(()=>{
-  if(!activityVisible.value || reviewMode.value)return messages.value
-  return [...messages.value,...activityRows.value.map((row,i)=>({...row,name:'activity-'+i,toolbar_activity:true}))].sort((a,b)=>String(a.creation).localeCompare(String(b.creation)))
+  if(reviewMode.value)return messages.value
+  return mergeTimeline(messages.value,entries.value.filter(item=>activityVisible.value || ['note','call'].includes(item.kind)))
 })
-async function toggleActivity(){
-  activityVisible.value=!activityVisible.value
-  if(!activityVisible.value){activityRows.value=[];return}
-  const name=selected.value, generation=accessGeneration
+function toggleActivity(){activityVisible.value=!activityVisible.value}
+function callDuration(item){const a=item.call?.accepted_at,b=item.call?.ended_at;if(!a||!b)return '';const sec=Math.max(0,Math.round((new Date(b.replace(' ','T'))-new Date(a.replace(' ','T')))/1000));return Number.isFinite(sec)?Math.floor(sec/60)+':'+String(sec%60).padStart(2,'0'):''}
+function activityIcon(item){return ({assigned_to:'lucide-user-round-check',team:'lucide-users',status:'lucide-circle-dot',resolved:'lucide-circle-check',opened:'lucide-message-circle',labels:'lucide-tag',subject:'lucide-pencil',issue_snoozed_until:'lucide-clock',flow_started:'lucide-workflow',flow_stopped:'lucide-workflow',note_edited:'lucide-pencil',note_deleted:'lucide-trash-2'})[item.action]||'lucide-history'}
+function activityText(item){
+  const actor=item.automation ? __('Automation') : (item.actor || __('System'))
+  const val=item.new
+  if(item.kind==='action')return actor+' · '+__(item.action_key)
+  if(item.action==='opened')return __('Conversation opened')
+  if(item.action==='resolved')return __('{0} resolved this conversation').format(item.actor||__('System'))
+  if(item.action==='assigned_to')return val ? __("{0} assigned this conversation to {1}").format(actor,val) : __('{0} unassigned this conversation').format(actor)
+  if(item.action==='team')return __("{0} changed the team to {1}").format(actor,val||__('No team'))
+  if(item.action==='status')return __("{0} changed status to {1}").format(actor,__(val||'Open'))
+  if(item.action==='subject')return __("{0} changed the subject to {1}").format(actor,val||'')
+  if(item.action==='labels')return __("{0} changed labels: {1}").format(actor,(val||[]).join(', ')||__('No labels'))
+  if(item.action==='issue_snoozed_until')return val?__("{0} snoozed this conversation until {1}").format(actor,val):__("{0} removed the snooze").format(actor)
+  if(item.action==='related')return __('{0} linked a related conversation').format(actor)
+  if(item.action==='split')return __('{0} split conversation messages').format(actor)
+  if(item.action==='flow_started')return __('{0} started flow {1}').format(actor,val||'')
+  if(item.action==='flow_stopped')return __('{0} stopped a flow').format(actor)
+  if(item.action==='note_edited')return __('{0} edited an internal note').format(actor)
+  if(item.action==='note_deleted')return __('{0} deleted an internal note').format(actor)
+  return actor
+}
+function noteChanged(result){
+  if(result.deleted)entries.value=entries.value.filter(item=>item.kind!=='note'||item.name!==result.deleted)
+  if(result.note)entries.value=mergeTimeline(entries.value,[result.note])
+  void loadThread(selected.value,true)
+}
+async function submitComposer(){return privateNote.value?sendInternalNote():sendText()}
+async function sendInternalNote(){
+  const name=selected.value,text=inlineNote.value.trim(),access=accessGeneration
+  if(!name||!text||sending.value||!canReply.value)return
+  sending.value=true;error.value=''
   try{
-    const result=await call(api+'activity',{name})
-    if(!disposed && name===selected.value && generation===accessGeneration && activityVisible.value)activityRows.value=result||[]
-  }catch{if(name===selected.value && generation===accessGeneration){activityVisible.value=false;error.value=__('Could not load activity.')}}
+    await call(api+'add_note',{name,text})
+    if(disposed||name!==selected.value||access!==accessGeneration)return
+    inlineNote.value='';await loadThread(name,true);await nextTick();scrollEnd()
+  }catch(e){if(name===selected.value&&access===accessGeneration)error.value=e?.messages?.[0]||__('Could not save internal note.')}
+  finally{sending.value=false}
 }
 async function openPanel(mode) {
   if (!detail.value || reviewMode.value) return
@@ -526,8 +583,8 @@ async function reactTo(item, emoji) {
   finally { mutating.value = false }
 }
 function clearTransient() {
-  accessGeneration++; resolving.value=false; flowLoading.value=false; flowOptions.value=[];flowActive.value=null;flowSelected.value='';flowError.value=''; actionMode.value=''; assistantOpen.value=false; labelsOpen.value=false; activityVisible.value=false; chosen.value=[]
-  contextRevision.value++; quickOpen.value = false; keepUnread.value = false; searching.value = false; threadQuery.value = ''; searchResults.value = []; searchDone.value = false; activityRows.value = []; mediaUrl.value = ''
+  accessGeneration++; resolving.value=false; flowLoading.value=false; flowOptions.value=[];flowActive.value=null;flowSelected.value='';flowError.value=''; actionMode.value=''; assistantOpen.value=false; labelsOpen.value=false; activityVisible.value=true; chosen.value=[]
+  contextRevision.value++; quickOpen.value = false; keepUnread.value = false; searching.value = false; threadQuery.value = ''; searchResults.value = []; searchDone.value = false; entries.value = []; timelineCursor.value=null; privateNote.value=false;inlineNote.value=''; mediaUrl.value = ''
 }
 function keydown(event) {
   if (event.altKey && event.key.toLowerCase()==='r' && detail.value && !reviewMode.value && canManage.value && detail.value.status!=='Resolved') {event.preventDefault();void openPanel('resolve');return}
@@ -613,6 +670,7 @@ async function notesAction(method, values) {
     if (name !== selected.value || disposed) return
     noteDraft.value = ''; followupDraft.value = ''; followupAt.value = ''
     await openNotes()
+    await loadThread(name,true)
   } catch (e) { if (name === selected.value) actionError.value = e?.messages?.[0] || __('Could not save the conversation action.') }
   finally { mutating.value = false }
 }
@@ -820,11 +878,13 @@ async function loadList(append = false) {
 async function loadThread(name, preserve = false) {
   const generation = ++threadGeneration
   const previous = preserve && detail.value?.name === name ? messages.value : []
+  const previousEntries = preserve && detail.value?.name === name ? entries.value : []
+  const previousCursor=preserve?timelineCursor.value:null, previousMore=preserve&&moreMessages.value
   const previousDetail = preserve ? detail.value : null
   const scroller = timeline.value
   const stickToBottom = !preserve || !scroller || scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight < 80
   threadRefreshing = !!name
-  if (!preserve) { detail.value = null; messages.value = []; moreMessages.value = false }
+  if (!preserve) { detail.value = null; messages.value = []; entries.value=[]; timelineCursor.value=null; moreMessages.value = false }
   olderLoading.value = false
   error.value = ''
   if (!name) {
@@ -833,14 +893,25 @@ async function loadThread(name, preserve = false) {
   }
   threadLoading.value = !preserve
   try {
-    const result = await call(api + (reviewMode.value ? 'review_thread' : 'thread'), { name, limit: 40 })
+    const result = await call(api + (reviewMode.value ? 'review_thread' : 'thread'), { name, limit: 40, ...(!reviewMode.value ? {timeline:1} : {}) })
     if (disposed || generation !== threadGeneration || name !== selected.value) return
     detail.value = result.conversation
     if (reviewMode.value) { reviewCount.value = result.staged_count; reviewSnapshot.value = result.snapshot }
     const fresh = [...(result.messages || [])].reverse()
-    const older = fresh[0]?.creation ? previous.filter(item => String(item.creation) < String(fresh[0].creation)) : []
-    messages.value = [...older, ...fresh]
-    moreMessages.value = fresh.length === 40
+    if (reviewMode.value) {
+      const older = fresh[0]?.creation ? previous.filter(item => String(item.creation) < String(fresh[0].creation)) : []
+      messages.value = [...older,...fresh];entries.value=[];moreMessages.value=fresh.length===40
+    } else {
+      const incoming=result.entries||[], boundary=result.cursor
+      // The latest page is authoritative, including deleted notes. Keep only
+      // already loaded older entries outside its full chronological boundary.
+      const retained=item=>boundary&&result.has_more&&timelineCompare(item,boundary)<0
+      messages.value=mergeTimeline(previous.filter(retained),fresh)
+      entries.value=mergeTimeline(previousEntries.filter(retained),incoming)
+      const keepOlder=previousCursor&&boundary&&result.has_more&&timelineCompare(previousCursor,boundary)<0
+      timelineCursor.value=keepOlder?previousCursor:boundary
+      moreMessages.value=keepOlder?previousMore:!!result.has_more
+    }
     if (!previousDetail || subjectDraft.value === (previousDetail.subject || '')) subjectDraft.value = detail.value.subject || ''
     if (!reviewMode.value && (!previousDetail || previousDetail.assigned_to !== detail.value.assigned_to || previousDetail.team !== detail.value.team)) {
       void loadAgents(name)
@@ -905,24 +976,25 @@ async function sendText() {
   }
 }
 async function loadOlder() {
-  if (olderLoading.value || !messages.value.length || !moreMessages.value) return
+  if (olderLoading.value || !moreMessages.value || (reviewMode.value ? !messages.value.length : !timelineCursor.value)) return
   const generation = threadGeneration,
     name = selected.value
   olderLoading.value = true
   try {
-    const result = await call(api + (reviewMode.value ? 'review_thread' : 'thread'), { name, limit: 40, before: messages.value[0].creation })
+    const result = await call(api + (reviewMode.value ? 'review_thread' : 'thread'), { name, limit: 40, ...(reviewMode.value ? {before:messages.value[0].creation} : {timeline:1,cursor:timelineCursor.value}) })
     if (disposed || generation !== threadGeneration || name !== selected.value) return
     if (reviewMode.value && result.snapshot !== reviewSnapshot.value) {
       await loadThread(name)
       return
     }
     const older = [...(result.messages || [])].reverse()
-    messages.value = [...new Map([...older, ...messages.value].map((row) => [row.name, row])).values()]
-    moreMessages.value = older.length === 40
+    messages.value=mergeTimeline(older,messages.value)
+    if(reviewMode.value)moreMessages.value=older.length===40
+    else{entries.value=mergeTimeline(result.entries||[],entries.value);timelineCursor.value=result.cursor;moreMessages.value=!!result.has_more}
   } catch {
     if (generation === threadGeneration && !disposed) {
       detail.value = null
-      messages.value = []
+      messages.value = [];entries.value=[];timelineCursor.value=null
       moreMessages.value = false
       error.value = __('Conversation access could not be verified.')
     }
@@ -1036,7 +1108,7 @@ onBeforeUnmount(() => {
   document.removeEventListener('keydown', keydown)
   socket.off('connect', revokeAndRefresh)
   rows.value = []
-  messages.value = []
+  messages.value = [];entries.value=[];timelineCursor.value=null
   detail.value = null
   draft.value = ''
   agents.value = []

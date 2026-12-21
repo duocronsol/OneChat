@@ -351,7 +351,8 @@ def issue_set_subject(run, node_id, config):
 	from onechat.inbox import issue_store as store
 
 	row = require_scoped_issue(run)
-	frappe.db.set_value(store.ISSUE, row.name, "subject", subject, update_modified=False)
+	from onechat.inbox.issue_activity import change_locked
+	change_locked(row, {"subject": subject}, automation=True)
 	store.visibility.invalidate_access([row.assigned_to])
 	run.context["issue"] = {**(run.context.get("issue") or {}), "subject": subject}
 	return Result(output={"subject": subject})
@@ -447,7 +448,10 @@ def issue_link_related(run, node_id, config):
 	other = issue_target(run, row, config)
 	if other.name == row.name or (row.related_conversation and row.related_conversation != other.name):
 		store.deny()
-	frappe.db.set_value(store.ISSUE, row.name, "related_conversation", other.name, update_modified=False)
+	if row.related_conversation != other.name:
+		frappe.db.set_value(store.ISSUE, row.name, "related_conversation", other.name, update_modified=False)
+		from onechat.inbox.issue_activity import record
+		record(row, "related", automation=True)
 	store.visibility.invalidate_access([row.assigned_to])
 	return Result(output={"related_conversation": other.name})
 
@@ -512,7 +516,8 @@ def assign_issue(run, row, config):
 	if not user:
 		frappe.throw(_("No eligible agent is available for this conversation."))
 	store.validate_owner(row.whatsapp_account, user, team)
-	frappe.db.set_value(store.ISSUE, row.name, {"assigned_to": user, "team": team}, update_modified=False)
+	from onechat.inbox.issue_activity import change_locked
+	change_locked(row, {"assigned_to": user, "team": team}, automation=True)
 	if agent:
 		routing.mark_assigned(agent)
 	visibility.invalidate_access([row.assigned_to, user])
@@ -583,7 +588,9 @@ def change_labels(run, config, add):
 		run.effect(_("{0} the label {1}").format(_("Add") if add else _("Remove"), label))
 		return Result()
 
-	current = label_names(contact)
+	issue = scoped_issue(run)
+	scope = {"parenttype": "OneChat Conversation", "parentfield": "issue_labels", "parent": issue.name} if issue else {"parenttype": CONTACT, "parentfield": "labels", "parent": contact}
+	current = frappe.get_all("OneChat Contact Label", filters=scope, pluck="label", order_by="idx asc") if issue else label_names(contact)
 	wanted = (
 		[*current, label] if add and label not in current else [name for name in current if name != label]
 	)
@@ -595,21 +602,25 @@ def change_labels(run, config, add):
 	from onechat.workspace.audit import track
 
 	frappe.db.delete(
-		"OneChat Contact Label", {"parenttype": CONTACT, "parentfield": "labels", "parent": contact}
+		"OneChat Contact Label", scope
 	)
 	for index, name in enumerate(wanted, start=1):
 		frappe.get_doc(
 			{
 				"doctype": "OneChat Contact Label",
-				"parent": contact,
-				"parenttype": CONTACT,
-				"parentfield": "labels",
+				**scope,
 				"idx": index,
 				"label": name,
 			}
 		).db_insert()
-	track(CONTACT, contact, [("labels", ", ".join(current), ", ".join(wanted))])
-	publish(contact)
+	if issue:
+		from onechat.inbox.issue_activity import record
+		from onechat.inbox.issue_events import publish as publish_issue
+		record(issue, "labels", current, wanted, automation=True)
+		publish_issue(issue.name)
+	else:
+		track(CONTACT, contact, [("labels", ", ".join(current), ", ".join(wanted))])
+		publish(contact)
 	return Result(output={"labels": wanted})
 
 
@@ -637,7 +648,8 @@ def set_status(run, node_id, config):
 			store.close_locked(issue, frappe.session.user, "Resolved by automation", None, stop_sessions=False)
 			run.stop_reason = _("Issue resolved by flow")
 		else:
-			frappe.db.set_value(store.ISSUE, issue.name, {"status": status}, update_modified=False)
+			from onechat.inbox.issue_activity import change_locked
+			change_locked(issue, {"status": status}, automation=True)
 		store.visibility.invalidate_access([issue.assigned_to])
 		run.context["issue"] = {**(run.context.get("issue") or {}), "status": status}
 		return Result(end=status == "Resolved", output={"status": status})

@@ -173,7 +173,8 @@ def assign(row, cfg):
     if not user:
         return False
     store.validate_owner(row.whatsapp_account, user, team)
-    frappe.db.set_value(store.ISSUE, row.name, {"assigned_to": user, "team": team}, update_modified=False)
+    from onechat.inbox.issue_activity import change_locked
+    change_locked(row, {"assigned_to": user, "team": team}, automation=True)
     if chosen:
         routing.mark_assigned(chosen)
     store.visibility.invalidate_access([row.assigned_to, user])
@@ -225,7 +226,8 @@ def apply(name, kind, cfg, digits=None):
         elif not current or current.status not in ("Open", "Pending"):
             return False
         elif kind == "issue_subject":
-            frappe.db.set_value(store.ISSUE, current.name, "subject", literal(cfg, "subject"), update_modified=False)
+            from onechat.inbox.issue_activity import change_locked
+            change_locked(current, {"subject": literal(cfg, "subject")}, actor=actor, automation=True)
             store.visibility.invalidate_access([current.assigned_to])
         elif kind == "issue_assign":
             if not assign(current, cfg):
@@ -236,17 +238,13 @@ def apply(name, kind, cfg, digits=None):
                     or (current.assigned_to, current.team) != (target.assigned_to, target.team)
                     or (current.related_conversation and current.related_conversation != target.name)):
                 return False
-            frappe.db.set_value(store.ISSUE, current.name, "related_conversation", target.name, update_modified=False)
+            if current.related_conversation != target.name:
+                frappe.db.set_value(store.ISSUE, current.name, "related_conversation", target.name, update_modified=False)
+                from onechat.inbox.issue_activity import record
+                record(current, "related", actor=actor, automation=True)
             store.visibility.invalidate_access([current.assigned_to])
         elif kind == "issue_resolve":
-            engine.stop_open_sessions(call.contact, "Resolved by voice flow", issue_conversation=current.name)
-            stamp = now_datetime()
-            frappe.db.set_value(store.ISSUE, current.name, {
-                "status": "Resolved", "resolved_at": stamp, "resolved_by": actor,
-                "issue_sla_due_at": None, "issue_sla_breached": 0,
-                "issue_bot_session": None, "bot_flow": None, "issue_snoozed_until": None,
-                "resolution_seconds": max(0, int(time_diff_in_seconds(stamp, current.opened_at))) if current.opened_at else 0,
-            }, update_modified=False)
+            store.close_locked(current, actor, "Resolved by voice automation", None)
             store.visibility.invalidate_access([current.assigned_to])
         else:
             return False

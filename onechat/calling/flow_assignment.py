@@ -89,7 +89,8 @@ def apply(name):
                 except frappe.PermissionError:
                     pass
                 else:
-                    frappe.db.set_value(store.ISSUE, issue.name, "assigned_to", agent, update_modified=False)
+                    from onechat.inbox.issue_activity import change_locked
+                    change_locked(issue, {"assigned_to": agent}, automation=True)
                     store.visibility.invalidate_access([agent])
                     result = "Assigned"
         frappe.db.set_value(ledger.CALL, name, {"assignment_outcome": result, "assign_on_connect": 0}, update_modified=False)
