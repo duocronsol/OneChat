@@ -243,4 +243,11 @@ def consume(contact, account, token):
 		(row.batch_key,),
 	)
 	frappe.db.set_value(DOCTYPE, key, {"state": "Consumed", "target_issue": result["issue"]})
+	if row.action == "New" and result["action"] == "create":
+		frappe.enqueue(
+			"onechat.inbox.issue_delivery.send_reference",
+			issue=result["issue"], choice=key, contact=contact, account=account,
+			queue="short", enqueue_after_commit=True, timeout=60,
+			job_id="onechat-new-reference-" + key, deduplicate=True,
+		)
 	return {**result, "pending_message": msg.name, "navigation": navigation}
