@@ -33,6 +33,12 @@ FIELDS = [
 	"issue_snoozed_until",
 	"opened_at",
 	"resolved_at",
+	"resolved_by",
+	"resolution_reason",
+	"resolution_note",
+	"csat_score",
+	"csat_asked_at",
+	"csat_at",
 	"previous_conversation",
 	"related_conversation",
 ]
@@ -303,11 +309,64 @@ def set_owner(name, actor, new_owner, team=None):
 	visibility.invalidate_access([row.assigned_to, new_owner])
 
 
-def resolve(name, actor):
-	return set_status(name, actor, "Resolved")
+def resolution_rules(row, actor):
+	from onechat.inbox.conversations import resolve_config
+	scope = {"issue_conversation": row.name, "whatsapp_contact": row.contact,
+		"whatsapp_account": row.whatsapp_account, "issue_route_state": "Linked"}
+	last = frappe.db.get_value(MESSAGE, {**scope, "content_type": ["not in", ["reaction", "flow"]]},
+		"type", order_by="creation desc,name desc")
+	return {**resolve_config(), "is_admin": session.is_admin(actor), "waiting": last == "Incoming"}
 
 
-def set_status(name, actor, status):
+def check_resolution(row, actor, reason, note, force):
+	from frappe.utils import cint, strip_html
+	rules = resolution_rules(row, actor)
+	if rules["only_owner"] and not rules["is_admin"] and row.assigned_to != actor:
+		deny()
+	if rules["waiting"] and rules["when_waiting"] != "Allow":
+		if rules["when_waiting"] == "Block" and not rules["is_admin"]:
+			frappe.throw(_("The customer is waiting for a reply. Reply first, or ask an admin to resolve it."))
+		if not cint(force):
+			frappe.throw(_("The customer is waiting for a reply. Confirm to resolve anyway."))
+	if not isinstance(reason or "", str) or not isinstance(note or "", str):
+		deny()
+	reason = (reason or "").strip()
+	note = strip_html(note or "").strip()
+	if len(reason) > 140 or len(note) > 4096:
+		frappe.throw(_("Resolution reason or note is too long."))
+	if rules["require_reason"] and not reason:
+		frappe.throw(_("Choose why this chat is resolved."))
+	if reason and rules["reasons"] and reason not in rules["reasons"]:
+		frappe.throw(_("Choose one of the resolution reasons."))
+	if rules["require_note"] and not note:
+		frappe.throw(_("Write a note about what was done before resolving this chat."))
+	return reason, note
+
+
+def resolve(name, actor, reason=None, note=None, force=0):
+	return set_status(name, actor, "Resolved", reason=reason, note=note, force=force)
+
+
+def close_locked(row, actor, reason, note, *, stop_sessions=True):
+	"""Only called by a verified, locked agent or trusted flow transition."""
+	from onechat.inbox import issue_selector, issue_survey, issue_events
+	if stop_sessions:
+		from onechat.automation import engine
+		engine.stop_open_sessions(row.contact, _("Conversation resolved"), issue_conversation=row.name)
+	stamp = now_datetime()
+	frappe.db.set_value(ISSUE, row.name, {
+		"status": "Resolved", "resolved_by": actor, "resolved_at": stamp,
+		"resolution_reason": reason or None, "resolution_note": note or None,
+		"issue_sla_due_at": None, "issue_sla_breached": 0,
+		"issue_bot_session": None, "bot_flow": None, "issue_snoozed_until": None,
+		"resolution_seconds": max(0, int(time_diff_in_seconds(stamp, row.opened_at))) if row.opened_at else 0,
+	}, update_modified=False)
+	issue_selector.cancel_for_issue(row.name, row.contact, row.whatsapp_account)
+	issue_survey.queue(row.name)
+	issue_events.publish(row.name)
+
+
+def set_status(name, actor, status, reason=None, note=None, force=0):
 	if status not in ("Open", "Pending", "Resolved"):
 		deny()
 	row = read(name, actor)
@@ -320,16 +379,11 @@ def set_status(name, actor, status):
 	# Resolution is terminal: new work on a closed issue gets a new identity.
 	if row.status == "Resolved":
 		deny()
-	values = {"status": status}
 	if status == "Resolved":
-		from onechat.automation import engine
-
-		engine.stop_open_sessions(row.contact, _("Conversation resolved"), issue_conversation=name)
-		stamp = now_datetime()
-		values.update(resolved_by=actor, resolved_at=stamp, issue_sla_due_at=None, issue_sla_breached=0,
-			issue_bot_session=None, bot_flow=None, issue_snoozed_until=None,
-			resolution_seconds=max(0, int(time_diff_in_seconds(stamp, row.opened_at))) if row.opened_at else 0)
-	frappe.db.set_value(ISSUE, name, values, update_modified=False)
+		reason, note = check_resolution(row, actor, reason, note, force)
+		close_locked(row, actor, reason, note)
+	else:
+		frappe.db.set_value(ISSUE, name, {"status": status}, update_modified=False)
 	visibility.invalidate_access([row.assigned_to, actor])
 
 
@@ -377,7 +431,7 @@ def route_message(message_name, *, explicit=None, new=False, fresh_greeting=Fals
 			"whatsapp_account": msg.whatsapp_account,
 			"issue_access_state": "Verified",
 		},
-		["name", "contact", "whatsapp_account", "opened_at", "resolved_at", "status", "issue_bot_session"],
+		["name", "contact", "whatsapp_account", "opened_at", "resolved_at", "status", "issue_bot_session", "issue_last_message_at"],
 		as_dict=True,
 		for_update=True,
 	)
@@ -414,7 +468,12 @@ def route_message(message_name, *, explicit=None, new=False, fresh_greeting=Fals
 	# A fresh greeting with an existing open issue offers the customer an
 	# explicit new/continue choice, except while a verified bot awaits input.
 	active = [x for x in rows if x.status in ("Open", "Pending")]
-	choose_existing = bool(fresh_greeting and len(active) == 1)
+	last_closed = max((get_datetime(x.resolved_at) for x in rows if x.status == "Resolved" and x.resolved_at), default=None)
+	last_active = max((get_datetime(x.issue_last_message_at or x.opened_at) for x in active
+		if x.issue_last_message_at or x.opened_at), default=None)
+	# If a customer comes back after closing one issue while another remains
+	# open, don't silently attach the fresh request to that unrelated issue.
+	choose_existing = bool(len(active) == 1 and (fresh_greeting or (last_closed and last_active and last_closed > last_active)))
 	if choose_existing and active[0].issue_bot_session:
 		session = frappe.db.get_value(
 			"OneChat Flow Session", active[0].issue_bot_session,

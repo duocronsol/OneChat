@@ -557,3 +557,11 @@ Verification: 133 frontend tests passing; 73 targeted backend tests passing in t
 - Candidate tests: 133 frontend tests and 93 focused Frappe unit tests passed;
   Vite/PWA production build passed. Live authenticated WhatsApp-window
   acceptance remains separate from these automated checks.
+
+### 2026-12-21 — issue resolution, CSAT and rating investigation
+
+- Restored shared resolution dialog for the issue workspace. Exact-issue reason/note/waiting/owner rules enforced on the server. Terminal resolution cancels stale issue navigation and stops the issue flow; no immediate assistance menu.
+- Restored configured three-button WhatsApp CSAT on terminal resolution using a post-commit job, exact account/contact/issue, opt-out and service-window checks, one-time opaque callback and one recorded score. Rating replies and stale controls cannot initiate a new conversation or restart automation. Delivery states support investigation; an uncertain provider send is not automatically retried.
+- Admin Insights > Customer ratings: date/customer/agent/score/survey-state filters and summary, exact conversation link, resolution and delivery evidence; ambiguous historical scope is excluded. No historical survey sends, no inferred historical scores, no live flow graph edits.
+- Pilot diagnosis: existing reason and CSAT settings were enabled; issue closure did not use the prior contact resolution path. The named assistance prompt is configured in Technical Support flow; inspected records did not establish that the manual close itself emitted it. Guard delayed selection and stale callbacks; reinitiation is routed independently.
+- Validation before merge: 111 focused Python tests (resolution/CSAT, events, integration gates, flow engine, parity, toolbar), 134 frontend Node tests, production Vite build passed; provider calls mocked, no live customer messages sent in tests. Portal schema sync and read-only smoke are deployment gates; live WhatsApp customer UAT remains required.

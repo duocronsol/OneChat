@@ -465,6 +465,7 @@ class TestIssueSelectorDelivery(UnitTestCase):
         )
         menu = {"type": "list", "options": [{"id": token, "title": "Conversation"}]}
         with (
+            patch("onechat.inbox.issue_store.lock_contact"),
             patch.object(frappe.db, "get_value", return_value=pending),
             patch.object(frappe, "get_all", return_value=[choice]),
             patch("onechat.inbox.contact_accounts.rows_of", return_value=[frappe._dict(account="ACCOUNT-1")]),
@@ -519,6 +520,7 @@ class TestIssueSelectorControlAuthorization(UnitTestCase):
         menu = {"type": "list", "options": [{"id": token, "title": "Conversation"}]}
         outgoing = frappe._dict(flags=frappe._dict(), status="Success", message_id="wamid.out", insert=__import__("unittest.mock").mock.Mock())
         with (
+            patch("onechat.inbox.issue_store.lock_contact"),
             patch.object(frappe.db, "get_value", side_effect=[pending, frappe._dict(status="Active", channel="WhatsApp"), frappe._dict(mobile_no="15551234567", disable=0)]),
             patch.object(frappe, "get_all", return_value=[choice]),
             patch("onechat.inbox.contact_accounts.rows_of", return_value=[frappe._dict(account="ACCOUNT-1")]),

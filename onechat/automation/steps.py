@@ -633,14 +633,11 @@ def set_status(run, node_id, config):
 
 		if status not in ("Open", "Pending", "Resolved"):
 			store.deny()
-		values = {"status": status}
 		if status == "Resolved":
-			stamp = now_datetime()
-			values.update(resolved_at=stamp, resolved_by=frappe.session.user, issue_sla_due_at=None, issue_sla_breached=0,
-				issue_bot_session=None, bot_flow=None, issue_snoozed_until=None,
-				resolution_seconds=max(0, int(time_diff_in_seconds(stamp, issue.opened_at))) if issue.opened_at else 0)
+			store.close_locked(issue, frappe.session.user, "Resolved by automation", None, stop_sessions=False)
 			run.stop_reason = _("Issue resolved by flow")
-		frappe.db.set_value(store.ISSUE, issue.name, values, update_modified=False)
+		else:
+			frappe.db.set_value(store.ISSUE, issue.name, {"status": status}, update_modified=False)
 		store.visibility.invalidate_access([issue.assigned_to])
 		run.context["issue"] = {**(run.context.get("issue") or {}), "status": status}
 		return Result(end=status == "Resolved", output={"status": status})

@@ -93,13 +93,11 @@
         </div>
         <LabelPicker v-if="detail && canReply && compact && !reviewMode" v-model:open="labelsOpen" :key="selected" :issue="selected" sheet :model-value="detail.labels || []" @completed="applyConversation" />
         <IssueAssistantDialog v-if="detail && !reviewMode && assistantOn" v-model:open="assistantOpen" :key="selected" :issue="selected" :can-reply="canReply" @insert="insertAssistantDraft" />
+        <ResolveDialog v-if="detail && !reviewMode" :key="selected + '-resolve'" v-model:open="resolving"
+          :rules="resolutionRules" :waiting="!!resolutionRules.waiting" :busy="mutating" :blocked="resolutionBlocked"
+          :error="actionError" @confirm="confirmResolution" />
         <ResponsiveDialog v-if="detail && !reviewMode" :key="selected + '-action'" v-model:open="actionOpen" :title="actionTitle" size="md">
           <div class="max-h-[60dvh] space-y-3 overflow-y-auto">
-          <div v-if="actionMode === 'resolve'" class="rounded-md bg-surface-gray-2 p-3">
-            <p>{{ __('Resolve this conversation? New customer work can continue in a separate conversation.') }}</p>
-            <Button class="mt-2" :label="__('Confirm resolution')" :disabled="mutating" @click="perform('status', {value: 'Resolved'})" />
-            <Button class="ml-2" variant="ghost" :label="__('Cancel')" @click="actionMode = ''" />
-          </div>
           <div v-if="actionMode === 'new_conversation'" class="space-y-2 rounded-md bg-surface-gray-2 p-3">
             <p class="text-xs text-ink-gray-6">{{ __('Create a separate conversation for this customer without moving history.') }}</p>
             <input v-model="newSubject" maxlength="140" :placeholder="__('Conversation subject')" class="w-full rounded-md border border-outline-gray-2 bg-surface-white p-2" />
@@ -314,7 +312,15 @@
           </div>
           <p class="mx-auto mt-1 max-w-3xl text-xs text-ink-gray-5">{{ __('Replies are sent only within this assigned conversation.') }}</p>
         </form>
-        <div v-else class="border-t px-4 py-3 text-center text-xs text-ink-gray-5">{{ reviewMode ? __('Staged review is read-only.') : detail?.status === 'Resolved' ? __('This conversation is resolved.') : __('Only the assigned agent can reply.') }}</div>
+        <div v-else class="border-t px-4 py-3 text-center text-xs text-ink-gray-5">
+          {{ reviewMode ? __('Staged review is read-only.') : detail?.status === 'Resolved' ? __('This conversation is resolved.') : __('Only the assigned agent can reply.') }}
+          <div v-if="!reviewMode && detail?.status === 'Resolved'" class="mt-1 flex flex-wrap items-center justify-center gap-x-3 gap-y-1">
+            <span v-if="detail.resolution_reason">{{ __('Reason') }}: {{ detail.resolution_reason }}</span>
+            <span v-if="detail.csat_score">{{ __('Rating') }}: {{ __(({1:'Poor',2:'Okay',3:'Great'})[detail.csat_score]) }}</span>
+            <span v-else-if="detail.csat_asked_at">{{ __('Awaiting rating') }}</span>
+          </div>
+          <p v-if="!reviewMode && detail?.status==='Resolved' && detail.resolution_note" class="mt-1 whitespace-pre-wrap break-words">{{ detail.resolution_note }}</p>
+        </div>
         </div>
         </div>
       </section>
@@ -336,6 +342,7 @@ import ConversationStatusButton from '@/components/Inbox/ConversationStatusButto
 import FollowUpMenu from '@/components/Inbox/FollowUpMenu.vue'
 import LabelPicker from '@/components/Labels/LabelPicker.vue'
 import ResponsiveDialog from '@/components/Common/ResponsiveDialog.vue'
+import ResolveDialog from '@/components/Inbox/ResolveDialog.vue'
 import OutboundPermission from '@/components/Inbox/OutboundPermission.vue'
 import IssueAssistantDialog from '@/components/Inbox/IssueAssistantDialog.vue'
 import AssistantIcon from '@/components/Inbox/AssistantIcon.vue'
@@ -394,6 +401,23 @@ const activeTab = computed(() => ['context','history'].includes(panelMode.value)
 const assistantOn = computed(() => !!assistantStatus.data?.ready)
 const assistantOpen = ref(false), labelsOpen = ref(false), activityVisible = ref(false)
 const actionMode = ref('')
+const resolving = ref(false), resolutionRules = ref({require_reason:false, require_note:false, reasons:[], waiting:false})
+const resolutionBlocked = computed(()=>resolutionRules.value.waiting && resolutionRules.value.when_waiting === 'Block' && !resolutionRules.value.is_admin)
+async function openResolution(){
+  const name=selected.value, access=accessGeneration
+  actionError.value=''
+  try{
+    const rules=await call(api+'resolve_rules',{name})
+    if(disposed || name!==selected.value || access!==accessGeneration)return
+    resolutionRules.value=rules
+    if(resolutionBlocked.value)actionError.value=__('The customer is waiting for a reply. Reply first, or ask an admin to resolve it.')
+    resolving.value=true
+  }catch{if(name===selected.value)error.value=__('Could not load resolution rules. Try again.')}
+}
+async function confirmResolution(values){
+  await perform('status',{value:'Resolved',...values})
+  if(!actionError.value)resolving.value=false
+}
 const actionOpen = computed({get:()=>!!actionMode.value && actionMode.value !== 'split',set:value=>{if(!value)closeAction()}})
 const actionTitle = computed(()=>({resolve:__('Resolve conversation'),new_conversation:__('New conversation'),related:__('Related conversations'),flows:__('Start or stop flow'),calls:__('Call history'),notes:__('Notes and follow-ups')})[actionMode.value] || '')
 function closeAction(){actionMode.value='';chosen.value=[];actionError.value='';noteDraft.value='';followupDraft.value='';followupAt.value=''}
@@ -478,6 +502,7 @@ async function toggleActivity(){
 }
 async function openPanel(mode) {
   if (!detail.value || reviewMode.value) return
+  if (mode==='resolve') return openResolution()
   if (['context','history',''].includes(mode)) {
     showDetails.value=true;panelMode.value=mode
     if(mode==='')return loadAssignmentChoices()
@@ -501,7 +526,7 @@ async function reactTo(item, emoji) {
   finally { mutating.value = false }
 }
 function clearTransient() {
-  accessGeneration++; flowLoading.value=false; flowOptions.value=[];flowActive.value=null;flowSelected.value='';flowError.value=''; actionMode.value=''; assistantOpen.value=false; labelsOpen.value=false; activityVisible.value=false; chosen.value=[]
+  accessGeneration++; resolving.value=false; flowLoading.value=false; flowOptions.value=[];flowActive.value=null;flowSelected.value='';flowError.value=''; actionMode.value=''; assistantOpen.value=false; labelsOpen.value=false; activityVisible.value=false; chosen.value=[]
   contextRevision.value++; quickOpen.value = false; keepUnread.value = false; searching.value = false; threadQuery.value = ''; searchResults.value = []; searchDone.value = false; activityRows.value = []; mediaUrl.value = ''
 }
 function keydown(event) {

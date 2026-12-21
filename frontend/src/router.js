@@ -175,6 +175,12 @@ const routes = [
     meta: { section: 'insights', title: 'Overview', admin: true },
   },
   {
+    path: '/insights/customer-ratings',
+    name: 'CustomerRatings',
+    component: () => import('@/pages/CustomerRatings.vue'),
+    meta: { section: 'insights', title: 'Customer ratings', admin: true },
+  },
+  {
     path: '/audit',
     name: 'AuditLog',
     component: () => import('@/pages/AuditLog.vue'),

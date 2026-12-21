@@ -16,6 +16,8 @@ def send_selector(contact, account, pending_message, menu):
 	options = menu.get("options")
 	if not isinstance(options, list) or not 1 <= len(options) <= 10:
 		return
+	# Serialize delayed menu delivery with resolution of the anchor issue.
+	store.lock_contact(contact, account)
 	row = frappe.db.get_value(
 		store.MESSAGE,
 		pending_message,

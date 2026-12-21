@@ -18,11 +18,15 @@ test('toolbar actions do not replace customer or history sidebar', () => {
   const issue = read('../src/pages/IssueWorkspace.vue')
   const sidebar = issue.slice(issue.indexOf('<aside v-if="detail && showDetails'),issue.indexOf('</aside>'))
   for(const control of ['IssueCustomerContext','IssueHistoryPanel'])assert.ok(sidebar.includes('<'+control))
-  for(const mode of ['related','new_conversation','flows','notes','calls','resolve','split']){
+  for(const mode of ['related','new_conversation','flows','notes','calls','split']){
     assert.ok(issue.includes("actionMode === '"+mode+"'"), mode)
     assert.ok(!sidebar.includes("actionMode === '"+mode+"'"),mode)
   }
   assert.ok(issue.includes('v-model:open="actionOpen"'))
+  assert.ok(issue.includes('<ResolveDialog'))
+  assert.ok(issue.includes("api+'resolve_rules'"))
+  assert.ok(issue.includes('@confirm="confirmResolution"'))
+  assert.ok(!sidebar.includes('<ResolveDialog'))
   assert.ok(issue.includes("actionMode === 'split' && !item.toolbar_activity"))
   assert.ok(issue.includes('@select="select"'))
   assert.ok(issue.includes('const props = defineProps({ compact: Boolean })'))
@@ -50,4 +54,15 @@ test('customer and historical panels use issue-scoped endpoints only, with stale
   }
   assert.ok(customer.includes("section:'tasks'"))
   assert.ok(history.includes('conversation_history'))
+})
+
+test('ratings investigation uses scoped report and exact conversation link', () => {
+  const ratings = read('../src/pages/CustomerRatings.vue')
+  const nav = read('../src/data/navigation.js')
+  const router = read('../src/router.js')
+  assert.ok(ratings.includes('onechat.insights.ratings.report'))
+  for (const field of ['customer', 'agent', 'score', 'survey_status', 'provider_status', 'resolution_reason'])
+    assert.ok(ratings.includes(field),field)
+  assert.ok(nav.includes('Customer ratings'))
+  assert.ok(router.includes('CustomerRatings'))
 })

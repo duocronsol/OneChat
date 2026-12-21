@@ -129,6 +129,19 @@ def route(message_name, contact, account):
 		return {"action": result["action"], "issue": result["issue"], "reason": "navigation_choice" if result.get("navigation") else "customer_choice", "pending_message": result["pending_message"]}
 	if row.content_type == "reaction":
 		return reaction(row)
+	# A stale interactive reply to a closed issue is not a new request.
+	# Valid selectors were consumed above and CSAT is consumed before routing.
+	if row.content_type == "button":
+		quoted = frappe.db.get_value(store.MESSAGE, {"message_id": row.reply_to_message_id,
+			"whatsapp_contact": contact, "whatsapp_account": account, "issue_route_state": "Linked"},
+			"issue_conversation") if row.reply_to_message_id else None
+		closed = quoted and frappe.db.get_value(store.ISSUE, {"name": quoted,
+			"contact": contact, "whatsapp_account": account, "issue_access_state": "Verified"}, "status") == "Resolved"
+		active = frappe.db.exists(store.ISSUE, {"contact": contact, "whatsapp_account": account,
+			"issue_access_state": "Verified", "status": ["in", ["Open", "Pending"]]}) if not quoted else True
+		if closed or not active:
+			frappe.db.set_value(store.MESSAGE, row.name, "issue_route_state", "Control", update_modified=False)
+			return {"action": "control", "reason": "stale_button"}
 	# Explicit navigation always offers the selector, including during a bot flow.
 	if row.content_type == "text" and not row.is_reply and (row.message or "").strip().casefold() == "choose conversation":
 		frappe.db.set_value(store.MESSAGE, row.name, "issue_route_state", "Review", update_modified=False)
@@ -215,6 +228,11 @@ def on_message(doc, method=None):
 	# Record the exact account association before issue_store takes its contact
 	# lock. A contact can legitimately have more than one WhatsApp account.
 	contact_accounts.touch(contact, doc, (doc.get("message") or "")[:240], unread=False)
+	from onechat.inbox import issue_survey
+	if issue_survey.consume(doc, contact, account):
+		doc.flags.onechat_managed_contact_checked = True
+		doc.flags.onechat_managed_contact = True
+		return
 	# Consent keywords are processed by the existing consent handler later in
 	# this hook chain. They must not create a customer issue or enter a bot flow.
 	from onechat.inbox.consent import START_WORDS, STOP_WORDS, keyword
