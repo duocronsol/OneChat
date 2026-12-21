@@ -449,7 +449,7 @@ async function joinChannel(channel){
 }
 const mentionOptions=computed(()=>(detail.value?.members||[]).filter(m=>!m.self).map(m=>({label:'@'+m.name, onClick:()=>toggleMention(m)})))
 const syncOpen=ref(false),syncState=ref(null)
-const syncEventLabels={'Sync requested':'Requested WhatsApp sync','Sync consented':'Agreed to WhatsApp sync — delivery pending','Sync disabled':'Turned off WhatsApp sync'}
+const syncEventLabels={'Sync requested':'Requested WhatsApp sync','Sync consented':'Agreed to WhatsApp sync','Sync disabled':'Turned off WhatsApp sync'}
 function syncChanged(value){if(value&&(!syncState.value||value.revision>=syncState.value.revision))syncState.value=value;void loadThread()}
 const actionNotice=ref(''),unreadBusy=ref(false)
 const preferenceOptions=computed(()=>[{label:__('Mark unread'),icon:'lucide-mail',onClick:markUnread},{label:__('Copy conversation link'),icon:'lucide-link',onClick:copyConversationLink},...(syncState.value?[{label:__('WhatsApp synchronization'),icon:'lucide-smartphone',onClick:()=>{syncOpen.value=!syncOpen.value}}]:[]),...(prefs.value.follow_up_supported?[{label:prefs.value.follow_up?__('Clear personal follow-up'):__('Flag for personal follow-up'),icon:'lucide-flag',onClick:()=>setPreference('follow_up')}]:[]),{label:prefs.value.pinned?__('Unpin'):__('Pin conversation'),icon:'lucide-pin',onClick:()=>setPreference('pinned')},{label:prefs.value.muted?__('Unmute'):__('Mute conversation'),icon:'lucide-bell-off',onClick:()=>setPreference('muted')}])

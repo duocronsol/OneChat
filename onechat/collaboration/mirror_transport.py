@@ -1,23 +1,20 @@
-"""UNI-08 transactional text adapter. No network I/O or live activation.
+"""Transactional text mirror adapter; account-signed, forward-only delivery.
 
-This release has a closed gate, intentionally not a site-config switch:
-provider approval, per-account enablement, windows, quotas, delivery worker,
-and revocation-race acceptance remain separate release requirements.
-The signed adapter reads only the authenticated bytes, not caller-supplied
-message objects. It is not whitelisted. The live webhook invokes a closed-gate filter.
+Known mirror quotes/receipts remain isolated from customer processing even
+after transport is disabled. Unquoted inbound traffic is never guessed.
 """
 import json
 import re
 import frappe
 from onechat.calling.meta import verify_account_signature, MAX_BODY
-from onechat.collaboration import activity, keys, threads as t, mirror_delivery as ledger
+from onechat.collaboration import activity, keys, threads as t, mirror_delivery as ledger, mirror_release as release
 from onechat.collaboration import endpoint_registry as endpoints
 
 SENDER=re.compile(r"[1-9][0-9]{6,14}\Z")
 
 
 def enabled():
-    return False
+    return release.enabled()
 
 
 def enqueue_new(doc,row,*,source=None):
@@ -27,9 +24,12 @@ def enqueue_new(doc,row,*,source=None):
     if source is not None and source!=row.actor_identity:return []
     settings,valid=ledger.consent(doc)
     if not settings:return []
+    boundary=release.boundary(settings.account)
+    if not boundary or not release.fresh(settings.modified,boundary) or not release.fresh(row.creation,boundary):return []
     from onechat.collaboration import mirror_worker
-    if not mirror_worker.account_approved(settings.account):return []
-    return ledger.plan(doc.name,row.name,int(settings.epoch),source=source)
+    names=ledger.plan(doc.name,row.name,int(settings.epoch),source=source)
+    for name in names:mirror_worker.queue(name)
+    return names
 
 
 def inbound_key(account,message_id):
@@ -41,10 +41,10 @@ def authenticated_account(phone_id,business_id,raw,header):
     if not isinstance(phone_id,str) or not phone_id or not isinstance(business_id,str) or not business_id:
         return None
     names=frappe.get_all(endpoints.ACCOUNT,filters=dict(phone_id=phone_id,business_id=business_id,
-        status="Active",channel="WhatsApp"),pluck="name",limit_page_length=2)
+        channel="WhatsApp"),pluck="name",limit_page_length=2)
     if len(names)!=1:return None
     doc=frappe.get_doc(endpoints.ACCOUNT,names[0])
-    if doc.phone_id!=phone_id or doc.business_id!=business_id or doc.status!="Active" or doc.channel!="WhatsApp":
+    if doc.phone_id!=phone_id or doc.business_id!=business_id or doc.channel!="WhatsApp":
         return None
     secret=doc.get_password("app_secret",raise_exception=False)
     return doc.name if verify_account_signature(secret,raw,header) else None
@@ -55,7 +55,6 @@ def handle_text(account,message):
     Known mirror quotes fail closed instead of falling into customer flows.
     Unrelated traffic is untouched; ambiguous unquoted routing is not guessed.
     """
-    if not enabled() or not t.enabled() or not ledger.ready():return "unrelated"
     if not isinstance(message,dict):return "unrelated"
     context=message.get("context")
     if not isinstance(context,dict):return "unrelated"
@@ -63,6 +62,8 @@ def handle_text(account,message):
     if not isinstance(quoted,str) or not 1<=len(quoted)<=512:return "unrelated"
     if not frappe.db.exists(ledger.DOCTYPE,{"provider_key":ledger.provider_key(account,quoted)}):
         return "unrelated"
+    boundary=release.boundary(account)
+    if not enabled() or not t.enabled() or not ledger.ready() or not boundary:return "blocked"
     sender=message.get("from")
     msgid=message.get("id")
     if context.get("forwarded") or not isinstance(sender,str) or not SENDER.fullmatch(sender):
@@ -78,6 +79,8 @@ def handle_text(account,message):
     doc=t.lock_thread(route["thread"])
     from onechat.collaboration.lifecycle import dm_can_post
     if not dm_can_post(doc):return "blocked"
+    settings,_=ledger.consent(doc)
+    if not settings or not release.fresh(settings.modified,boundary):return "blocked"
     member=t.membership(doc.name,route["identity"],lock=True)
     seq=frappe.db.get_value(t.ACTIVITY,route["reply_to"],"activity_seq",for_update=True)
     if not seq or seq<=member.joined_seq:return "blocked"
@@ -93,60 +96,79 @@ def handle_text(account,message):
     return "accepted"
 
 
-def process_change(value,business_id,raw,header):
-    """Internal webhook adapter. Return ordinary payload plus classifications.
+def known_message(account,message):
+    if not isinstance(message,dict) or not isinstance(message.get("context"),dict):return False
+    quoted=message["context"].get("id")
+    return bool(isinstance(quoted,str) and 1<=len(quoted)<=512 and
+                frappe.db.exists(ledger.DOCTYPE,{"provider_key":ledger.provider_key(account,quoted)}))
 
-    Caller passes the change parsed from the same signed bytes. With the
-    hard gate closed return the original object, with no extra queries.
-    For an active pilot, never fall through with a known mirror quote or
-    receipt, even after consent withdrawal. Ordinary traffic remains intact.
-    """
-    if not enabled() or not t.enabled() or not ledger.ready():return value,[]
-    if not isinstance(value,dict):return value,[]
-    metadata=value.get("metadata")
-    if not isinstance(metadata,dict):return value,[]
-    phone=metadata.get("phone_number_id")
+def reserved_status(account,status):
+    if not isinstance(status,dict):return False
+    opaque=status.get("biz_opaque_callback_data")
+    if isinstance(opaque,str) and opaque.startswith(ledger.CALLBACK_PREFIX):return True
+    ident=status.get("id")
+    return bool(isinstance(ident,str) and 1<=len(ident)<=512 and
+                frappe.db.exists(ledger.DOCTYPE,{"provider_key":ledger.provider_key(account,ident)}))
+
+def process_change(value,business_id,raw,header):
+    """Filter exact account-bound mirror traffic, including after release off."""
+    if not isinstance(value,dict) or not isinstance(value.get("metadata"),dict):return value,[]
+    phone=value["metadata"].get("phone_number_id")
+    if not isinstance(phone,str) or not phone:return value,[]
+    messages=value.get("messages")
+    statuses=value.get("statuses")
+    messages=messages if isinstance(messages,list) else []
+    statuses=statuses if isinstance(statuses,list) else []
+    # Ordinary unquoted messages need no extra account verification with the
+    # release off. Quote/status candidates require the ledger guard even after
+    # shutdown, so old private replies cannot become customer chats.
+    possible=any(isinstance(m,dict) and isinstance(m.get("context"),dict) for m in messages) or bool(statuses)
+    if not enabled() and not possible:return value,[]
+    if not frappe.db.table_exists(ledger.DOCTYPE):return value,[]
+    candidates=frappe.get_all(endpoints.ACCOUNT,filters={"phone_id":phone},pluck="name",limit_page_length=2)
+    if not candidates:
+        if any(isinstance(s,dict) and isinstance(s.get("biz_opaque_callback_data"),str) and s["biz_opaque_callback_data"].startswith(ledger.CALLBACK_PREFIX) for s in statuses):
+            raise frappe.PermissionError("Unknown mirror callback account")
+        return value,[]
+    from onechat.collaboration import mirror_window
+    def relevant(a):
+        return bool(release.boundary(a) or any(known_message(a,m) for m in messages) or any(reserved_status(a,s) for s in statuses))
+    if not any(relevant(a) for a in candidates):return value,[]
     account=authenticated_account(phone,business_id,raw,header)
     if not account:
-        # Fail closed on a signature/account mismatch for pilot accounts.
-        # The existing global verifier must not authorize another account.
-        from onechat.collaboration import mirror_worker
-        candidates=frappe.get_all(endpoints.ACCOUNT,filters={"phone_id":phone},pluck="name",limit_page_length=2) if isinstance(phone,str) and phone else []
-        if any(mirror_worker.account_approved(a) for a in candidates):
-            raise frappe.PermissionError("Mirror account signature mismatch")
-        return value,[]
-    from onechat.collaboration import mirror_worker, mirror_window
-    if not mirror_worker.account_approved(account):return value,[]
+        raise frappe.PermissionError("Mirror account signature mismatch")
+    active=bool(enabled() and t.enabled() and ledger.ready() and release.boundary(account))
     results=[]
     ordinary=[]
-    messages=value.get("messages")
-    if isinstance(messages,list):
-        for message in messages:
-            mirror_window.observe(account,message)
-            outcome=handle_text(account,message)
-            results.append(outcome)
-            if outcome=="unrelated":ordinary.append(message)
-    statuses=value.get("statuses")
+    for message in messages:
+        if active and isinstance(message,dict):
+            # Window evidence only for a currently verified opted-in endpoint.
+            sender=message.get("from")
+            if isinstance(sender,str) and SENDER.fullmatch(sender) and frappe.db.exists(endpoints.DOCTYPE,{"account":account,"sender":"+"+sender,"state":"Verified","message_requested":1}):
+                mirror_window.observe(account,message)
+        outcome=handle_text(account,message)
+        results.append(outcome)
+        if outcome=="unrelated":ordinary.append(message)
     remaining=[]
-    if isinstance(statuses,list):
-        for status in statuses:
-            handled=False
-            if isinstance(status,dict):
-                ident=status.get("id")
-                handled=ledger.callback_receipt(account,status)
-                if not handled and isinstance(ident,str) and 1<=len(ident)<=512 and isinstance(status.get("status"),str) and status["status"] in ledger.RECEIPTS:
-                    handled=ledger.apply_receipt(account,ident,status["status"])
-            results.append("receipt" if handled else "unrelated")
-            if not handled:remaining.append(status)
+    for status in statuses:
+        handled=False
+        if isinstance(status,dict):
+            ident=status.get("id")
+            handled=ledger.callback_receipt(account,status)
+            if not handled and isinstance(ident,str) and 1<=len(ident)<=512 and isinstance(status.get("status"),str) and status["status"] in ledger.RECEIPTS:
+                handled=ledger.apply_receipt(account,ident,status["status"])
+            # A known status of an unexpected type must not fall through.
+            if not handled:handled=reserved_status(account,status)
+        results.append("receipt" if handled else "unrelated")
+        if not handled:remaining.append(status)
     filtered=dict(value)
-    if isinstance(messages,list):filtered["messages"]=ordinary
-    if isinstance(statuses,list):filtered["statuses"]=remaining
+    if isinstance(value.get("messages"),list):filtered["messages"]=ordinary
+    if isinstance(value.get("statuses"),list):filtered["statuses"]=remaining
     return filtered,results
 
 
 def ingest_signed(raw,header):
     """Standalone authenticated envelope test/adapter; no commits."""
-    if not enabled() or not t.enabled() or not ledger.ready():return []
     if not isinstance(raw,bytes) or len(raw)>MAX_BODY:return []
     try:payload=json.loads(raw)
     except (ValueError,UnicodeError):return []

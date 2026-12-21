@@ -38,11 +38,11 @@
         </div>
       </div>
       <div class="rounded-lg border border-outline-gray-2 p-4 space-y-3">
-        <div class="flex items-start justify-between gap-2"><div><h3 class="font-semibold">{{ __('WhatsApp message synchronization') }}</h3><p class="text-sm text-ink-gray-6">{{ __('Select accounts and a maximum number of daily delivery attempts per account.') }}</p></div><Badge theme="gray" :label="__('Not active')"/></div>
+        <div class="flex items-start justify-between gap-2"><div><h3 class="font-semibold">{{ __('WhatsApp message synchronization') }}</h3><p class="text-sm text-ink-gray-6">{{ __('Select accounts and a maximum number of daily delivery attempts per account.') }}</p></div><Badge :theme="health.some(r=>r.runtime_enabled)?'green':'gray'" :label="health.some(r=>r.runtime_enabled)?__('Delivery active'):__('Not active')"/></div>
         <Switch v-model="policy.mirror_requested" :label="__('Request a controlled synchronization pilot')" :disabled="busy"/>
         <label v-for="a in accounts" :key="a" class="flex items-center gap-2 text-sm"><input type="checkbox" :checked="policy.mirror_accounts.includes(a)" :disabled="busy" @change="toggle(a)"/>{{ a }}</label>
         <FormControl v-model="policy.daily_limit" type="number" :label="__('Daily attempt limit (1–10,000)')" :disabled="busy"/>
-        <p class="text-xs text-ink-gray-5">{{ __('This is a request, not a live activation switch. Both agents still need verified numbers and conversation consent. No historical messages are exported.') }}</p>
+        <p class="text-xs text-ink-gray-5">{{ __('A separate approved account release must match this policy revision. Policy changes suspend delivery until requalified. Both agents need fresh consent and verified numbers. No historical messages are exported.') }}</p>
       </div>
       <div class="rounded-lg border border-outline-gray-2 p-4 space-y-3">
         <div class="flex items-center justify-between gap-2"><h3 class="font-semibold">{{ __('Delivery diagnostics') }}</h3><Button variant="subtle" :label="__('Refresh')" :disabled="busy" @click="diagnostics"/></div>
@@ -53,6 +53,7 @@
             <p>{{ __('Provider approval configured') }}: <b>{{ r.approval_configured?__('Yes'):__('No') }}</b></p>
             <p>{{ __('Delivery runtime') }}: <b>{{ r.runtime_enabled?__('Enabled'):__('Closed') }}</b></p>
           </div>
+          <p v-if="r.activation_at" class="text-xs text-ink-gray-6">{{ __('Delivery boundary') }}: {{ r.activation_at }}</p>
           <p v-if="r.blockers?.length" class="text-xs text-ink-amber-4">{{ r.blockers.map(b=>__(mirrorBlockers[b]||'Delivery blocked')).join(' · ') }}</p>
           <p class="text-xs text-ink-gray-6">{{ __('Daily reserved attempts') }}: {{ r.reserved }} / {{ r.daily_limit }}</p>
           <p class="text-xs text-ink-gray-6">{{ Object.entries(r.counts).map(([state,count])=>__(state)+': '+count).join(' · ') || __('No delivery records') }}</p>
@@ -90,7 +91,7 @@ async function mobileSummary(){
 function apply(r){if(!alive)return;policy.value=r.policy;revision.value=r.revision;accounts.value=r.accounts||[];if(!accounts.value.includes(mobileAccount.value))mobileAccount.value=accounts.value[0]||''}
 async function load(){if(busy.value)return;loading.value=true;error.value='';notice.value='';try{apply(await call(API+'get'));await diagnostics()}catch(e){if(alive)error.value=errorMessage(e)}finally{if(alive)loading.value=false}}
 function toggle(a){const set=new Set(policy.value.mirror_accounts);set.has(a)?set.delete(a):set.add(a);policy.value.mirror_accounts=[...set]}
-async function save(){if(busy.value||!policy.value)return;busy.value=true;error.value='';notice.value='';try{apply(await call(API+'save',{policy:JSON.stringify({...policy.value,daily_limit:Number(policy.value.daily_limit),fallback_seconds:Number(policy.value.fallback_seconds)}),expected_revision:revision.value}));if(alive)notice.value=__('Policy saved. Routing still depends on account and endpoint readiness.')}catch(e){if(alive)error.value=errorMessage(e)}finally{if(alive)busy.value=false}}
+async function save(){if(busy.value||!policy.value)return;busy.value=true;error.value='';notice.value='';try{apply(await call(API+'save',{policy:JSON.stringify({...policy.value,daily_limit:Number(policy.value.daily_limit),fallback_seconds:Number(policy.value.fallback_seconds)}),expected_revision:revision.value}));if(alive)notice.value=__('Policy saved. Routing still depends on account and endpoint readiness.');await diagnostics()}catch(e){if(alive)error.value=errorMessage(e)}finally{if(alive)busy.value=false}}
 async function diagnostics(){try{const r=await call('onechat.collaboration.mirror_diagnostics.status');if(alive)health.value=r.rows||[]}catch(e){if(alive)error.value=errorMessage(e)}}
 async function recover(account){if(busy.value)return;busy.value=true;error.value='';try{const r=await call('onechat.collaboration.mirror_diagnostics.recover',{account});if(alive)notice.value=__('Recovered {0} abandoned attempts.').format(r.recovered);await diagnostics()}catch(e){if(alive)error.value=errorMessage(e)}finally{if(alive)busy.value=false}}
 onMounted(load)
