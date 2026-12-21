@@ -53,8 +53,22 @@ def anchor_valid(row, contact, account, navigation=False):
 	# as its anchor. This message will never be moved or replayed.
 	return bool(row.issue_route_state == "Linked" and row.issue_conversation and frappe.db.exists(store.ISSUE, {
 		"name": row.issue_conversation, "contact": contact, "whatsapp_account": account,
-		"issue_access_state": "Verified",
+		"issue_access_state": "Verified", "status": ["in", ["Open", "Pending"]],
 	}))
+
+
+def cancel_for_issue(issue, contact, account):
+	# Cancel only choices attached to the closed issue; alternatives for
+	# independent active issues and unrelated customer sessions stay intact.
+	frappe.db.sql(
+		"""update `tabOneChat Issue Choice` c
+		left join `tabOneChat Message` m on m.name=c.pending_message
+		set c.state='Cancelled'
+		where c.contact=%s and c.account=%s and c.state='Pending'
+		and (c.target_issue=%s or (m.issue_conversation=%s and m.issue_route_state='Linked'
+		and m.whatsapp_contact=%s and m.whatsapp_account=%s))""",
+		(contact, account, issue, issue, contact, account),
+	)
 
 
 def offer(contact, account, message, *, offset=0, navigation=False):
@@ -120,7 +134,7 @@ def offer(contact, account, message, *, offset=0, navigation=False):
 		add("Previous", "Previous conversations", page=offset - PAGE_SIZE)
 	if len(rows) > PAGE_SIZE and offset + PAGE_SIZE <= MAX_OFFSET:
 		add("Next", "More conversations", page=offset + PAGE_SIZE)
-	add("New", "Start new conversation", "Create a separate issue")
+	add("New", "New Issue", "Create a separate conversation")
 	return {"state": "ready", "choices": choices, "page": offset // PAGE_SIZE + 1}
 
 
@@ -214,6 +228,9 @@ def consume(contact, account, token):
 		if not linked_navigation:
 			frappe.db.set_value(store.MESSAGE, msg.name, "issue_route_state", "Control", update_modified=False)
 	elif row.action == "Continue" and row.target_issue:
+		if not frappe.db.exists(store.ISSUE, {"name": row.target_issue, "contact": contact,
+			"whatsapp_account": account, "issue_access_state": "Verified", "status": ["in", ["Open", "Pending"]]}):
+			store.deny()
 		result = store.route_message(msg.name, explicit=row.target_issue)
 	elif row.action == "New" and not row.target_issue:
 		result = store.route_message(msg.name, new=True)

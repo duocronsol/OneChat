@@ -253,9 +253,16 @@ def subject(name: str, value: str):
 
 
 @frappe.whitelist(methods=["POST"])
-def status(name: str, value: str):
+def resolve_rules(name: str):
 	user = guard()
-	store.set_status(name, user, value)
+	row = store.read(name, user)
+	return store.resolution_rules(row, user)
+
+
+@frappe.whitelist(methods=["POST"])
+def status(name: str, value: str, reason=None, note=None, force=0):
+	user = guard()
+	store.set_status(name, user, value, reason=reason, note=note, force=force)
 	return {"conversation": store.project(store.read(name, user), user)}
 
 

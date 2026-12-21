@@ -2,6 +2,7 @@
   <ResponsiveDialog v-model:open="open" :title="count > 1 ? __('Resolve {0} chats').format(count) : __('Resolve chat')" size="md">
     <template #default>
       <div class="flex flex-col gap-4">
+        <p v-if="error" role="alert" class="rounded bg-surface-red-1 p-2 text-sm text-ink-red-6">{{ error }}</p>
         <div v-if="waiting" class="flex items-start gap-2 rounded-4 bg-surface-amber-1 p-3 text-sm text-ink-amber-7">
           <span class="lucide-message-circle-warning mt-0.5 size-4 shrink-0" aria-hidden="true" />
           <span>{{
@@ -42,7 +43,7 @@
           variant="solid"
           icon-left="lucide-circle-check"
           :label="waiting ? __('Resolve anyway') : __('Resolve')"
-          :disabled="(rules.require_reason && !reason.trim()) || (rules.require_note && !note.trim())"
+          :disabled="blocked || busy || (rules.require_reason && !reason.trim()) || (rules.require_note && !note.trim())"
           :loading="busy"
           @click="emit('confirm', { reason: reason.trim(), note: note.trim(), force: 1 })"
         />
@@ -62,6 +63,8 @@ defineProps({
   waiting: { type: Boolean, default: false },
   count: { type: Number, default: 1 },
   busy: { type: Boolean, default: false },
+  blocked: { type: Boolean, default: false },
+  error: { type: String, default: '' },
 })
 
 const emit = defineEmits(['confirm'])

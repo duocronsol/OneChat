@@ -120,6 +120,7 @@ export const SECTIONS = [
         items: [
           { label: 'Overview', icon: 'lucide-gauge', to: { name: 'Insights' } },
           { label: 'Conversations', icon: 'lucide-messages-square', to: { name: 'Insights', query: { tab: 'conversations' } } },
+          { label: 'Customer ratings', icon: 'lucide-star', to: { name: 'CustomerRatings' } },
           { label: 'Team', icon: 'lucide-users', to: { name: 'Insights', query: { tab: 'team' } } },
           { label: 'Automation', icon: 'lucide-bot', to: { name: 'Insights', query: { tab: 'automation' } } },
           { label: 'Campaigns', icon: 'lucide-megaphone', to: { name: 'Insights', query: { tab: 'campaigns' } } },

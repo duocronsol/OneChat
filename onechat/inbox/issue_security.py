@@ -218,6 +218,11 @@ def prevent_legacy_write(doc, method=None):
 		validate_control_message(doc)
 		return
 
+	if flags is not None and flags.get("onechat_issue_survey_writer"):
+		from onechat.inbox.issue_survey import validate_writer
+		validate_writer(doc)
+		return
+
 	if flags is not None and flags.get("onechat_issue_writer"):
 		contact = doc.get("whatsapp_contact") or (
 			doc.get("reference_name") if doc.get("reference_doctype") == store.CONTACT else None

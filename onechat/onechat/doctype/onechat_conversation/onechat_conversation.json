@@ -37,6 +37,12 @@
   "satisfaction_column_1",
   "csat_asked_at",
   "csat_at",
+  "csat_delivery_state",
+  "csat_delivery_reason",
+  "csat_queued_at",
+  "csat_token_hash",
+  "csat_message",
+  "csat_reply_message",
   "subject",
   "previous_conversation",
   "issue_access_state",
@@ -248,6 +254,47 @@
    "fieldname": "csat_at",
    "fieldtype": "Datetime",
    "label": "Rated At",
+   "read_only": 1
+  },
+  {
+   "fieldname": "csat_delivery_state",
+   "fieldtype": "Select",
+   "label": "Survey Delivery State",
+   "options": "\nQueued\nSending\nSent\nSkipped\nUncertain",
+   "read_only": 1
+  },
+  {
+   "fieldname": "csat_delivery_reason",
+   "fieldtype": "Data",
+   "label": "Survey Delivery Reason",
+   "read_only": 1
+  },
+  {
+   "fieldname": "csat_queued_at",
+   "fieldtype": "Datetime",
+   "label": "Survey Queued At",
+   "read_only": 1
+  },
+  {
+   "fieldname": "csat_token_hash",
+   "fieldtype": "Data",
+   "label": "Survey Token Digest",
+   "hidden": 1,
+   "read_only": 1,
+   "search_index": 1
+  },
+  {
+   "fieldname": "csat_message",
+   "fieldtype": "Link",
+   "label": "Survey Message",
+   "options": "OneChat Message",
+   "read_only": 1
+  },
+  {
+   "fieldname": "csat_reply_message",
+   "fieldtype": "Link",
+   "label": "Rating Reply",
+   "options": "OneChat Message",
    "read_only": 1
   },
   {
