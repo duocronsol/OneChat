@@ -5,7 +5,8 @@ import frappe
 from check_isolated_security_site import SITE,fixture_agents,insert
 from onechat.collaboration import dm_sync as d,endpoint_registry as e,threads as t,activity,mirror_delivery as m,mirror_transport as x
 from onechat.inbox import visibility
-from onechat.collaboration import mirror_worker as worker, mirror_window as windows, api
+from onechat.collaboration import mirror_worker as worker, mirror_window as windows, mirror_release as release, api
+from frappe.utils import now_datetime,add_to_date
 
 def run():
     assert frappe.local.site==SITE and frappe.session.user=="Administrator"
@@ -39,7 +40,7 @@ def run():
             signature="sha256="+hmac.new(key.encode(),raw,hashlib.sha256).hexdigest()
             return x.ingest_signed(raw,signature)
         assert envelope({"id":"wamid.off","type":"text"})==[]
-        with patch.object(x,"enabled",return_value=True),patch.object(cls,"get_password",return_value=secret),patch("onechat.collaboration.mirror_worker.account_approved",return_value=True):
+        with patch.object(x,"enabled",return_value=True),patch.object(cls,"get_password",return_value=secret),patch.object(release,"boundary",return_value=add_to_date(now_datetime(),minutes=-1)),patch.object(worker,"queue"):
             assert activity.post(thread,a,"Closed gate",nonce)["name"]==old
             assert not frappe.db.count(m.DOCTYPE,{"activity":old})
             nonce2=secrets.token_hex(16)

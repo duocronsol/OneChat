@@ -55,7 +55,7 @@ def webhook():
 					ordinary.append(message)
 			value["messages"] = ordinary
 			# Known mirror replies/receipts are consumed by the native adapter.
-			# The release gate is hard closed; existing provider traffic remains unchanged.
+			# Disabled or expired mirror replies remain isolated from customer traffic.
 			from onechat.collaboration import mirror_transport
 			change["value"], _ = mirror_transport.process_change(value, entry_id,
 				frappe.request.get_data(), frappe.get_request_header("X-Hub-Signature-256"))

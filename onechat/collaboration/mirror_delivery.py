@@ -39,20 +39,20 @@ def receipt_state(current,receipt):
     return target if RANK[target]>RANK[current] else current
 
 
-def consent(doc):
+def consent(doc,*,lock_endpoints=False):
     if not ready() or doc.kind!="DM":return None,{}
-    row=frappe.db.get_value(sync.DOCTYPE,doc.name,["account","epoch","boundary","consents_json"],as_dict=True,for_update=True)
+    row=frappe.db.get_value(sync.DOCTYPE,doc.name,["account","epoch","boundary","consents_json","modified"],as_dict=True,for_update=True)
     if not row or not row.account:return None,{}
-    valid=sync.current_consents(sync.bindings(row.consents_json),sync.roster(doc,row.account))
+    valid=sync.current_consents(sync.bindings(row.consents_json),sync.roster(doc,row.account,lock=lock_endpoints))
     return (row,valid) if len(valid)==2 else (None,{})
 
 
 def event(doc,activity):
-    return frappe.db.get_value(t.ACTIVITY,activity,["name","thread","kind","activity_seq","actor_identity"],as_dict=True,for_update=True)
+    return frappe.db.get_value(t.ACTIVITY,activity,["name","thread","kind","activity_seq","actor_identity","creation"],as_dict=True,for_update=True)
 
 
-def eligible(doc,row,activity):
-    settings,valid=consent(doc)
+def eligible(doc,row,activity,*,lock_endpoints=False):
+    settings,valid=consent(doc,lock_endpoints=lock_endpoints)
     return bool(settings and row.account==settings.account and row.epoch==settings.epoch
         and activity and activity.thread==doc.name and activity.kind=="Message"
         and activity.activity_seq>settings.boundary and activity.actor_identity in valid

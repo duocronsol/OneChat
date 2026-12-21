@@ -311,3 +311,27 @@ without inspecting personal endpoint identities or message contents. The DM
 panel explicitly distinguishes saved consent from active delivery. Production
 dispatch and inbound reply transport remain gated: no private conversation
 is sent to a provider merely by saving consent or enabling the policy.
+
+### Account-gated text dispatch and revocation fence — 2026-12-21
+Implemented bounded enqueue-after-commit, minute recovery for missed jobs and
+abandoned claims, five-minute maximum age, exact account release with a
+site-local activation timestamp and policy revision, fresh bilateral consent,
+and last-mile locked submit. A committed claim is never replayed even on
+uncertain provider outcomes. The final submit locks both participants, exact
+conversation, policy, account and endpoints until the bounded HTTP request
+returns. A withdrawal which commits first blocks submission; a message
+already submitted cannot be recalled. Known quotes and callback receipts
+remain isolated after shutdown. Unsupported attachments/private notes are
+never forwarded, and ambiguous unquoted inbound is not routed to native DMs.
+
+Deployment stays OFF unless the operator independently qualifies the provider
+account and configures **all** of these site-specific entries:
+- `onechat_mirror_delivery_enabled`: integer 1 (0 is emergency off)
+- `onechat_mirror_approved_accounts`: exact qualified account names
+- `onechat_mirror_release`: per-account object with `policy_revision` (current
+  Communication Policy revision) and `not_before` (site-local timestamp
+  YYYY-MM-DD HH:MM:SS). Use a NEW timestamp after each reactivation.
+After activation each DM must disable its old consent and re-consent on both
+endpoints. Never fabricate provider approval or backfill history. Policy
+revisions suspend the current release. Provider/handset acceptance remains an
+independent release requirement; test with consenting verified test endpoints.

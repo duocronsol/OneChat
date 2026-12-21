@@ -30,9 +30,9 @@ def normalize(value):
     if out["mirror_requested"] and not accounts:raise ValueError("Select at least one business account.")
     return out
 
-def read():
+def read(*,lock=False):
     if not ready():return dict(DEFAULT),0
-    row=frappe.db.get_value(DOCTYPE,NAME,["policy_json","revision"],as_dict=True)
+    row=frappe.db.get_value(DOCTYPE,NAME,["policy_json","revision"],as_dict=True,for_update=lock)
     if not row:return dict(DEFAULT),0
     try:return normalize(json.loads(row.policy_json)),int(row.revision)
     except (ValueError,TypeError,KeyError):return dict(DEFAULT),int(row.revision or 0)
@@ -45,7 +45,9 @@ def projection():
     # Only reveal accounts the administrator is allowed to use.
     accounts=account_options(frappe.session.user)
     value["mirror_accounts"]=[a for a in value["mirror_accounts"] if a in accounts]
-    return {"policy":value,"revision":rev,"accounts":accounts,"mirror_active":False,"handoff_active":False}
+    from onechat.collaboration import mirror_release
+    active=bool(value["mirror_requested"] and any(mirror_release.activation(a,rev) for a in value["mirror_accounts"]))
+    return {"policy":value,"revision":rev,"accounts":accounts,"mirror_active":active,"handoff_active":False}
 
 @frappe.whitelist(methods=["POST"])
 def get():
