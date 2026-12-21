@@ -573,3 +573,8 @@ Verification: 133 frontend tests passing; 73 targeted backend tests passing in t
 - Shared NoteBubble and composer Reply/Internal note mode; authorized author/admin edit/delete and issue-scoped search; notes never sent externally. Issue note hooks stop legacy room publishes and trigger scoped refresh. Assignment events are persisted for agent changes, incoming assignment, automation and IVR; issue flow labels now modify the issue labels instead of contact labels. Voice resolution uses the shared terminal closure path.
 - No schema changes or historic assignments fabricated; note hooks and event records are transaction scoped. Recent call entries remain bounded by the existing call-history endpoint. Contact-wide identity, marketing consent, unrelated note/mention history, and account-level controls are not replicated into each issue. Broader composer/media-library, typing/presence and safe issue-only mentions remain explicit parity work, requiring an issue-authorized adapter (do not expose other issue data).
 - Validation: 163 focused Python tests, 135 frontend Node tests; candidate read-only Portal smoke paginated ten verified issues, including notes/calls, with no duplicate keys; Guest denied. Version write/project test rolled back via savepoint, no live customer messages or changes committed. Live browser/provider UAT not performed.
+
+### 2026-12-21 — WhatsApp New Issue confirmation
+
+- fcf24dd sends picker reference after commit on both New Issue paths. No schema or asset changes.
+- 91 tests passed (reference, integration gates, web issue controls, flow engine). Mocked transport. Portal rollout and provider receipt unverified at commit time.

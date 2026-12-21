@@ -84,3 +84,37 @@ def send_selector(contact, account, pending_message, menu):
 	doc.insert(ignore_permissions=True)
 	if doc.status != "Success" or not doc.message_id:
 		frappe.log_error(title="OneChat issue selector delivery", message="Provider did not confirm the selector message.")
+
+
+def send_reference(issue, choice, contact, account):
+	"""Confirm a committed New Issue selection using the public picker reference."""
+	from onechat.calling.voice_issue import reference
+	from onechat.inbox import issue_survey
+
+	store.lock_contact(contact, account)
+	if not frappe.db.exists(selector.DOCTYPE, {
+		"name": choice, "action": "New", "state": "Consumed", "target_issue": issue,
+		"contact": contact, "account": account,
+	}):
+		return
+	row = frappe.db.get_value(store.ISSUE, {
+		"name": issue, "contact": contact, "whatsapp_account": account,
+		"issue_access_state": "Verified", "status": ["in", ["Open", "Pending"]],
+	}, ["name", "contact", "whatsapp_account"], as_dict=True, for_update=True)
+	if not row:
+		return
+	phone, _reason = issue_survey.transport(row)
+	if not phone:
+		return
+	message = _("New conversation created. Your conversation ID is {0}.").format(reference(issue))
+	values = issue_survey.payload(row, phone, message, "text")
+	values["source"] = "Bot"
+	if frappe.db.exists(store.MESSAGE, {
+		"issue_conversation": issue, "type": "Outgoing", "source": "Bot", "message": message,
+	}):
+		return
+	doc = frappe.get_doc(values)
+	doc.flags.onechat_issue_writer = True
+	doc.insert(ignore_permissions=True)
+	if doc.status != "Success" or not doc.message_id:
+		frappe.log_error(title="OneChat conversation ID delivery", message="Provider did not confirm delivery.")
