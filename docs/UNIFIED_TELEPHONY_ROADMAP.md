@@ -512,3 +512,22 @@ blocked. Actual multi-browser conference acceptance remains a separate gate.
 A customer WhatsApp + agent conference is not the same as internal-only
 conference conversion or held private consultation; external promotion is
 still pending.
+
+### Live synthetic three-browser conference media qualification — 2026-12-21
+
+The live Portal media service was exercised from three independent Chromium
+peer connections, relay-only ICE via the site's actual managed TURN credentials
+and synthetic WebAudio tones, not customer or agent calls. All three
+negotiated authenticated relay ICE/DTLS over both TURN UDP and TURN TCP runs and received decoded Opus audio
+containing both other participants' distinct tones but not their own.
+After a receiver playout drain interval, hold isolated the third source and
+resume restored all three. No call ledger or provider message was created.
+The synthetic random media room was closed in a finally block.
+
+Repeat explicitly in an idle window using the bench Python with Playwright
+and an existing Chromium binary:
+`python tools/probe_live_conference.py --site SITE --sites-path /path/to/sites --chromium /path/to/chromium --transport udp --confirm-live-probe`.
+
+This qualifies the same-host relay / signed conference media path, not the
+authenticated multi-agent application UI on distinct devices, nor external
+customer conference promotion (TEL-18).
