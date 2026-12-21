@@ -47,7 +47,7 @@ class TestAssignment(TestCase):
             write.assert_not_called()
 
     def test_existing_owner_records_outcome_only(self):
-        with patch.object(a.frappe,"get_doc",return_value=call()),patch.object(ledger,"control",return_value={"agent":"connected","agent_ice":"connected"}),patch.object(ledger,"lock",return_value=call()),patch.object(a.frappe.db,"get_value",return_value=row(assigned_to="other")),patch.object(a.frappe.db,"set_value") as write:
+        with patch("onechat.inbox.issue_security.managed",return_value=False),patch.object(a.frappe,"get_doc",return_value=call()),patch.object(ledger,"control",return_value={"agent":"connected","agent_ice":"connected"}),patch.object(ledger,"lock",return_value=call()),patch.object(a.frappe.db,"get_value",return_value=row(assigned_to="other")),patch.object(a.frappe.db,"set_value") as write:
             self.assertEqual(a.apply("call"),"Already assigned")
             write.assert_called_once_with(ledger.CALL,"call",{"assignment_outcome":"Already assigned","assign_on_connect":0},update_modified=False)
 

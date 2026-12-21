@@ -187,7 +187,7 @@ def project(row, user):
 	return value
 
 
-def message_rows(name, user, limit=40, before=None):
+def message_rows(name, user, limit=40, before=None, names=None):
 	row = read(name, user)
 	filters = {
 		"issue_conversation": name,
@@ -195,6 +195,10 @@ def message_rows(name, user, limit=40, before=None):
 		"whatsapp_account": row.whatsapp_account,
 		"issue_route_state": "Linked",
 	}
+	if names is not None:
+		if not names:
+			return []
+		filters["name"] = ["in", names]
 	if before:
 		filters["creation"] = ["<", get_datetime(before)]
 	rows = frappe.get_all(
@@ -206,7 +210,7 @@ def message_rows(name, user, limit=40, before=None):
 	)
 	ids = [item.message_id for item in rows if item.message_id]
 	reply_ids = [item.reply_to_message_id for item in rows if item.is_reply and item.reply_to_message_id]
-	scope = {k: v for k, v in filters.items() if k != "creation"}
+	scope = {k: v for k, v in filters.items() if k not in ("creation", "name")}
 	reactions = {}
 	if ids:
 		for reaction in frappe.get_all(MESSAGE, filters={**scope, "content_type": "reaction", "reply_to_message_id": ["in", ids]},
@@ -278,7 +282,7 @@ def create(contact, account, subject, *, previous=None, assigned_to=None, team=N
 		if not old or (old.contact, old.whatsapp_account) != (contact, account):
 			deny()
 	validate_owner(account, assigned_to, team)
-	return frappe.get_doc(
+	doc = frappe.get_doc(
 		doctype=ISSUE,
 		contact=contact,
 		whatsapp_account=account,
@@ -291,6 +295,10 @@ def create(contact, account, subject, *, previous=None, assigned_to=None, team=N
 		team=team,
 		issue_access_state="Verified",
 	).insert(ignore_permissions=True)
+	if assigned_to:
+		from onechat.inbox.issue_activity import record
+		record(doc, "assigned_to", None, assigned_to, automation=frappe.session.user == "Guest")
+	return doc
 
 
 def set_owner(name, actor, new_owner, team=None):
@@ -304,7 +312,8 @@ def set_owner(name, actor, new_owner, team=None):
 	if not new_owner and not session.is_admin(actor):
 		deny()
 	validate_owner(row.whatsapp_account, new_owner, team)
-	frappe.db.set_value(ISSUE, name, {"assigned_to": new_owner, "team": team}, update_modified=False)
+	from onechat.inbox.issue_activity import change_locked
+	change_locked(row, {"assigned_to": new_owner, "team": team}, actor=actor)
 	# Old owner and new owner receive identifier-free invalidation only.
 	visibility.invalidate_access([row.assigned_to, new_owner])
 
@@ -383,7 +392,8 @@ def set_status(name, actor, status, reason=None, note=None, force=0):
 		reason, note = check_resolution(row, actor, reason, note, force)
 		close_locked(row, actor, reason, note)
 	else:
-		frappe.db.set_value(ISSUE, name, {"status": status}, update_modified=False)
+		from onechat.inbox.issue_activity import change_locked
+		change_locked(row, {"status": status}, actor=actor)
 	visibility.invalidate_access([row.assigned_to, actor])
 
 
@@ -558,7 +568,8 @@ def update_subject(name, actor, subject):
 		or len(subject.strip()) > 140
 	):
 		deny()
-	frappe.db.set_value(ISSUE, name, "subject", subject.strip(), update_modified=False)
+	from onechat.inbox.issue_activity import change_locked
+	change_locked(row, {"subject": subject.strip()}, actor=actor)
 	visibility.invalidate_access([row.assigned_to, actor])
 
 
@@ -655,6 +666,9 @@ def split_locked(row, subject, messages, *, active_session=None):
 
 	for key in (name, new.name):
 		issue_runtime.rebuild_clock(key, row.contact, row.whatsapp_account)
+	from onechat.inbox.issue_activity import record
+	record(row, "split")
+	record(new, "split")
 	visibility.invalidate_access([row.assigned_to])
 	return new.name
 
@@ -692,5 +706,8 @@ def link_related(name, actor, target):
 	# existing explicit link rather than silently replacing it.
 	if row.related_conversation and row.related_conversation != target:
 		frappe.throw(_("This conversation already has a related conversation."))
-	frappe.db.set_value(ISSUE, name, "related_conversation", target, update_modified=False)
+	if row.related_conversation != target:
+		frappe.db.set_value(ISSUE, name, "related_conversation", target, update_modified=False)
+		from onechat.inbox.issue_activity import record
+		record(row, "related", actor=actor)
 	visibility.invalidate_access([actor, row.assigned_to, other.assigned_to])

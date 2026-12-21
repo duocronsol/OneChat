@@ -91,7 +91,7 @@ class TestWebIssueControls(UnitTestCase):
 			self.assertTrue(issue_selector.anchor_valid(row, "C", "A", True))
 			self.assertFalse(issue_selector.anchor_valid(row, "C", "OTHER", True))
 		lookup.assert_called_once_with(store.ISSUE, {"name": "I", "contact": "C",
-			"whatsapp_account": "A", "issue_access_state": "Verified"})
+			"whatsapp_account": "A", "issue_access_state": "Verified", "status": ["in", ["Open", "Pending"]]})
 
 	def test_managed_call_never_guesses_latest_issue(self):
 		from onechat.calling import conversation_episode as episode

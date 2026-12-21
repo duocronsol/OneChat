@@ -661,7 +661,21 @@ def publish_typing(contact, typing=True, name=None):
 	)
 
 
+def _issue_note_event(doc):
+	if not doc.get("issue_conversation"):
+		return False
+	from onechat.inbox import issue_store as store, issue_events
+	row = frappe.db.get_value(store.ISSUE, doc.issue_conversation,
+		["contact", "issue_access_state"], as_dict=True)
+	if row and row.issue_access_state == "Verified" and doc.reference_doctype == CONTACT and row.contact == doc.reference_docname:
+		issue_events.publish(doc.issue_conversation)
+	# Never publish scoped or invalid issue notes to the legacy contact room.
+	return True
+
+
 def note_saved(doc, method=None):
+	if _issue_note_event(doc):
+		return
 	before = doc.get_doc_before_save()
 	if (
 		before
@@ -677,6 +691,8 @@ def note_saved(doc, method=None):
 
 
 def note_deleted(doc, method=None):
+	if _issue_note_event(doc):
+		return
 	if doc.reference_doctype == CONTACT and doc.reference_docname:
 		publish_note(doc.reference_docname, {"name": doc.name, "kind": "note"}, deleted=True)
 

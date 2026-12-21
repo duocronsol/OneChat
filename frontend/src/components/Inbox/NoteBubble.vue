@@ -44,7 +44,7 @@
 
 <script setup>
 import { computed, nextTick, ref } from 'vue'
-import { Button, Dropdown, Textarea, dayjs, toast } from 'frappe-ui'
+import { Button, Dropdown, Textarea, dayjs, toast, call } from 'frappe-ui'
 import { canEditNote, deleteNote, plainMessage, saveNote } from '@/data/inbox'
 import { session } from '@/data/session'
 import { useUI } from '@/stores/ui'
@@ -55,23 +55,27 @@ const props = defineProps({
   note: { type: Object, required: true },
   contact: { type: String, required: true },
   highlighted: { type: Boolean, default: false },
+  issue: { type: String, default: null },
 })
 
+const emit = defineEmits(['changed'])
 const ui = useUI()
 const editing = ref(false)
 const draft = ref('')
 const saving = ref(false)
 const editor = ref(null)
 
-const text = computed(() => plainMessage(props.note.content))
+const text = computed(() => props.issue ? (props.note.text || '') : plainMessage(props.note.content))
 const showTitle = computed(() => !!props.note.title && !text.value.startsWith(props.note.title))
 const author = computed(() => (props.note.owner === session.user.name ? __('You') : props.note.owner_name || props.note.owner))
 const edited = computed(() => !!props.note.modified && dayjs(props.note.modified).diff(dayjs(props.note.creation), 'second') > 60)
-const editable = computed(() => canEditNote(props.note))
+const canEdit = computed(() => props.issue ? !!props.note.can_edit : canEditNote(props.note))
+const canDelete = computed(() => props.issue ? !!props.note.can_delete : canEditNote(props.note))
+const editable = computed(() => canEdit.value || canDelete.value)
 
 const menu = computed(() => [
-  { label: __('Edit'), icon: 'lucide-pencil', onClick: edit },
-  { label: __('Delete'), icon: 'lucide-trash-2', onClick: remove },
+  ...(canEdit.value ? [{ label: __('Edit'), icon: 'lucide-pencil', onClick: edit }] : []),
+  ...(canDelete.value ? [{ label: __('Delete'), icon: 'lucide-trash-2', onClick: remove }] : []),
 ])
 
 function edit() {
@@ -86,7 +90,10 @@ async function save() {
 
   saving.value = true
   try {
-    await saveNote(props.contact, content, props.note.name)
+    if (props.issue) {
+      const result = await call('onechat.inbox.issue_workspace.edit_note', {name:props.issue,note:props.note.name,text:content})
+      emit('changed', {note:result})
+    } else await saveNote(props.contact, content, props.note.name)
     editing.value = false
   } catch (error) {
     toast.error(errorMessage(error))
@@ -115,7 +122,10 @@ function remove() {
     action: __('Delete'),
     theme: 'red',
     onConfirm: async () => {
-      await deleteNote(props.contact, props.note)
+      if (props.issue) {
+        await call('onechat.inbox.issue_workspace.remove_note', {name:props.issue,note:props.note.name})
+        emit('changed', {deleted:props.note.name})
+      } else await deleteNote(props.contact, props.note)
       toast.success(__('Note deleted'))
     },
   })

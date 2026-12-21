@@ -35,7 +35,7 @@ def list_issues(status: str = "Open", start: str | int = 0, limit: str | int = 3
 
 
 @frappe.whitelist(methods=["POST"])
-def thread(name: str, limit: str | int = 40, before: str | None = None):
+def thread(name: str, limit: str | int = 40, before: str | None = None, timeline: int = 0, cursor=None):
 	user = guard()
 	session.require_read(store.MESSAGE)
 	row = store.read(name, user)
@@ -45,6 +45,11 @@ def thread(name: str, limit: str | int = 40, before: str | None = None):
 		limit = min(100, max(1, int(limit)))
 	except (ValueError, TypeError):
 		store.deny()
+	from frappe.utils import cint
+	if cint(timeline):
+		from onechat.inbox import issue_activity
+		result = issue_activity.page(row, user, limit, cursor, calls=call_history(name)["rows"])
+		return {"conversation": store.project(row, user), **result}
 	return {
 		"conversation": store.project(row, user),
 		"messages": store.message_rows(name, user, limit, before),
@@ -338,11 +343,18 @@ def search_messages(name: str, query: str):
 	row = store.read(name, user)
 	if row.issue_access_state != "Verified" or not isinstance(query, str) or not 1 <= len(query.strip()) <= 100:
 		store.deny()
-	return frappe.get_all(store.MESSAGE, filters={
+	like = "%" + query.strip().replace("%", r"\%").replace("_", r"\_") + "%"
+	results = frappe.get_all(store.MESSAGE, filters={
 		"issue_conversation": row.name, "whatsapp_contact": row.contact,
-		"whatsapp_account": row.whatsapp_account, "issue_route_state": "Linked",
-		"message": ["like", "%" + query.strip().replace("%", r"\%").replace("_", r"\_") + "%"],
+		"whatsapp_account": row.whatsapp_account, "issue_route_state": "Linked", "message": ["like", like],
 	}, fields=["name", "message", "creation", "type"], order_by="creation desc,name desc", limit_page_length=50)
+	if session.can_read("OneChat Note", user=user):
+		from onechat.inbox.conversations import note_text
+		for note in frappe.get_all("OneChat Note", filters={"issue_conversation": row.name,
+			"reference_doctype": store.CONTACT, "reference_docname": row.contact, "content": ["like", like]},
+			fields=["name", "content", "creation"], order_by="creation desc,name desc", limit_page_length=50):
+			results.append({"name": note.name, "message": note_text(note.content), "creation": note.creation, "type": "Internal note"})
+	return sorted(results, key=lambda x: str(x.get("creation") or ""), reverse=True)[:50]
 
 
 @frappe.whitelist(methods=["POST"])
@@ -350,7 +362,10 @@ def snooze(name: str, until: str = ""):
 	user, row = _send_guard(name)
 	from onechat.inbox.followups import future
 	value = future(until) if until else None
-	frappe.db.set_value(store.ISSUE, row.name, "issue_snoozed_until", value, update_modified=False)
+	from onechat.inbox.issue_activity import change_locked
+	change_locked(row, {"issue_snoozed_until": value}, actor=user)
+	from onechat.inbox.issue_events import publish
+	publish(row.name)
 	return {"conversation": store.project(store.read(row.name, user), user)}
 
 
@@ -581,13 +596,13 @@ def notes_and_followups(name: str):
 	row = store.read(name, user)
 	if row.issue_access_state != "Verified":
 		store.deny()
-	from frappe.utils import strip_html
-
+	from onechat.inbox.conversations import note_text
+	session.require_read("OneChat Note")
 	notes = frappe.get_all("OneChat Note", filters={"issue_conversation": row.name,
 		"reference_doctype": store.CONTACT, "reference_docname": row.contact},
 		fields=["name", "content", "owner", "creation"], order_by="creation desc,name desc", limit_page_length=100)
 	for item in notes:
-		item.content = strip_html(item.content or "")
+		item.content = note_text(item.content or "")
 	# Follow-up notes are personal to the owner, not other supervisors.
 	reminders = frappe.get_all("OneChat Reminder", filters={"issue_conversation": row.name,
 		"contact": row.contact, "user": user, "status": "Pending"},
@@ -601,14 +616,51 @@ def add_note(name: str, text: str):
 	session.require("OneChat Note", "create")
 	if not isinstance(text, str) or not text.strip() or len(text) > 4096:
 		store.deny()
-	from onechat.inbox.conversations import note_html
+	from onechat.inbox.conversations import note_html, note_title
 
 	doc = frappe.get_doc({"doctype": "OneChat Note", "issue_conversation": row.name,
 		"reference_doctype": store.CONTACT, "reference_docname": row.contact,
-		"content": note_html(text.strip())}).insert(ignore_permissions=True)
-	from onechat.inbox import issue_events
-	issue_events.publish(row.name)
+		"title": note_title(text.strip()), "content": note_html(text.strip())}).insert(ignore_permissions=True)
 	return {"name": doc.name}
+
+
+def _editable_note(name, note, permission):
+	user = guard()
+	row = store.read(name, user)
+	store.lock_contact(row.contact, row.whatsapp_account)
+	row = store.read(name, user, lock=True)
+	if row.issue_access_state != "Verified":
+		store.deny()
+	session.require("OneChat Note", permission)
+	found = frappe.db.get_value("OneChat Note", {"name": note, "issue_conversation": row.name,
+		"reference_doctype": store.CONTACT, "reference_docname": row.contact}, ["name", "owner"], as_dict=True, for_update=True)
+	if not found or (found.owner != user and not session.is_admin(user)):
+		store.deny()
+	return user, row, frappe.get_doc("OneChat Note", found.name)
+
+
+@frappe.whitelist(methods=["POST"])
+def edit_note(name: str, note: str, text: str):
+	user, row, doc = _editable_note(name, note, "write")
+	if not isinstance(text, str) or not text.strip() or len(text) > 4096:
+		store.deny()
+	from onechat.inbox.conversations import note_html, note_title
+	from onechat.inbox.issue_activity import note_projection, record
+	doc.content = note_html(text.strip())
+	doc.title = note_title(text.strip())
+	doc.save(ignore_permissions=True)
+	record(row, "note_edited", actor=user)
+	return note_projection(dict(name=doc.name, creation=doc.creation, modified=doc.modified,
+		owner=doc.owner, title=doc.title, content=doc.content, kind="note"), user)
+
+
+@frappe.whitelist(methods=["POST"])
+def remove_note(name: str, note: str):
+	user, row, doc = _editable_note(name, note, "delete")
+	from onechat.inbox.issue_activity import record
+	doc.delete(ignore_permissions=True)
+	record(row, "note_deleted", actor=user)
+	return True
 
 
 @frappe.whitelist(methods=["POST"])
@@ -686,6 +738,10 @@ def start_flow(name: str, flow: str, expected_version: int):
         account=row.whatsapp_account, version=selected["version"], issue_conversation=row.name)
     # Preserve execution log and uncertain delivery evidence; do not rollback
     # an already attempted provider send merely because a later step failed.
+    from onechat.inbox.issue_activity import record
+    record(row, "flow_started", new=selected["flow_name"], actor=user)
+    from onechat.inbox.issue_events import publish
+    publish(row.name)
     return {"status": result.status, "session": result.name}
 
 
@@ -694,6 +750,10 @@ def stop_flow(name: str):
     user, row = _send_guard(name)
     from onechat.automation import engine
     engine.stop_open_sessions(row.contact, _("Stopped by agent"), issue_conversation=row.name)
+    from onechat.inbox.issue_activity import record
+    record(row, "flow_stopped", actor=user)
+    from onechat.inbox.issue_events import publish
+    publish(row.name)
     return {"status": "Stopped"}
 
 
@@ -708,7 +768,7 @@ def react(name: str, message: str, emoji: str):
 
 @frappe.whitelist(methods=["POST"])
 def set_labels(name: str, labels):
-	_, row = _send_guard(name)
+	user, row = _send_guard(name)
 	if isinstance(labels, str):
 		labels = frappe.parse_json(labels)
 	if not isinstance(labels, list) or len(labels) > 50 or any(not isinstance(x, str) or not x or len(x) > 140 for x in labels):
@@ -718,9 +778,14 @@ def set_labels(name: str, labels):
 	if known != set(wanted):
 		store.deny()
 	scope = {"parenttype": store.ISSUE, "parentfield": "issue_labels", "parent": row.name}
+	previous = frappe.get_all("OneChat Contact Label", filters=scope, pluck="label", order_by="idx asc")
 	frappe.db.delete("OneChat Contact Label", scope)
 	for idx, label in enumerate(wanted, 1):
 		frappe.get_doc({"doctype": "OneChat Contact Label", **scope, "idx": idx, "label": label}).db_insert()
+	from onechat.inbox.issue_activity import record
+	record(row, "labels", previous, wanted, actor=user)
+	from onechat.inbox.issue_events import publish
+	publish(row.name)
 	return {"conversation": store.project(store.read(row.name, frappe.session.user), frappe.session.user)}
 
 # Customer support context deliberately excludes billing, balances, orders,
