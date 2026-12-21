@@ -503,7 +503,7 @@ class TestIssueScopedFlows(UnitTestCase):
 		with (
 			patch.object(engine.frappe.db, "get_value", side_effect=[issue, "agent@example.com"]),
 			patch.object(engine.frappe.db, "set_value") as set_value,
-			patch.object(engine.frappe, "publish_realtime") as publish,
+			patch("onechat.inbox.issue_events.publish") as publish,
 		):
 			engine.sync_contact(session)
 
@@ -513,7 +513,7 @@ class TestIssueScopedFlows(UnitTestCase):
 			{"bot_flow": "Routing Flow", "issue_bot_session": "SESSION-1"},
 			update_modified=False,
 		)
-		publish.assert_called_once()
+		publish.assert_called_once_with("ISSUE-1")
 
 	def test_start_run_accepts_verified_issue_and_persists_scope(self):
 		flow = frappe._dict(name="Routing Flow", graph_json=json.dumps(MENU), run_count=0)

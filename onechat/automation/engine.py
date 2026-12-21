@@ -602,14 +602,8 @@ def sync_contact(session):
 		else:
 			return
 		frappe.db.set_value(ISSUE, session.issue_conversation, values, update_modified=False)
-		owner = frappe.db.get_value(ISSUE, session.issue_conversation, "assigned_to")
-		if owner:
-			frappe.publish_realtime(
-				"onechat_issue_message",
-				{"issue": session.issue_conversation},
-				user=owner,
-				after_commit=True,
-			)
+		from onechat.inbox import issue_events
+		issue_events.publish(session.issue_conversation)
 		return
 
 	current = frappe.db.get_value(CONTACT, session.contact, "bot_session")

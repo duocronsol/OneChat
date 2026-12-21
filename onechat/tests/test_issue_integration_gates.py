@@ -259,7 +259,7 @@ class TestIssueInboundIntegration(UnitTestCase):
             patch.object(frappe.db, "get_single_value", return_value=1),
             patch.object(issue_ingress, "route", return_value={"action": "route", "issue": "ISSUE-1"}) as route,
             patch("onechat.inbox.contact_accounts.touch") as touch,
-            patch.object(frappe, "publish_realtime") as publish,
+            patch.object(issue_ingress.issue_events, "publish") as publish,
         ):
             issue_ingress.on_message(self.doc)
         route.assert_called_once_with("MSG-IN-1", "CONTACT-1", "ACCOUNT-1")
@@ -268,7 +268,7 @@ class TestIssueInboundIntegration(UnitTestCase):
         self.assertTrue(self.doc.flags.onechat_managed_contact_checked)
         self.assertTrue(self.doc.flags.onechat_managed_contact)
         touch.assert_called_once()
-        publish.assert_called_once_with("onechat_issue_message", {"issue": "ISSUE-1"}, user="agent@example.invalid", after_commit=True)
+        publish.assert_called_once_with("ISSUE-1")
 
     def test_customer_choice_runs_original_message_not_control_token(self):
         pending = frappe._dict(name="PENDING-MSG")
@@ -283,7 +283,7 @@ class TestIssueInboundIntegration(UnitTestCase):
             patch("onechat.inbox.contact_accounts.touch"),
             patch.object(frappe, "get_doc", return_value=pending),
             patch("onechat.automation.engine.on_message") as flow,
-            patch.object(frappe, "publish_realtime"),
+            patch.object(issue_ingress.issue_events, "publish"),
         ):
             issue_ingress.on_message(self.doc)
         self.assertEqual(self.doc.issue_route_state, "Control")

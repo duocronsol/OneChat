@@ -10,6 +10,7 @@ import frappe
 
 from onechat.inbox import issue_selector as selector
 from onechat.inbox import issue_store as store
+from onechat.inbox import issue_events
 
 FIELDS = [
 	"name",
@@ -155,14 +156,14 @@ def on_message(doc, method=None):
 			and doc.get("issue_conversation")
 			and doc.get("issue_route_state") == "Linked"
 			and doc.flags.get("onechat_issue_writer")
-			and doc.flags.get("onechat_flow")
 		):
 			issue = doc.issue_conversation
-			row = frappe.db.get_value(store.ISSUE, issue, ["bot_replies", "assigned_to"], as_dict=True, for_update=True)
-			if row:
-				frappe.db.set_value(store.ISSUE, issue, {"bot_replies": int(row.bot_replies or 0) + 1, "issue_last_message_at": doc.creation}, update_modified=False)
-				if row.assigned_to:
-					frappe.publish_realtime("onechat_issue_message", {"issue": issue}, user=row.assigned_to, after_commit=True)
+			row = frappe.db.get_value(store.ISSUE, issue, ["bot_replies", "contact", "whatsapp_account", "issue_access_state"], as_dict=True, for_update=True)
+			if (row and row.issue_access_state == "Verified"
+				and (row.contact, row.whatsapp_account) == (doc.get("whatsapp_contact"), doc.get("whatsapp_account"))):
+				if doc.flags.get("onechat_flow"):
+					frappe.db.set_value(store.ISSUE, issue, {"bot_replies": int(row.bot_replies or 0) + 1, "issue_last_message_at": doc.creation}, update_modified=False)
+				issue_events.publish(issue)
 		return
 	account = doc.get("whatsapp_account")
 	if not account or frappe.db.get_value("OneChat Account", account, "channel") != "WhatsApp":
@@ -268,9 +269,7 @@ def on_message(doc, method=None):
 		)
 	issue = result.get("issue")
 	if issue:
-		owner = frappe.db.get_value(store.ISSUE, issue, "assigned_to")
-		if owner:
-			frappe.publish_realtime("onechat_issue_message", {"issue": issue}, user=owner, after_commit=True)
+		issue_events.publish(issue)
 
 
 def on_status(doc, method=None):
@@ -283,6 +282,5 @@ def on_status(doc, method=None):
 			frappe.enqueue("onechat.inbox.issue_runtime.response_job", message_name=doc.name,
 				queue="short", enqueue_after_commit=True, timeout=30,
 				job_id="onechat-issue-response-" + doc.name, deduplicate=True)
-	if (row and (row.contact, row.whatsapp_account) == (doc.get("whatsapp_contact"), doc.get("whatsapp_account"))
-		and store.allowed(row, row.assigned_to, alert=True)):
-		frappe.publish_realtime("onechat_issue_message", {"issue": row.name}, user=row.assigned_to, after_commit=True)
+	if row and (row.contact, row.whatsapp_account) == (doc.get("whatsapp_contact"), doc.get("whatsapp_account")):
+		issue_events.publish(row.name)

@@ -599,7 +599,8 @@ def add_note(name: str, text: str):
 	doc = frappe.get_doc({"doctype": "OneChat Note", "issue_conversation": row.name,
 		"reference_doctype": store.CONTACT, "reference_docname": row.contact,
 		"content": note_html(text.strip())}).insert(ignore_permissions=True)
-	frappe.publish_realtime("onechat_issue_message", {"issue": row.name}, user=user, after_commit=True)
+	from onechat.inbox import issue_events
+	issue_events.publish(row.name)
 	return {"name": doc.name}
 
 

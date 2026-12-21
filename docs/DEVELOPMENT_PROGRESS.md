@@ -538,3 +538,22 @@ The remaining release gates in the roadmap must be verified before rollout.
 - Tests and deployment evidence recorded separately after verification.
 
 Verification: 133 frontend tests passing; 73 targeted backend tests passing in the Portal Frappe environment with rollback. Read-only Portal smoke check confirmed scoped call options/history and denial for a non-owner. The sampled owner lacked outbound eligibility under current account/registration configuration.
+
+## Issue conversation realtime recovery — 2026-12-21
+
+- Issue refresh signals now reach the assigned agent and supervisors who pass
+  the same issue/account and DocType read checks as the thread endpoint. The
+  payload contains only the issue identifier and is sent to explicit user rooms
+  after commit, including from background tasks. No change to personal
+  notification eligibility or supervisor write/mark-read permissions.
+- Incoming, manual/automation outgoing, delivery and flow status changes use
+  the common refresh path. The open thread catches missed events every 15s
+  while visible and on focus/network return without discarding older pages,
+  draft subject edits or scroll position when reading earlier messages.
+- Portal read-only diagnostic: recent inbound messages were linked to an
+  assigned issue. A synthetic Guest-room WebSocket/Redis round trip succeeded.
+  Candidate recipient projection included the actual issue owner and authorized
+  supervisors; no nonowner was eligible for personal alerts.
+- Candidate tests: 133 frontend tests and 93 focused Frappe unit tests passed;
+  Vite/PWA production build passed. Live authenticated WhatsApp-window
+  acceptance remains separate from these automated checks.

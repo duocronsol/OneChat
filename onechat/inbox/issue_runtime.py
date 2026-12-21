@@ -90,8 +90,8 @@ def response(doc, row):
 			response_seconds=max(0, int(time_diff_in_seconds(doc.creation, row.opened_at))))
 	if values:
 		frappe.db.set_value(store.ISSUE, row.name, values, update_modified=False)
-		if row.assigned_to and store.allowed(row, row.assigned_to, alert=True):
-			frappe.publish_realtime("onechat_issue_message", {"issue": row.name}, user=row.assigned_to, after_commit=True)
+		from onechat.inbox import issue_events
+		issue_events.publish(row.name)
 
 
 def alert(row, user, kind):
