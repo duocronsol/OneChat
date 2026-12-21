@@ -510,7 +510,12 @@ function keydown(event) {
     event.preventDefault(); searching.value = true
   }
 }
-function visibleRead() { if (document.visibilityState === 'visible') void acknowledge() }
+function visibleRead() {
+  if (document.visibilityState === 'visible') {
+    recoverOpenIssue()
+    void acknowledge()
+  }
+}
 
 const showDetails = ref(!props.compact && window.innerWidth >= 1280), subjectDraft = ref(''), newSubject = ref(''), panelMode = ref('context')
 const teams = ref([]), teamAgents = ref([]), teamDraft = ref(''), ownerDraft = ref('')
@@ -764,7 +769,9 @@ async function linkRelated(target) {
 }
 let listGeneration = 0,
   threadGeneration = 0,
-  disposed = false
+  disposed = false,
+  threadRefreshing = false,
+  threadRecoveryTimer
 async function loadList(append = false) {
   if (disposed || (append && loading.value)) return
   const generation = ++listGeneration
@@ -788,8 +795,11 @@ async function loadList(append = false) {
 async function loadThread(name, preserve = false) {
   const generation = ++threadGeneration
   const previous = preserve && detail.value?.name === name ? messages.value : []
-  if (!preserve) { detail.value = null; messages.value = [] }
-  moreMessages.value = false
+  const previousDetail = preserve ? detail.value : null
+  const scroller = timeline.value
+  const stickToBottom = !preserve || !scroller || scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight < 80
+  threadRefreshing = !!name
+  if (!preserve) { detail.value = null; messages.value = []; moreMessages.value = false }
   olderLoading.value = false
   error.value = ''
   if (!name) {
@@ -806,8 +816,12 @@ async function loadThread(name, preserve = false) {
     const older = fresh[0]?.creation ? previous.filter(item => String(item.creation) < String(fresh[0].creation)) : []
     messages.value = [...older, ...fresh]
     moreMessages.value = fresh.length === 40
-    subjectDraft.value = detail.value.subject || ''
-    if (!reviewMode.value) { void loadAgents(name); if(canReply.value && !preserve)void refreshFlowChoices(); if(showDetails.value && panelMode.value==='')void loadAssignmentChoices() }
+    if (!previousDetail || subjectDraft.value === (previousDetail.subject || '')) subjectDraft.value = detail.value.subject || ''
+    if (!reviewMode.value && (!previousDetail || previousDetail.assigned_to !== detail.value.assigned_to || previousDetail.team !== detail.value.team)) {
+      void loadAgents(name)
+      if(canReply.value) void refreshFlowChoices()
+      if(showDetails.value && panelMode.value==='') void loadAssignmentChoices()
+    }
   } catch {
     if (generation === threadGeneration && !disposed) {
       error.value = __('This conversation is unavailable or no longer assigned to you.')
@@ -816,7 +830,14 @@ async function loadThread(name, preserve = false) {
       clearTransient()
     }
   } finally {
-    if (generation === threadGeneration && !disposed) { threadLoading.value = false; await nextTick(); scrollEnd(); if (!reviewMode.value) void acknowledge() }
+    if (generation === threadGeneration && !disposed) {
+      threadRefreshing = false
+      threadLoading.value = false
+      await nextTick()
+      if (generation !== threadGeneration || disposed) return
+      if (stickToBottom) scrollEnd()
+      if (!reviewMode.value) void acknowledge()
+    }
   }
 }
 async function loadAgents(name) {
@@ -916,6 +937,13 @@ function revokeAndRefresh() {
   actionError.value = ''
   refresh()
 }
+function recoverOpenIssue() {
+  // A selected thread is independent of the list polling. Recover even if
+  // the socket appears connected but a message event was missed.
+  if (disposed || document.visibilityState !== 'visible' || !selected.value ||
+      reviewMode.value || threadRefreshing || olderLoading.value || sending.value || mutating.value) return
+  void loadThread(selected.value, !!detail.value)
+}
 function onIssueMessage(event) {
   refreshLists()
   if (event?.issue === selected.value && !reviewMode.value) void loadThread(selected.value, !!detail.value)
@@ -961,6 +989,9 @@ onMounted(() => {
   refreshLists()
   socket.on('onechat_access_changed', revokeAndRefresh)
   socket.on('onechat_issue_message', onIssueMessage)
+  threadRecoveryTimer = setInterval(recoverOpenIssue, 15000)
+  window.addEventListener('online', recoverOpenIssue)
+  window.addEventListener('focus', recoverOpenIssue)
   document.addEventListener('visibilitychange', visibleRead)
   document.addEventListener('keydown', keydown)
   socket.on('connect', revokeAndRefresh)
@@ -968,6 +999,9 @@ onMounted(() => {
 onBeforeUnmount(() => {
   disposed = true
   clearTimeout(searchTimer)
+  clearInterval(threadRecoveryTimer)
+  window.removeEventListener('online', recoverOpenIssue)
+  window.removeEventListener('focus', recoverOpenIssue)
   teamRequest++
   listGeneration++
   threadGeneration++
