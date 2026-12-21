@@ -862,7 +862,7 @@ def fallback(run, session, message):
 					if flow.get("error_team")
 					else {"mode": "round_robin"}
 				)
-			steps.handover(run, None, config)
+			steps.handover(run, None, config, assignment_source="flow_error_handover")
 		elif text:
 			run.send(content_type="text", message=text)
 	except Exception:

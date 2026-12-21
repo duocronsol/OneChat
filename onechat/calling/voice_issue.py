@@ -174,7 +174,7 @@ def assign(row, cfg):
         return False
     store.validate_owner(row.whatsapp_account, user, team)
     from onechat.inbox.issue_activity import change_locked
-    change_locked(row, {"assigned_to": user, "team": team}, automation=True)
+    change_locked(row, {"assigned_to": user, "team": team}, automation=True, source="ivr")
     if chosen:
         routing.mark_assigned(chosen)
     store.visibility.invalidate_access([row.assigned_to, user])
@@ -220,7 +220,8 @@ def apply(name, kind, cfg, digits=None):
             owner, team = ((current.assigned_to, current.team) if current else
                            issue_assignment.pick(call.contact, call.account))
             target = store.create(call.contact, call.account, literal(cfg, "subject"),
-                previous=current.name if current else None, assigned_to=owner, team=team)
+                previous=current.name if current else None, assigned_to=owner, team=team,
+                assignment_source="ivr")
             # Split moves the live call only; no past message or attachment.
             bind(call, target, current)
         elif not current or current.status not in ("Open", "Pending"):

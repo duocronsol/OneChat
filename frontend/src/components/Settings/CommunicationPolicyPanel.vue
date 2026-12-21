@@ -47,7 +47,13 @@
       <div class="rounded-lg border border-outline-gray-2 p-4 space-y-3">
         <div class="flex items-center justify-between gap-2"><h3 class="font-semibold">{{ __('Delivery diagnostics') }}</h3><Button variant="subtle" :label="__('Refresh')" :disabled="busy" @click="diagnostics"/></div>
         <div v-for="r in health" :key="r.account" class="space-y-2 rounded-md bg-surface-gray-2 p-3">
-          <p class="font-medium text-sm">{{ r.account }}</p>
+          <div class="flex flex-wrap items-center justify-between gap-2"><p class="font-medium text-sm">{{ r.account }}</p><Badge :theme="r.blockers?.length?'orange':'gray'" :label="r.blockers?.length?__('Delivery blocked'):__('Check readiness')"/></div>
+          <div class="grid gap-1 text-xs sm:grid-cols-2">
+            <p>{{ __('Policy requested') }}: <b>{{ r.requested?__('Yes'):__('No') }}</b></p>
+            <p>{{ __('Provider approval configured') }}: <b>{{ r.approval_configured?__('Yes'):__('No') }}</b></p>
+            <p>{{ __('Delivery runtime') }}: <b>{{ r.runtime_enabled?__('Enabled'):__('Closed') }}</b></p>
+          </div>
+          <p v-if="r.blockers?.length" class="text-xs text-ink-amber-4">{{ r.blockers.map(b=>__(mirrorBlockers[b]||'Delivery blocked')).join(' · ') }}</p>
           <p class="text-xs text-ink-gray-6">{{ __('Daily reserved attempts') }}: {{ r.reserved }} / {{ r.daily_limit }}</p>
           <p class="text-xs text-ink-gray-6">{{ Object.entries(r.counts).map(([state,count])=>__(state)+': '+count).join(' · ') || __('No delivery records') }}</p>
           <Button v-if="r.counts.Sending" variant="subtle" :label="__('Mark abandoned attempts unconfirmed')" :disabled="busy" @click="recover(r.account)"/>
@@ -67,6 +73,7 @@ import {translate as __} from '@/translation'
 import {errorMessage} from '@/utils/format'
 const API='onechat.collaboration.communication_policy.'
 const policy=ref(null),revision=ref(0),accounts=ref([]),loading=ref(true),busy=ref(false),error=ref(''),notice=ref(''),health=ref([])
+const mirrorBlockers={policy_not_requested:'Account not requested in policy',provider_approval_not_configured:'Provider approval not configured',delivery_release_closed:'Delivery release not active'}
 const modes=[['system_only','OneChat only'],['whatsapp_only','WhatsApp only'],['parallel','Ring both'],['system_first','OneChat first, then WhatsApp']].map(([value,label])=>({value,label:__(label)}))
 let alive=true,mobileGeneration=0
 const mobileAccount=ref(''),mobileHealth=ref(null),mobileOps=ref(null),mobileBusy=ref(false)

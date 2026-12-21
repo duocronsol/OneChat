@@ -303,3 +303,11 @@ customer SLA, automatic reminder, assignment or provider effect. Membership
 interval reset and old-schema safe fallback verified in disposable DB;
 480 Python / 65 frontend checks and production build passed. Timed reminders,
 labels, assignment and status/archive parity remain open.
+
+### Delivery readiness diagnostics — 2026-12-21
+The administrator can now distinguish a saved pilot request from configured
+provider approval and the independent delivery runtime gate, per account,
+without inspecting personal endpoint identities or message contents. The DM
+panel explicitly distinguishes saved consent from active delivery. Production
+dispatch and inbound reply transport remain gated: no private conversation
+is sent to a provider merely by saving consent or enabling the policy.

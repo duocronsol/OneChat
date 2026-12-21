@@ -280,7 +280,7 @@ def new_conversation(name: str, subject: str):
 	if row.issue_access_state != "Verified":
 		store.deny()
 	new = store.create(row.contact, row.whatsapp_account, subject, previous=row.name,
-		assigned_to=row.assigned_to, team=row.team)
+		assigned_to=row.assigned_to, team=row.team, assignment_source="inherited")
 	store.visibility.invalidate_access([row.assigned_to, user])
 	return {"conversation": store.project(store.read(new.name, user), user)}
 

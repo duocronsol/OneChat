@@ -495,3 +495,20 @@ normal consented invitations. The call panel switches to the conference
 panel without re-dialling. No external provider leg is converted by this
 operation. Customer conference and handset provider qualification remain
 separate.
+
+### Same-host TURN-to-voice traffic acceptance — 2026-12-21
+The managed relay intentionally denies local host destinations outside its
+allocation range. On a directly addressed host, this also denied relay-only
+browser connections to the separately reserved voice UDP ports. A bounded,
+loopback-interface exception for the non-root coturn UID, local IPv4 address,
+source relay range and exact voice range restores media without removing the
+existing local-host deny or changing authentication. Administrator:
+`sudo python3 tools/reconcile_local_voice_relay.py --unit duocron-onechat-voice-portal.service`
+(plan), then repeat with `--apply` after checking the reserved range. Persistent
+systemd pre-start rule; no media-service restart required. On Portal, the
+authenticated echo probe received zero packets before, then three of three
+via each UDP/TCP TURN transport after; an unrelated local UDP port remained
+blocked. Actual multi-browser conference acceptance remains a separate gate.
+A customer WhatsApp + agent conference is not the same as internal-only
+conference conversion or held private consultation; external promotion is
+still pending.

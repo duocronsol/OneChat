@@ -221,7 +221,7 @@ def consume(contact, account, token):
 			from onechat.inbox.issue_assignment import pick
 
 			owner, team = pick(contact, account)
-			target = store.create(contact, account, "New conversation", assigned_to=owner, team=team).name
+			target = store.create(contact, account, "New conversation", assigned_to=owner, team=team, assignment_source="automatic").name
 			result = {"action": "create", "issue": target}
 		else:
 			store.deny()
