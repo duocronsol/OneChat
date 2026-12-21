@@ -8,7 +8,11 @@
       </div>
       <Button variant="ghost" icon="lucide-x" :label="__('Close')" @click="$emit('close')"/>
     </div>
-    <p class="mt-2 text-xs text-ink-gray-5">{{ __('Both agents must consent. Only future shared messages can be mirrored. Private notes and earlier history stay in OneChat. Delivery is not enabled in this release.') }}</p>
+    <div v-if="!sync.delivery_enabled" class="mt-2 rounded-md border border-outline-gray-2 bg-surface-gray-2 p-2 text-xs">
+      <p class="font-medium">{{ __('WhatsApp delivery is not active') }}</p>
+      <p class="mt-1 text-ink-gray-6">{{ __('Consent is saved, but messages will only appear inside OneChat until administrators have qualified the account and released delivery.') }}</p>
+    </div>
+    <p class="mt-2 text-xs text-ink-gray-5">{{ __('Both agents must consent. Only future shared messages can be mirrored. Private notes and earlier history stay in OneChat.') }}</p>
     <div v-if="!sync.self_consented&&sync.state!=='stale'" class="mt-3 space-y-2">
       <FormControl v-if="accounts.length&&!sync.account" v-model="account" type="select" :label="__('Business account')" :options="choices" :disabled="busy"/>
       <p v-if="!accounts.length&&!loading" class="text-sm text-ink-gray-6">{{ __('Verify your number and request messaging in Profile first.') }}</p>

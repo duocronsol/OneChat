@@ -22,11 +22,21 @@ class TestIssueTimeline(UnitTestCase):
     def test_event_version_carries_exact_scope_and_actor(self):
         doc=Mock()
         with patch.object(frappe,"get_doc",return_value=doc) as create:
-            activity.record(self.row(),"assigned_to","old","new",actor="admin")
+            activity.record(self.row(),"assigned_to","old","new",actor="admin",source="flow_error_handover")
         value=create.call_args.args[0]
         self.assertEqual((value["ref_doctype"],value["docname"]),(store.ISSUE,"I"))
         event=json.loads(value["data"])["onechat_issue_activity"]
         self.assertEqual((event["contact"],event["account"],event["actor"]),("C","A","admin"))
+        self.assertEqual(event["source"],"flow_error_handover")
+        with patch.object(activity,"person",side_effect=lambda x:x):
+            item={"name":"V","creation":"2026-12-20 10:00:00","data":value["data"]}
+            self.assertEqual(activity.project_version(item,self.row())["source"],"flow_error_handover")
+            event.pop("source")
+            item["data"]=json.dumps({"onechat_issue_activity":event})
+            self.assertIsNone(activity.project_version(item,self.row())["source"])
+            event["source"]="untrusted"
+            item["data"]=json.dumps({"onechat_issue_activity":event})
+            self.assertIsNone(activity.project_version(item,self.row())["source"])
         doc.insert.assert_called_once_with(ignore_permissions=True)
 
     def test_foreign_account_version_rejected(self):

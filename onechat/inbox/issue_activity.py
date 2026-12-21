@@ -10,9 +10,11 @@ from onechat.workspace import session
 EVENTS = {"assigned_to", "team", "status", "subject", "labels", "issue_snoozed_until",
           "related", "split", "flow_started", "flow_stopped", "note_edited", "note_deleted"}
 KINDS = {"message", "note", "activity", "action", "call", "milestone"}
+ASSIGNMENT_SOURCES = {"automatic", "manual", "inherited", "split", "flow", "flow_handover",
+                      "flow_error_handover", "ivr", "flow_inherited"}
 
 
-def record(row, action, old=None, new=None, *, actor=None, automation=False):
+def record(row, action, old=None, new=None, *, actor=None, automation=False, source=None):
     """Persist a scoped event in Frappe's existing Version audit store atomically."""
     if action not in EVENTS:
         raise ValueError("Unsupported issue activity")
@@ -21,12 +23,14 @@ def record(row, action, old=None, new=None, *, actor=None, automation=False):
     value = {"action": action, "old": old, "new": new, "contact": row.contact,
              "account": row.whatsapp_account, "actor": actor or frappe.session.user,
              "automation": bool(automation)}
+    if action == "assigned_to" and isinstance(source, str) and source in ASSIGNMENT_SOURCES:
+        value["source"] = source
     frappe.get_doc({"doctype": "Version", "ref_doctype": store.ISSUE, "docname": row.name,
         "data": frappe.as_json({"changed": [], "added": [], "removed": [], "row_changed": [],
                                "onechat_issue_activity": value})}).insert(ignore_permissions=True)
 
 
-def change_locked(row, updates, *, actor=None, automation=False):
+def change_locked(row, updates, *, actor=None, automation=False, source=None):
     """Trusted caller owns the exact contact/issue transaction and validation."""
     changed = {key: val for key, val in updates.items() if (row.get(key) or None) != (val or None)}
     if not changed:
@@ -34,7 +38,7 @@ def change_locked(row, updates, *, actor=None, automation=False):
     frappe.db.set_value(store.ISSUE, row.name, changed, update_modified=False)
     for key, val in changed.items():
         if key in EVENTS:
-            record(row, key, row.get(key), val, actor=actor, automation=automation)
+            record(row, key, row.get(key), val, actor=actor, automation=automation, source=source)
 
 
 def key(item):
@@ -96,7 +100,7 @@ def project_version(item, row):
         old, new = person(old), person(new)
     return {"name": item["name"], "creation": item["creation"], "kind": "activity",
         "action": action, "actor": person(event.get("actor")), "automation": bool(event.get("automation")),
-        "old": old, "new": new}
+        "old": old, "new": new, "source": event.get("source") if action == "assigned_to" and isinstance(event.get("source"), str) and event.get("source") in ASSIGNMENT_SOURCES else None}
 
 
 def note_projection(item, user):

@@ -369,7 +369,7 @@ def issue_create(run, node_id, config):
 
 	row = require_scoped_issue(run)
 	new = store.create(row.contact, row.whatsapp_account, subject, previous=row.name,
-		assigned_to=row.assigned_to, team=row.team)
+		assigned_to=row.assigned_to, team=row.team, assignment_source="flow_inherited")
 	store.visibility.invalidate_access([row.assigned_to])
 	from onechat.calling.voice_issue import reference
 	run.context.setdefault("vars", {}).update(created_issue=new.name, created_issue_reference=reference(new.name))
@@ -494,7 +494,7 @@ def issue_return_selection(run, node_id, config):
 	return Result(end=True)
 
 
-def assign_issue(run, row, config):
+def assign_issue(run, row, config, *, assignment_source="flow"):
 	from onechat.inbox import issue_store as store, routing, visibility
 	mode = config.get("mode")
 	team = config.get("team") if mode == "team" else row.team
@@ -517,7 +517,7 @@ def assign_issue(run, row, config):
 		frappe.throw(_("No eligible agent is available for this conversation."))
 	store.validate_owner(row.whatsapp_account, user, team)
 	from onechat.inbox.issue_activity import change_locked
-	change_locked(row, {"assigned_to": user, "team": team}, automation=True)
+	change_locked(row, {"assigned_to": user, "team": team}, automation=True, source=assignment_source)
 	if agent:
 		routing.mark_assigned(agent)
 	visibility.invalidate_access([row.assigned_to, user])
@@ -525,7 +525,7 @@ def assign_issue(run, row, config):
 	return Result(output={"assigned": user})
 
 
-def assign_agent(run, node_id, config):
+def assign_agent(run, node_id, config, *, assignment_source="flow"):
 	contact = contact_name(run)
 	mode = config.get("mode")
 	team = config.get("team") if mode == "team" else None
@@ -541,7 +541,7 @@ def assign_agent(run, node_id, config):
 
 	issue = scoped_issue(run)
 	if issue:
-		return assign_issue(run, issue, config)
+		return assign_issue(run, issue, config, assignment_source=assignment_source)
 
 	if mode in ("round_robin", "team"):
 		from onechat.inbox.routing import config as routing_config
@@ -690,14 +690,14 @@ def add_note(run, node_id, config):
 	return Result(output={"note": text[:200]})
 
 
-def handover(run, node_id, config):
+def handover(run, node_id, config, *, assignment_source="flow_handover"):
 	text = render(config.get("text"), run.context)
 	if text.strip():
 		run.send(content_type="text", message=text)
 	if config.get("note"):
 		add_note(run, node_id, {"text": config["note"]})
 	if config.get("agent") or config.get("mode") in ("round_robin", "team"):
-		assign_agent(run, node_id, config)
+		assign_agent(run, node_id, config, assignment_source=assignment_source)
 	contact = run.context.get("contact", {}).get("name")
 	if contact:
 		set_status(run, node_id, {"status": "Open"})

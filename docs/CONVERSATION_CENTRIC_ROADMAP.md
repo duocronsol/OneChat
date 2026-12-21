@@ -186,3 +186,10 @@ full roadmap completion solely from unit tests/build.
 - Internal private attachments use a separate generic download-only path for non-media formats, including Office files and archives; the existing size cap, membership/join fence, filename/encoding validation and strict voice/image previews remain. External provider-specific validators remain unchanged.
 - Repeating customer message sounds require both unread and unanswered status and the current assigned owner, not merely an outstanding reply. Opening/acknowledging an issue stops the recurring chime without clearing the SLA or resolving the conversation. Realtime read events invalidate in-flight browser snapshots. Internal reminders remain member-specific.
 - Existing contact conversations are unlinked legacy/contact-level work items; the inbox labels them accordingly while preserving history. Do not silently migrate or merge historical messages; new managed inbound conversations use specific issue IDs.
+
+### Assignment provenance — 2026-12-21
+New scoped assignment timeline events distinguish settings auto-assignment,
+manual reassignment, inherited/split ownership, explicit flow assignment,
+normal/error handover, and IVR routing. Existing records without source
+remain unknown; never reconstruct an assignment reason from current settings.
+No assignment rules or settings changed.

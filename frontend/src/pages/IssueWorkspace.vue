@@ -526,7 +526,12 @@ function activityText(item){
   if(item.kind==='action')return actor+' · '+__(item.action_key)
   if(item.action==='opened')return __('Conversation opened')
   if(item.action==='resolved')return __('{0} resolved this conversation').format(item.actor||__('System'))
-  if(item.action==='assigned_to')return val ? __("{0} assigned this conversation to {1}").format(actor,val) : __('{0} unassigned this conversation').format(actor)
+  if(item.action==='assigned_to'){
+    const labels={automatic:'Automatic assignment',manual:'Manual assignment',inherited:'Inherited from previous conversation',split:'Inherited from split conversation',flow:'Flow assignment',flow_handover:'Flow handover',flow_error_handover:'Flow error handover',ivr:'Call routing',flow_inherited:'Inherited by flow'}
+    const reason=labels[item.source]
+    const message=val ? __("{0} assigned this conversation to {1}").format(actor,val) : __('{0} unassigned this conversation').format(actor)
+    return reason ? message+' · '+__(reason) : message
+  }
   if(item.action==='team')return __("{0} changed the team to {1}").format(actor,val||__('No team'))
   if(item.action==='status')return __("{0} changed status to {1}").format(actor,__(val||'Open'))
   if(item.action==='subject')return __("{0} changed the subject to {1}").format(actor,val||'')

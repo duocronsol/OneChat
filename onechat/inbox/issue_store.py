@@ -271,7 +271,7 @@ def validate_owner(account, owner, team=None):
 			deny()
 
 
-def create(contact, account, subject, *, previous=None, assigned_to=None, team=None):
+def create(contact, account, subject, *, previous=None, assigned_to=None, team=None, assignment_source=None):
 	row = lock_contact(contact, account)
 	if not isinstance(subject, str) or not subject.strip() or len(subject.strip()) > 140:
 		deny()
@@ -297,7 +297,7 @@ def create(contact, account, subject, *, previous=None, assigned_to=None, team=N
 	).insert(ignore_permissions=True)
 	if assigned_to:
 		from onechat.inbox.issue_activity import record
-		record(doc, "assigned_to", None, assigned_to, automation=frappe.session.user == "Guest")
+		record(doc, "assigned_to", None, assigned_to, automation=frappe.session.user == "Guest" or assignment_source in ("automatic", "flow_inherited", "ivr"), source=assignment_source)
 	return doc
 
 
@@ -313,7 +313,7 @@ def set_owner(name, actor, new_owner, team=None):
 		deny()
 	validate_owner(row.whatsapp_account, new_owner, team)
 	from onechat.inbox.issue_activity import change_locked
-	change_locked(row, {"assigned_to": new_owner, "team": team}, actor=actor)
+	change_locked(row, {"assigned_to": new_owner, "team": team}, actor=actor, source="manual")
 	# Old owner and new owner receive identifier-free invalidation only.
 	visibility.invalidate_access([row.assigned_to, new_owner])
 
@@ -524,6 +524,7 @@ def route_message(message_name, *, explicit=None, new=False, fresh_greeting=Fals
 			previous=decision.previous,
 			assigned_to=owner,
 			team=team,
+			assignment_source="automatic",
 		).name
 	row = frappe.db.get_value(
 		ISSUE,
@@ -631,7 +632,7 @@ def split_locked(row, subject, messages, *, active_session=None):
 		}):
 			frappe.throw(_("Messages with shared or conversation-level files cannot be split."))
 	new = create(
-		row.contact, row.whatsapp_account, subject, previous=name, assigned_to=row.assigned_to, team=row.team
+		row.contact, row.whatsapp_account, subject, previous=name, assigned_to=row.assigned_to, team=row.team, assignment_source="split"
 	)
 	for msg in found:
 		values = {"issue_conversation": new.name}
