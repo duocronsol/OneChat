@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - develop
+      - version-1
   pull_request:
 
 concurrency:
@@ -105,3 +106,35 @@ jobs:
           bench --site test_site run-tests --app onechat
         env:
           TYPE: server
+
+  frontend-regression:
+    name: Frontend regression and build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: npm install --global yarn@1.22.22
+      - run: yarn install --frozen-lockfile --non-interactive
+      - run: node --test tests/*.test.js tests/*.test.mjs
+      - run: yarn build
+
+  voice-regression:
+    name: Voice service regression
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: services/voice
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: services/voice/go.mod
+          cache-dependency-path: services/voice/go.sum
+      - run: go test ./... -count=1 -timeout=120s
