@@ -116,3 +116,20 @@ class TestIssueRetention(UnitTestCase):
 			):
 				retention.purge_issue("ISSUE", add_days(now_datetime(), -365))
 				write.assert_not_called()
+
+	def test_archive_search_parameterizes_content_and_account_scope(self):
+		with (
+			patch.object(store, "enabled_agent", return_value=True),
+			patch.object(retention.session, "is_admin", return_value=False),
+			patch("onechat.workspace.numbers.hidden", return_value=["HIDDEN"]),
+			patch("onechat.inbox.accounts.blocked", return_value={"BLOCKED"}),
+			patch.object(frappe.db, "sql", return_value=[]) as sql,
+		):
+			self.assertEqual(retention.archive_list("OWNER", 5001, 25, "quote' test", "all", None), [])
+		query, params = sql.call_args.args[:2]
+		self.assertNotIn("quote' test", query)
+		self.assertIn("%quote' test%", params.values())
+		self.assertIn("OWNER", params.values())
+		self.assertIn("HIDDEN", params.values())
+		self.assertIn("BLOCKED", params.values())
+		self.assertIn("issue_conversation", query)

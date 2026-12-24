@@ -58,41 +58,76 @@ def may_archive(row, user):
 
 
 def archive_list(user, start, limit, search, view, label):
-	from onechat.inbox.issue_security import issue_predicate
+	from onechat.inbox import accounts
+	from onechat.workspace import numbers
 
-	# Existing ACL generates escaped predicates and every projected row is independently checked.
-	if view not in ("all", "mine"):
+	if view not in ("all", "mine") or not store.enabled_agent(user):
 		return []
-	filters = [
-		issue_predicate("i", user),
-		"i.status='Resolved'",
-		"i.issue_archived=1",
-		"i.issue_purged_at is null",
-	]
-	args = {"start": start, "limit": limit}
-	if view == "mine":
-		filters.append("i.assigned_to=%(user)s")
-		args["user"] = user
+	issue = frappe.qb.DocType(store.ISSUE)
+	contact = frappe.qb.DocType(store.CONTACT)
+	message = frappe.qb.DocType(store.MESSAGE)
+	tags = frappe.qb.DocType("OneChat Contact Label")
+	scope = (
+		(issue.issue_access_state == "Verified")
+		& (issue.status == "Resolved")
+		& (issue.issue_archived == 1)
+		& issue.issue_purged_at.isnull()
+		& issue.whatsapp_account.isnotnull()
+		& (issue.whatsapp_account != "")
+	)
+	if view == "mine" or not session.is_admin(user):
+		scope &= issue.assigned_to == user
+	hidden = set(numbers.hidden(user)) | accounts.blocked(user)
+	if hidden:
+		scope &= issue.whatsapp_account.notin(sorted(hidden))
 	if label:
-		filters.append("""exists (select 1 from `tabOneChat Contact Label` l where l.parent=i.name
-            and l.parenttype='OneChat Conversation' and l.parentfield='issue_labels' and l.label=%(label)s)""")
-		args["label"] = label
+		labelled = (
+			frappe.qb.from_(tags)
+			.select(tags.parent)
+			.where(
+				(tags.parenttype == store.ISSUE)
+				& (tags.parentfield == "issue_labels")
+				& (tags.label == label)
+			)
+		)
+		scope &= issue.name.isin(labelled)
 	if search:
-		args["term"] = "%" + search[:100] + "%"
-		filters.append("""(i.name like %(term)s or i.subject like %(term)s or i.assigned_to like %(term)s
-            or i.team like %(term)s or cast(i.issue_archived_at as char) like %(term)s
-            or cast(i.resolved_at as char) like %(term)s or exists (
-            select 1 from `tabOneChat Contact` c where c.name=i.contact and
-            (c.contact_name like %(term)s or c.mobile_no like %(term)s)) or exists (
-            select 1 from `tabOneChat Message` m where m.issue_conversation=i.name
-            and m.issue_route_state='Linked' and m.whatsapp_contact=i.contact
-            and m.whatsapp_account=i.whatsapp_account and m.message like %(term)s))""")
-	fields = ", ".join("i.`" + field + "`" for field in store.FIELDS)
-	rows = frappe.db.sql(
-		f"""select {fields} from `tabOneChat Conversation` i where {" and ".join(filters)}
-        order by i.issue_archived_at desc, i.name desc limit %(limit)s offset %(start)s""",
-		args,
-		as_dict=True,
+		term = "%" + search[:100] + "%"
+		contacts = (
+			frappe.qb.from_(contact)
+			.select(contact.name)
+			.where(contact.contact_name.like(term) | contact.mobile_no.like(term))
+		)
+		matches = (
+			frappe.qb.from_(message)
+			.select(message.issue_conversation)
+			.where(
+				(message.issue_route_state == "Linked")
+				& (message.whatsapp_contact == issue.contact)
+				& (message.whatsapp_account == issue.whatsapp_account)
+				& message.message.like(term)
+			)
+		)
+		scope &= (
+			issue.name.like(term)
+			| issue.subject.like(term)
+			| issue.assigned_to.like(term)
+			| issue.team.like(term)
+			| issue.issue_archived_at.like(term)
+			| issue.resolved_at.like(term)
+			| issue.contact.isin(contacts)
+			| issue.name.isin(matches)
+		)
+	from pypika import Order
+
+	rows = (
+		frappe.qb.from_(issue)
+		.select(*(issue[field] for field in store.FIELDS))
+		.where(scope)
+		.orderby(issue.issue_archived_at, issue.name, order=Order.desc)
+		.limit(limit)
+		.offset(start)
+		.run(as_dict=True)
 	)
 	return [store.project(row, user) for row in rows if store.allowed(row, user)]
 
@@ -119,7 +154,7 @@ def change_archive(row, archive, actor, *, automatic=False):
 
 
 @frappe.whitelist(methods=["POST"])
-def set_archive(names, archived=1):
+def set_archive(names: list[str] | str, archived: int | str = 1):
 	from onechat.inbox.issue_workspace import guard
 
 	user = guard()
@@ -147,7 +182,7 @@ def set_archive(names, archived=1):
 
 
 @frappe.whitelist(methods=["POST"])
-def set_hold(name, hold=1):
+def set_hold(name: str, hold: int | str = 1):
 	from onechat.inbox import issue_activity, issue_events
 	from onechat.inbox.issue_workspace import guard
 
@@ -171,7 +206,7 @@ def get_policy():
 
 
 @frappe.whitelist(methods=["POST"])
-def save_policy(values):
+def save_policy(values: dict | str):
 	session.require_app_user()
 	if not session.is_onechat_admin():
 		store.deny()
@@ -403,7 +438,7 @@ def purge_issue(name, before, *, actor="Administrator", manual=False):
 
 
 @frappe.whitelist(methods=["POST"])
-def purge_now(name, confirm):
+def purge_now(name: str, confirm: str):
 	"""Manual admin purge still honors the configured minimum retention period."""
 	from onechat.inbox.issue_workspace import guard
 

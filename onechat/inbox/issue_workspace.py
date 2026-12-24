@@ -369,7 +369,14 @@ def resolve_rules(name: str):
 
 
 @frappe.whitelist(methods=["POST"])
-def status(name: str, value: str, reason=None, note=None, force=0, archive=0):
+def status(
+	name: str,
+	value: str,
+	reason: str | None = None,
+	note: str | None = None,
+	force: int | str = 0,
+	archive: int | str = 0,
+):
 	user = guard()
 	from frappe.utils import cint
 
