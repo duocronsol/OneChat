@@ -4,6 +4,7 @@ import json
 import secrets
 
 import frappe
+from frappe import _
 from frappe.utils import add_to_date, get_datetime, now_datetime
 
 from onechat.calling import invitation_tracking as tracking
@@ -42,12 +43,12 @@ def scope(contact):
 
 	require_app_user()
 	if not isinstance(contact, str) or not 0 < len(contact) <= 140:
-		frappe.throw("Invalid conversation.", frappe.PermissionError)
+		frappe.throw(_("Invalid conversation."), frappe.PermissionError)
 	account = frappe.db.get_value("OneChat Contact", contact, "whatsapp_account")
 	a, number = exact_scope(account, contact)
 	require("OneChat Message", "create")
 	if not agent_allowed(a.name, contact, frappe.session.user):
-		frappe.throw("Invitation is not available.", frappe.PermissionError)
+		frappe.throw(_("Invitation is not available."), frappe.PermissionError)
 	return a, number
 
 
@@ -189,14 +190,14 @@ def send_template(doc):
 		or doc.to != number
 		or frappe.db.get_value("OneChat Contact", doc.reference_name, "opted_out")
 	):
-		frappe.throw("Template invitation is not permitted.", frappe.PermissionError)
+		frappe.throw(_("Template invitation is not permitted."), frappe.PermissionError)
 	doc.notify(template_payload(number, chosen, spec["payload"], spec["ttl_minutes"]))
 	doc.status = "Success"
 
 
 @frappe.whitelist()
-def options(contact):
-	a, _ = scope(contact)
+def options(contact: str):
+	a, _number = scope(contact)
 	enabled = invite.enabled_for(a.name) and tracking.enabled_for(a.name)
 	user = frappe.session.user
 	if not enabled:
@@ -266,38 +267,38 @@ def history(contact, account):
 
 @frappe.whitelist(methods=["POST"])
 def send(
-	contact,
-	body,
-	ttl_minutes=30,
-	agent=None,
-	team=None,
-	confirm=None,
-	mode="native",
-	template=None,
-	fallback_team=None,
+	contact: str,
+	body: str | None,
+	ttl_minutes: str | int = 30,
+	agent: str | None = None,
+	team: str | None = None,
+	confirm: str | None = None,
+	mode: str = "native",
+	template: str | None = None,
+	fallback_team: str | None = None,
 ):
 	a, number = scope(contact)
 	if confirm != "SEND" or not invite.enabled_for(a.name) or not tracking.enabled_for(a.name):
-		frappe.throw("Call invitation is unavailable.")
+		frappe.throw(_("Call invitation is unavailable."))
 	if frappe.db.get_value("OneChat Contact", contact, "opted_out"):
-		frappe.throw("An opted-in contact is required.")
+		frappe.throw(_("An opted-in contact is required."))
 	if not open_window(contact, a.name) and mode != "template":
-		frappe.throw("Use an approved WhatsApp call template outside the message window.")
+		frappe.throw(_("Use an approved WhatsApp call template outside the message window."))
 	try:
 		ttl = int(ttl_minutes)
 	except (ValueError, TypeError):
-		frappe.throw("Invalid invitation validity.")
+		frappe.throw(_("Invalid invitation validity."))
 	if not 5 <= ttl <= 1440 or mode not in ("native", "link", "template"):
-		frappe.throw("Invalid invitation settings.")
+		frappe.throw(_("Invalid invitation settings."))
 	if team:
 		if agent or not team_allowed(a.name, contact, team):
-			frappe.throw("Team is unavailable.", frappe.PermissionError)
+			frappe.throw(_("Team is unavailable."), frappe.PermissionError)
 	else:
 		agent = agent or frappe.session.user
 		if not recipient_allowed(a.name, contact, agent):
-			frappe.throw("Agent is unavailable.", frappe.PermissionError)
+			frappe.throw(_("Agent is unavailable."), frappe.PermissionError)
 	if fallback_team and (not agent or not team_allowed(a.name, contact, fallback_team)):
-		frappe.throw("Fallback team is unavailable.", frappe.PermissionError)
+		frappe.throw(_("Fallback team is unavailable."), frappe.PermissionError)
 	label = "Call now"
 	if agent:
 		first = (frappe.db.get_value("User", agent, "first_name") or "").strip()
@@ -307,7 +308,7 @@ def send(
 	if mode == "template":
 		chosen = next((t for t in approved_templates(a) if t["value"] == template), None)
 		if not chosen:
-			frappe.throw("Choose an approved call template.")
+			frappe.throw(_("Choose an approved call template."))
 		body = chosen["body"]
 		label = chosen["button"]
 	spec = {"type": "voice_call", "button": label, "ttl_minutes": ttl}
@@ -316,7 +317,7 @@ def send(
 	key = "onechat:manual-invite:" + tracking.digest(a.name + "\n" + contact)
 	cache = frappe.cache()
 	if not cache.set(cache.make_key(key), "1", ex=15, nx=True):
-		frappe.throw("An invitation was just attempted. Check the conversation before retrying.")
+		frappe.throw(_("An invitation was just attempted. Check the conversation before retrying."))
 	token = "ocj_" + secrets.token_hex(24)
 	rec = frappe.get_doc(
 		{
@@ -440,7 +441,7 @@ def send_issue(issue, body):
 	cache = frappe.cache()
 	key = "onechat:manual-issue-invite:" + tracking.digest(account + "\n" + row.name)
 	if not cache.set(cache.make_key(key), "1", ex=15, nx=True):
-		frappe.throw("An invitation was just attempted. Check the conversation before retrying.")
+		frappe.throw(_("An invitation was just attempted. Check the conversation before retrying."))
 	token = "ocj_" + secrets.token_hex(24)
 	rec = frappe.get_doc(
 		{
@@ -512,11 +513,11 @@ def send_issue(issue, body):
 
 
 @frappe.whitelist(methods=["POST"])
-def cancel(contact, reference):
-	a, _ = scope(contact)
+def cancel(contact: str, reference: str):
+	a, _number = scope(contact)
 	row = frappe.get_doc(tracking.DOCTYPE, reference, for_update=True)
 	if row.contact != contact or row.account != a.name or row.requested_by != frappe.session.user:
-		frappe.throw("Invitation unavailable.", frappe.PermissionError)
+		frappe.throw(_("Invitation unavailable."), frappe.PermissionError)
 	if row.status != "Invited":
 		return {"status": row.status}
 	tracking.mark(row, "Cancelled")

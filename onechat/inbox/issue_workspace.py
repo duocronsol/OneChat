@@ -60,7 +60,13 @@ def list_issues(
 
 
 @frappe.whitelist(methods=["POST"])
-def thread(name: str, limit: str | int = 40, before: str | None = None, timeline: int = 0, cursor=None):
+def thread(
+	name: str,
+	limit: str | int = 40,
+	before: str | None = None,
+	timeline: int = 0,
+	cursor: str | dict | None = None,
+):
 	user = guard()
 	session.require_read(store.MESSAGE)
 	row = store.read(name, user)
@@ -262,7 +268,7 @@ def send(
 
 
 @frappe.whitelist(methods=["POST"])
-def send_template(name: str, template: str, parameters=None):
+def send_template(name: str, template: str, parameters: str | list | dict | None = None):
 	_, row = _send_guard(name)
 	if not isinstance(template, str) or not template.strip() or len(template) > 140:
 		store.deny()
@@ -1145,7 +1151,7 @@ def react(name: str, message: str, emoji: str):
 
 
 @frappe.whitelist(methods=["POST"])
-def set_labels(name: str, labels):
+def set_labels(name: str, labels: str | list):
 	user, row = _send_guard(name)
 	if isinstance(labels, str):
 		labels = frappe.parse_json(labels)
