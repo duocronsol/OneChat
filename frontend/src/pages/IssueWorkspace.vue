@@ -221,8 +221,10 @@
               icon="lucide-x"
               :tooltip="__('Close search')"
               @click="
-                searching = false
-                searchResults = []
+                () => {
+                  searching = false
+                  searchResults = []
+                }
               "
             />
           </form>
@@ -279,8 +281,10 @@
                 variant="ghost"
                 :label="__('Cancel')"
                 @click="
-                  actionMode = ''
-                  chosen = []
+                  () => {
+                    actionMode = ''
+                    chosen = []
+                  }
                 "
               />
             </div>
@@ -386,8 +390,10 @@
               variant="ghost"
               :label="__('Cancel')"
               @click="
-                actionMode = ''
-                chosen = []
+                () => {
+                  actionMode = ''
+                  chosen = []
+                }
               "
             />
           </div>
@@ -721,8 +727,10 @@
                       icon="lucide-zap"
                       :tooltip="__('Quick replies')"
                       @click="
-                        quickOpen = !quickOpen
-                        if (!quickReplies.data?.length) quickReplies.fetch()
+                        () => {
+                          quickOpen = !quickOpen
+                          if (!quickReplies.data?.length) quickReplies.fetch()
+                        }
                       "
                     />
                   </template>

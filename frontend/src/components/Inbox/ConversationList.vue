@@ -91,8 +91,10 @@
               :label="__('Archived')"
               :aria-pressed="archiveMode"
               @click="
-                archiveMode = !archiveMode
-                collapsed = { ...collapsed, Issue: false }
+                () => {
+                  archiveMode = !archiveMode
+                  collapsed = { ...collapsed, Issue: false }
+                }
               "
             />
           </div>
@@ -103,8 +105,10 @@
                 variant="ghost"
                 :label="issuePicking ? __('Cancel') : __('Select resolved')"
                 @click="
-                  issuePicking = !issuePicking
-                  issuePicked = []
+                  () => {
+                    issuePicking = !issuePicking
+                    issuePicked = []
+                  }
                 "
               />
               <Button

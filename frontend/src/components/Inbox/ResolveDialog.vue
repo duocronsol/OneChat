@@ -49,12 +49,14 @@
           :disabled="blocked || busy || (rules.require_reason && !reason.trim()) || (rules.require_note && !note.trim())"
           :loading="busy"
           @click="
-            emit('confirm', {
-              reason: reason.trim(),
-              note: note.trim(),
-              force: 1,
-              ...(rules.can_archive ? { archive: archive ? 1 : 0 } : {}),
-            })
+            () => {
+              emit('confirm', {
+                reason: reason.trim(),
+                note: note.trim(),
+                force: 1,
+                ...(rules.can_archive ? { archive: archive ? 1 : 0 } : {}),
+              })
+            }
           "
         />
       </div>
