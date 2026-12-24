@@ -1019,9 +1019,9 @@ def call_options(name: str):
 	user, row = _context_issue(name)
 	from onechat.calling import direct_invitation as direct, invite, invitation_tracking as tracking
 	from onechat.calling.direct_agent import registered
-	contact = frappe.db.get_value(store.CONTACT, row.contact, ["opted_out", "disable"], as_dict=True)
+	from onechat.calling.issue_destination import contact_number
 	can_send = bool(row.status != "Resolved" and row.assigned_to == user and row.channel == "WhatsApp"
-		and registered(user, row.whatsapp_account) and contact and not contact.disable and not contact.opted_out
+		and registered(user, row.whatsapp_account) and contact_number(row.whatsapp_account, row.contact)
 		and session.can(store.MESSAGE, "create", user=user)
 		and invite.enabled_for(row.whatsapp_account) and tracking.enabled_for(row.whatsapp_account))
 	# The current issue invitation route is always to its assigned agent.

@@ -50,12 +50,12 @@ class TestVoiceLedger(TestCase):
 
 	def test_permission_scope_checks_account_and_contact(self):
 		doc = SimpleNamespace(contact="customer", account="a")
-		with patch.object(agent.accounts, "can_use", return_value=False), patch.object(agent.visibility, "can_see") as see:
+		with patch("onechat.workspace.session.can_use_app", return_value=True), patch.object(agent.accounts, "can_use", return_value=False), patch.object(agent.visibility, "can_see") as see:
 			self.assertFalse(agent.visible(doc))
 			see.assert_not_called()
-		with patch.object(agent.accounts, "can_use", return_value=True), patch.object(agent.visibility, "can_see", return_value=True), patch("onechat.workspace.session.can_read", return_value=False):
+		with patch("onechat.workspace.session.can_use_app", return_value=True), patch.object(agent.accounts, "can_use", return_value=True), patch.object(agent.visibility, "can_see", return_value=True), patch("onechat.workspace.session.can_read", return_value=False):
 			self.assertFalse(agent.visible(doc))
-		with patch.object(agent.accounts, "can_use", return_value=True), patch.object(agent.visibility, "can_see", return_value=True), patch("onechat.workspace.session.can_read", return_value=True):
+		with patch("onechat.workspace.session.can_use_app", return_value=True), patch.object(agent.accounts, "can_use", return_value=True), patch.object(agent.visibility, "can_see", return_value=True), patch("onechat.workspace.session.can_read", return_value=True):
 			self.assertTrue(agent.visible(doc))
 
 	def test_unowned_call_cannot_be_controlled(self):
@@ -69,10 +69,27 @@ class TestVoiceLedger(TestCase):
 		doc=MagicMock()
 		doc.status,doc.peer,doc.contact,doc.offer_received="Ringing","opaque.abc",None,0
 		event=CallEvent("123","call","connect","USER_INITIATED",doc.peer,"1","v=0","offer")
-		with patch.object(ledger,"lock",return_value=doc),patch.object(ledger.frappe,"cache"),patch.object(ledger.frappe,"enqueue") as enqueue:
+		with patch.object(ledger,"lock",return_value=doc),patch.object(ledger.frappe,"conf",{}),patch.object(ledger.frappe,"cache"),patch.object(ledger.frappe,"enqueue") as enqueue:
 			ledger.record("a",event)
 			enqueue.assert_called_once_with("onechat.calling.ledger.prepare",name=ledger.call_key("a","call"),enqueue_after_commit=True,queue="short",timeout=45,at_front=True)
 			self.assertEqual(doc.offer_received,1)
+
+	def test_signed_invitation_correlation_runs_without_unique_contact(self):
+		doc=MagicMock()
+		doc.status,doc.peer,doc.contact,doc.offer_received="Ringing","123456789",None,0
+		event=CallEvent("123","call","connect","USER_INITIATED",doc.peer,"1","v=0","offer",cta_payload="ocj_"+"a"*48)
+		def correlate(call, offer):
+			call.contact="selected"
+			call.conversation="selected-issue"
+			return "inv"
+		with (patch.object(ledger,"lock",return_value=doc), patch.object(ledger.frappe,"cache"),
+			patch.object(ledger.frappe,"enqueue"),
+			patch("onechat.calling.invitation_tracking.claim",side_effect=correlate) as claim):
+			ledger.record("a",event)
+			claim.assert_called_once_with(doc,event)
+			self.assertEqual(doc.call_invitation,"inv")
+			self.assertEqual(doc.contact,"selected")
+			self.assertEqual(doc.invitation_outcome,"Correlated")
 
 	def test_connect_can_match_explicit_number_after_opaque_ringing(self):
 		doc=MagicMock()
@@ -159,7 +176,7 @@ class TestVoiceLedger(TestCase):
 		from types import ModuleType
 		from onechat.calling import outbound_preflight as preflight
 		contact=SimpleNamespace(channel="WhatsApp",disable=0,whatsapp_account="a",wa_number="15550001234")
-		account=SimpleNamespace(channel="WhatsApp",status="Active",phone_id="123",url="https://graph.facebook.com")
+		account=SimpleNamespace(name="a",channel="WhatsApp",status="Active",phone_id="123",url="https://graph.facebook.com")
 		adapter=ModuleType("onechat.whatsapp.accounts")
 		adapter.graph=MagicMock(return_value={"messaging_product":"whatsapp","permission":{"status":"permanent"},"actions":[{"action_name":"start_call","can_perform_action":True}]})
 		with patch.dict(sys.modules,{"onechat.whatsapp.accounts":adapter}),patch.object(preflight,"account_enabled",return_value=True),patch.object(preflight,"registered",return_value=True),patch.object(preflight.visibility,"can_see",return_value=True),patch.object(preflight,"can_read",return_value=True),patch.object(preflight,"exact_contact",return_value="contact"),patch.object(preflight.frappe,"get_doc",side_effect=[contact,account]):

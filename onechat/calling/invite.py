@@ -45,7 +45,7 @@ def validate_message(doc):
 		import json
 		from onechat.inbox import issue_store as store
 		from onechat.calling import direct_invitation, invitation_tracking as tracking
-		from onechat.calling.ledger import exact_contact
+		from onechat.calling.issue_destination import contact_number
 
 		require("OneChat Message", "create")
 		if not doc.flags.onechat_issue_writer or not direct_invitation.send_scope(doc):
@@ -61,9 +61,8 @@ def validate_message(doc):
 			"status": "Preparing",
 		}):
 			store.deny()
-		if exact_contact(row.whatsapp_account, doc.to) != row.contact or not direct_invitation.open_window(row.contact, row.whatsapp_account):
-			store.deny()
-		if frappe.db.get_value(store.CONTACT, row.contact, "opted_out"):
+		number = contact_number(row.whatsapp_account, row.contact)
+		if not number or number != doc.to or not direct_invitation.open_window(row.contact, row.whatsapp_account):
 			store.deny()
 		return
 	from onechat.workspace import numbers

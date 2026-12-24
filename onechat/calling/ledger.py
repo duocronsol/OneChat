@@ -124,9 +124,10 @@ def record(account, event):
 		# already attached to the call or guess from an opaque identifier.
 		if not doc.contact and event.caller_number:
 			doc.contact = exact_contact(account, event.caller_number)
-		if getattr(event, "cta_payload", "") and doc.contact:
+		if getattr(event, "cta_payload", ""):
 			from onechat.calling.invitation_tracking import claim
-			# Attribution is additive. Existing configured IVR routing is unchanged.
+			# Only a signed, exact manual issue invitation may identify an ambiguous contact.
+			# Otherwise ordinary inbound contact matching and IVR gates are unchanged.
 			doc.call_invitation = claim(doc, event)
 			doc.invitation_outcome = "Correlated" if doc.call_invitation else "Correlation rejected"
 		if not getattr(doc,"invitation_outcome",None):

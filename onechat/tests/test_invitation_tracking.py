@@ -124,6 +124,66 @@ class TestInvitationTracking(TestCase):
             self.assertIsNone(t.claim(call(name="other"),event()))
             invitation.save.assert_not_called()
 
+    def test_duplicate_number_only_correlates_verified_manual_issue_message(self):
+        from onechat.inbox import issue_store as store
+        number = "123456789"
+        invitation = row(issue_conversation="I", target_agent="owner", requested_by="owner", origin_flow=None)
+        issue = frappe._dict(name="I", contact="contact", whatsapp_account="account",
+            channel="WhatsApp", issue_access_state="Verified", status="Open", assigned_to="owner")
+        actual_call = call(contact=None)
+        with (patch.object(t,"enabled_for",return_value=True), patch.object(ledger,"exact_contact",return_value=None),
+            patch.object(frappe.db,"sql",return_value=[("inv",)]),
+            patch.object(frappe,"get_doc",return_value=invitation),
+            patch.object(frappe.db,"get_value",return_value=issue),
+            patch.object(frappe.db,"exists",return_value=True) as exists,
+            patch("onechat.calling.issue_destination.contact_number",return_value=number),
+            patch("onechat.calling.direct_agent.registered",return_value=True),
+            patch.object(store,"allowed",return_value=True),
+            patch("frappe.utils.get_datetime",side_effect=lambda x:x),
+            patch("frappe.utils.now_datetime",return_value=NOW)):
+            self.assertEqual(t.claim(actual_call,event()),"inv")
+            self.assertEqual((actual_call.contact,actual_call.conversation),("contact","I"))
+            self.assertEqual(invitation.status,"Claimed")
+            self.assertEqual(exists.call_args_list[0].args[1]["to"],number)
+            self.assertEqual(exists.call_args_list[0].args[1]["reference_name"],"I")
+
+    def test_duplicate_number_unmatched_or_wrong_issue_never_correlates(self):
+        from onechat.inbox import issue_store as store
+        base = dict(issue_conversation="I", target_agent="owner", requested_by="owner", origin_flow=None)
+        issue = frappe._dict(name="I",contact="contact",whatsapp_account="account",
+            channel="WhatsApp",issue_access_state="Verified",status="Open",assigned_to="owner")
+        for case, invite_fields, issue_fields, destination, message_exists in (
+            ("no issue", {"issue_conversation":None},{}, "123456789",True),
+            ("flow invite", {"origin_flow":"F"},{}, "123456789",True),
+            ("other owner", {},{"assigned_to":"other"}, "123456789",True),
+            ("resolved", {},{"status":"Resolved"}, "123456789",True),
+            ("unverified", {},{"issue_access_state":"Review"}, "123456789",True),
+            ("different account", {},{"whatsapp_account":"other"}, "123456789",True),
+            ("wrong contact", {},{"contact":"other"}, "123456789",True),
+            ("wrong number", {},{}, "987654321",True),
+            ("unlinked message", {},{}, "123456789",False),
+            ("expired", {"expires_at":NOW},{}, "123456789",True),
+            ("cancelled", {"status":"Cancelled"},{}, "123456789",True),
+        ):
+            invitation = row(**(base|invite_fields))
+            actual_call = call(contact=None)
+            with (self.subTest(case=case),
+                patch.object(t,"enabled_for",return_value=True),
+                patch.object(ledger,"exact_contact",return_value=None),
+                patch.object(frappe.db,"sql",return_value=[("inv",)]),
+                patch.object(frappe,"get_doc",return_value=invitation),
+                patch.object(frappe.db,"get_value",return_value=frappe._dict(dict(issue)|issue_fields)),
+                patch.object(frappe.db,"exists",return_value=message_exists),
+                patch("onechat.calling.issue_destination.contact_number",return_value=destination),
+                patch("onechat.calling.direct_agent.registered",return_value=True),
+                patch.object(store,"allowed",return_value=True),
+                patch("frappe.utils.get_datetime",side_effect=lambda x:x),
+                patch("frappe.utils.now_datetime",return_value=NOW)
+            ):
+                self.assertIsNone(t.claim(actual_call,event()))
+                self.assertIsNone(actual_call.contact)
+                invitation.save.assert_not_called()
+
     def test_history_returns_only_redacted_origin_metadata(self):
         invitation=row(status="Claimed",voice_call="call")
         with patch.object(frappe.db,"get_value",return_value=invitation):

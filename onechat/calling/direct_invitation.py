@@ -201,9 +201,8 @@ def send(contact,body,ttl_minutes=30,agent=None,team=None,confirm=None,mode="nat
 
 def send_issue(issue, body):
     """Trusted owner-only native CTA; never use contact-wide visibility."""
-    import re
     from onechat.inbox import issue_store as store
-    from onechat.calling.ledger import exact_contact
+    from onechat.calling.issue_destination import contact_number
     from onechat.calling.direct_agent import registered
     from onechat.automation import engine
     user = frappe.session.user
@@ -214,9 +213,8 @@ def send_issue(issue, body):
         or not registered(user, account) or not invite.enabled_for(account) or not tracking.enabled_for(account)
         or not open_window(row.contact, account)):
         store.deny()
-    contact = frappe.db.get_value(store.CONTACT, row.contact, ["wa_number", "opted_out", "disable"], as_dict=True)
-    if (not contact or contact.disable or contact.opted_out or not re.fullmatch(r"[0-9]{7,15}", contact.wa_number or "")
-        or exact_contact(account, contact.wa_number) != row.contact):
+    number = contact_number(account, row.contact)
+    if not number:
         store.deny()
     ttl = 30
     spec = {"type": "voice_call", "button": "Call now", "ttl_minutes": ttl}
@@ -235,14 +233,14 @@ def send_issue(issue, body):
     spec["payload"] = token
     doc = frappe.get_doc({"doctype": store.MESSAGE, "type": "Outgoing", "message_type": "Manual",
         "source": "Agent", "content_type": "interactive", "whatsapp_contact": row.contact,
-        "whatsapp_account": account, "to": contact.wa_number, "reference_doctype": store.ISSUE,
+        "whatsapp_account": account, "to": number, "reference_doctype": store.ISSUE,
         "reference_name": row.name, "issue_conversation": row.name, "issue_route_state": "Linked",
         "message": body, "buttons": json.dumps(spec)})
     doc.flags.onechat_direct_invitation = True
     doc.flags.onechat_issue_writer = True
     frappe.db.savepoint("direct_issue_invitation_send")
     previous = frappe.flags.onechat_direct_invitation_scope
-    frappe.flags.onechat_direct_invitation_scope = (user, row.name, account, contact.wa_number)
+    frappe.flags.onechat_direct_invitation_scope = (user, row.name, account, number)
     try:
         doc.insert(ignore_permissions=True)
         if not doc.message_id or doc.status != "Success":

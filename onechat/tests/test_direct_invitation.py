@@ -6,6 +6,65 @@ from onechat.calling import direct_invitation as d, invite, signaling
 
 NOW=datetime(2026,12,7,8)
 class TestDirectInvitation(TestCase):
+    def test_issue_destination_uses_exact_record_and_preserves_number_consent(self):
+        from onechat.calling import issue_destination as destination
+        contact = d.frappe._dict(wa_number="123456789", channel="WhatsApp", whatsapp_account="A",
+            disable=0, opted_out=0)
+        with (patch.object(d.frappe.db,"get_value",return_value=contact) as get,
+            patch.object(d.frappe.db,"exists",return_value=False) as exists):
+            self.assertEqual(destination.contact_number("A","selected-contact"), "123456789")
+            self.assertEqual(get.call_args.args[:2], ("OneChat Contact","selected-contact"))
+            self.assertEqual(exists.call_args.args[1]["opted_out"],1)
+            exists.return_value=True
+            self.assertIsNone(destination.contact_number("A","selected-contact"))
+            exists.return_value=False
+            for invalid in ({"wa_number":"BSUID.123"}, {"whatsapp_account":"B"}, {"disable":1},
+                {"opted_out":1},{"channel":"Instagram"}):
+                get.return_value=d.frappe._dict(dict(contact)|invalid)
+                self.assertIsNone(destination.contact_number("A","selected-contact"))
+
+    def test_issue_send_binds_exact_message_and_token_to_owner(self):
+        import json
+        from unittest.mock import MagicMock
+        from onechat.inbox import issue_store as store
+        row = d.frappe._dict(name="I", contact="selected", whatsapp_account="A",
+            assigned_to="owner", status="Open", issue_access_state="Verified")
+        record = MagicMock(name="record")
+        record.name = "INV"
+        message = MagicMock(name="message")
+        message.name = "MSG"
+        message.status = "Success"
+        message.message_id = "synthetic-accepted"
+        captured = {}
+        def make_doc(values):
+            captured[values["doctype"]] = values
+            return record if values["doctype"] == d.tracking.DOCTYPE else message
+        with (patch.object(d.frappe, "session", d.frappe._dict(user="owner")),
+            patch.object(d.frappe,"flags",d.frappe._dict()),
+            patch.object(store,"lock_contact"), patch.object(store,"read",return_value=row),
+            patch("onechat.calling.direct_agent.registered",return_value=True),
+            patch.object(d.invite,"enabled_for",return_value=True),
+            patch.object(d.tracking,"enabled_for",return_value=True),
+            patch.object(d,"open_window",return_value=True),
+            patch.object(d,"now_datetime",return_value=NOW),
+            patch("onechat.calling.issue_destination.contact_number",return_value="123456789"),
+            patch.object(d.frappe,"cache") as cache,
+            patch.object(d.frappe,"get_doc",side_effect=make_doc),
+            patch.object(d.frappe.db,"savepoint"),
+            patch.object(d.frappe.db,"get_value",return_value=0),
+            patch.object(d.frappe.db,"set_value"),
+            patch.object(d.tracking,"mark") as mark,
+            patch("onechat.automation.engine.stop_for_issue_agent")):
+            cache.return_value.set.return_value=True
+            result=d.send_issue(row,"Call our team")
+            self.assertEqual(result,{"status":"sent","reference":"INV","message":"MSG"})
+            spec=captured[store.MESSAGE]
+            invite_record=captured[d.tracking.DOCTYPE]
+            self.assertEqual((spec["issue_conversation"],spec["whatsapp_contact"],spec["to"]),("I","selected","123456789"))
+            self.assertEqual((invite_record["requested_by"],invite_record["target_agent"]),("owner","owner"))
+            self.assertEqual(invite_record["payload_digest"],d.tracking.digest(json.loads(spec["buttons"])["payload"]))
+            mark.assert_called_once_with(record,"Invited","MSG")
+
     def test_payload_24h_and_bounds(self):
         p=invite.payload("Call me",{"button":"Call now","ttl_minutes":1440,"payload":"ocj_"+"a"*48})
         self.assertEqual(p["action"]["parameters"]["ttl_minutes"],1440)
