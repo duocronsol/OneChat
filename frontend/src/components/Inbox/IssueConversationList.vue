@@ -5,8 +5,13 @@
         <h2 class="flex-1 text-lg font-semibold text-ink-gray-9">{{ __('Conversations') }}</h2>
         <Button v-if="allowNew" variant="ghost" icon="lucide-plus" :tooltip="__('New conversation')" @click="emit('new')" />
       </div>
-      <FormControl v-if="!review" v-model="query" type="search" :placeholder="__('Find a customer or issue')" />
-      <div v-if="!review" class="flex items-center gap-1" role="group" :aria-label="__('Conversation status')">
+      <FormControl
+        v-if="!review"
+        v-model="query"
+        type="search"
+        :placeholder="status === 'Archived' ? __('Search archived issues and messages') : __('Find a customer or issue')"
+      />
+      <div v-if="!review" class="flex flex-wrap items-center gap-1" role="group" :aria-label="__('Conversation status')">
         <Button
           v-for="item in tabs"
           :key="item.value"
@@ -73,9 +78,12 @@ const tabs = [
   { value: 'Open', label: 'Open' },
   { value: 'Pending', label: 'Pending' },
   { value: 'Resolved', label: 'Resolved' },
+  { value: 'Archived', label: 'Archived' },
 ]
-const visibleRows = computed(() => props.review ? props.rows : filterIssueRows(props.rows, '', status.value))
-watch(query, value => emit('search', value))
+const visibleRows = computed(() =>
+  props.review || status.value === 'Archived' ? props.rows : filterIssueRows(props.rows, '', status.value),
+)
+watch(query, (value) => emit('search', value))
 function setStatus(value) {
   status.value = value
   emit('filter', value)

@@ -74,6 +74,12 @@
   "retention_records",
   "retention_last_run",
   "retention_last_summary",
+  "issue_retention_section",
+  "issue_auto_archive",
+  "issue_archive_days",
+  "issue_manual_archive",
+  "issue_auto_purge",
+  "issue_purge_days",
   "app_section",
   "app_name",
   "app_short_name",
@@ -642,6 +648,41 @@
    "fieldname": "ig_story_thanks_hours",
    "fieldtype": "Int",
    "label": "Thank the same person at most once every (hours)"
+  },
+  {
+   "fieldname": "issue_retention_section",
+   "label": "Issue Conversation Retention",
+   "fieldtype": "Section Break"
+  },
+  {
+   "fieldname": "issue_auto_archive",
+   "label": "Automatically Archive Resolved Issues",
+   "fieldtype": "Check",
+   "default": "1"
+  },
+  {
+   "fieldname": "issue_archive_days",
+   "label": "Days After Resolution",
+   "fieldtype": "Int",
+   "default": "7"
+  },
+  {
+   "fieldname": "issue_manual_archive",
+   "label": "Agents Can Archive Their Resolved Issues",
+   "fieldtype": "Check",
+   "default": "1"
+  },
+  {
+   "fieldname": "issue_auto_purge",
+   "label": "Automatically Purge Archived Issues",
+   "fieldtype": "Check",
+   "default": "0"
+  },
+  {
+   "fieldname": "issue_purge_days",
+   "label": "Days After Archival",
+   "fieldtype": "Int",
+   "default": "365"
   }
  ],
  "issingle": 1,

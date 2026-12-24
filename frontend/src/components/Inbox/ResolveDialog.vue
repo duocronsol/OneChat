@@ -34,6 +34,9 @@
           :required="rules.require_note"
           :placeholder="__('What was done for the customer')"
         />
+        <label v-if="rules.can_archive" class="flex items-center gap-2 text-sm">
+          <input v-model="archive" type="checkbox" /> {{ __('Archive after resolving') }}
+        </label>
       </div>
     </template>
     <template #actions>
@@ -45,7 +48,16 @@
           :label="waiting ? __('Resolve anyway') : __('Resolve')"
           :disabled="blocked || busy || (rules.require_reason && !reason.trim()) || (rules.require_note && !note.trim())"
           :loading="busy"
-          @click="emit('confirm', { reason: reason.trim(), note: note.trim(), force: 1 })"
+          @click="
+            () => {
+              emit('confirm', {
+                reason: reason.trim(),
+                note: note.trim(),
+                force: 1,
+                ...(rules.can_archive ? { archive: archive ? 1 : 0 } : {}),
+              })
+            }
+          "
         />
       </div>
     </template>
@@ -72,10 +84,12 @@ const open = defineModel('open', { type: Boolean, default: false })
 
 const reason = ref('')
 const note = ref('')
+const archive = ref(false)
 
 watch(open, (value) => {
   if (!value) return
   reason.value = ''
   note.value = ''
+  archive.value = false
 })
 </script>

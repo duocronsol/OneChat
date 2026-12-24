@@ -54,7 +54,13 @@
   "issue_snoozed_until",
   "related_conversation",
   "issue_sla_breached",
-  "issue_labels"
+  "issue_labels",
+  "issue_archived",
+  "issue_archived_at",
+  "issue_archived_by",
+  "issue_retention_hold",
+  "issue_purged_at",
+  "issue_restored_at"
  ],
  "fields": [
   {
@@ -381,6 +387,53 @@
    "label": "Conversation labels",
    "options": "OneChat Contact Label",
    "read_only": 1
+  },
+  {
+   "fieldname": "issue_archived",
+   "label": "Archived",
+   "fieldtype": "Check",
+   "default": "0",
+   "read_only": 1,
+   "no_copy": 1,
+   "search_index": 1
+  },
+  {
+   "fieldname": "issue_archived_at",
+   "label": "Archived At",
+   "fieldtype": "Datetime",
+   "read_only": 1,
+   "no_copy": 1,
+   "search_index": 1
+  },
+  {
+   "fieldname": "issue_archived_by",
+   "label": "Archived By",
+   "fieldtype": "Data",
+   "read_only": 1,
+   "no_copy": 1
+  },
+  {
+   "fieldname": "issue_retention_hold",
+   "label": "Retention Hold",
+   "fieldtype": "Check",
+   "default": "0",
+   "read_only": 1,
+   "no_copy": 1
+  },
+  {
+   "fieldname": "issue_purged_at",
+   "label": "Purged At",
+   "fieldtype": "Datetime",
+   "read_only": 1,
+   "no_copy": 1,
+   "search_index": 1
+  },
+  {
+   "fieldname": "issue_restored_at",
+   "fieldtype": "Datetime",
+   "label": "Restored At",
+   "read_only": 1,
+   "no_copy": 1
   }
  ],
  "in_create": 1,

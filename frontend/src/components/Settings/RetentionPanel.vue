@@ -19,6 +19,7 @@
     </div>
 
     <template v-else>
+      <IssueRetentionPanel v-if="session.user.is_onechat_admin" />
       <div class="divide-y divide-outline-gray-1 pt-6">
         <SettingsRow
           :title="__('Delete old data automatically')"
@@ -131,6 +132,8 @@ import {
   call,
   toast,
 } from 'frappe-ui'
+import IssueRetentionPanel from './IssueRetentionPanel.vue'
+import { session } from '@/data/session'
 import InfoHint from '@/components/Common/InfoHint.vue'
 import { useUI } from '@/stores/ui'
 import { errorMessage, formatNumber, timeAgo } from '@/utils/format'
