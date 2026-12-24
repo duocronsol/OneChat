@@ -50,36 +50,44 @@
       <template v-else>
         <section v-if="showIssues" class="pt-2" :aria-label="__('Issue conversations')">
           <div class="flex items-center gap-1 px-2 pb-1">
-            <button type="button" class="flex min-w-0 flex-1 items-center gap-1.5 rounded-4 px-1 py-1 text-left text-sm font-medium text-ink-gray-7 hover:bg-surface-gray-2" :aria-expanded="expanded('Issue',issueRows,activeIssue)" @click="toggleSection('Issue')">
-              <span :class="expanded('Issue',issueRows,activeIssue)?'lucide-chevron-down':'lucide-chevron-right'" class="size-3.5 shrink-0" />
+            <button type="button" class="flex min-w-0 flex-1 items-center gap-1.5 rounded-4 px-1 py-1 text-left text-sm font-medium text-ink-gray-7 hover:bg-surface-gray-2" :aria-expanded="(archiveMode || expanded('Issue',issueRows,activeIssue))" @click="toggleSection('Issue')">
+              <span :class="(archiveMode || expanded('Issue',issueRows,activeIssue))?'lucide-chevron-down':'lucide-chevron-right'" class="size-3.5 shrink-0" />
               <span class="lucide-inbox size-4 shrink-0" />
               <span class="truncate">{{ __('Issue conversations') }}</span>
             </button>
+            <Button size="sm" :variant="archiveMode?'subtle':'ghost'" icon="lucide-archive" :label="__('Archived')" :aria-pressed="archiveMode" @click="archiveMode=!archiveMode; collapsed={...collapsed, Issue:false}" />
           </div>
-          <template v-if="expanded('Issue',issueRows,activeIssue)">
-            <RouterLink v-for="row in issueRows" :key="row.name" :to="{name:'IssueWorkspace',params:{issue:row.name},query:{...route.query,from:'inbox'}}"
-              class="flex items-center gap-2.5 rounded-4 px-2.5 py-2.5 hover:bg-surface-gray-2"
-              :class="row.name===activeIssue?'bg-surface-gray-3':''">
+          <template v-if="(archiveMode || expanded('Issue',issueRows,activeIssue))">
+            <div v-if="issueRows.some(r=>r.can_archive)" class="flex items-center justify-end gap-1 px-2 pb-1">
+              <Button size="sm" variant="ghost" :label="issuePicking?__('Cancel'):__('Select resolved')" @click="issuePicking=!issuePicking; issuePicked=[]" />
+              <Button v-if="issuePicking" size="sm" :label="archiveMode?__('Restore selected'):__('Archive selected')" :disabled="!issuePicked.length || issuesLoading" @click="bulkArchive" />
+            </div>
+            <div v-for="row in issueRows" :key="row.name" class="flex items-center gap-1">
+              <input v-if="issuePicking && row.can_archive" class="ml-2" type="checkbox" :checked="issuePicked.includes(row.name)" :aria-label="row.subject || row.name" @change="toggleIssue(row.name)" />
+              <RouterLink :to="{name:'IssueWorkspace',params:{issue:row.name},query:{...route.query,from:'inbox',archive:archiveMode?'1':undefined}}"
+                class="flex min-w-0 flex-1 items-center gap-2.5 rounded-4 px-2.5 py-2.5 hover:bg-surface-gray-2"
+                :class="row.name===activeIssue?'bg-surface-gray-3':''">
               <Avatar :label="row.contact_name" size="lg" class="shrink-0" />
               <div class="min-w-0 flex-1">
                 <div class="flex items-center gap-1">
                   <p class="min-w-0 flex-1 truncate text-sm font-medium text-ink-gray-9">{{ row.contact_name }}</p>
                   <span class="shrink-0 text-xs text-ink-gray-5">{{ shortTime(row.issue_last_message_at||row.opened_at) }}</span>
                 </div>
-                <p class="truncate text-xs text-ink-gray-6">{{ row.subject || __('Conversation') }} · {{ __(row.status) }}</p>
+                <p class="truncate text-xs text-ink-gray-6">{{ row.subject || __('Conversation') }} · {{ __(row.issue_archived ? 'Archived' : row.status) }}</p>
                 <div class="flex items-center gap-1">
                   <p class="min-w-0 flex-1 truncate text-xs text-ink-gray-5">{{ row.preview }}</p>
                   <Badge v-if="row.issue_unread_count>0" theme="green" variant="solid" size="sm">{{ countLabel(row.issue_unread_count) }}</Badge>
                 </div>
               </div>
-            </RouterLink>
+              </RouterLink>
+            </div>
             <ListSkeleton v-if="issuesLoading&&!issueRows.length" :rows="2" />
             <p v-else-if="issuesError" class="px-4 py-2 text-xs text-ink-red-7">{{ __('Unable to load issue conversations.') }} <button class="underline" @click="loadIssues()">{{ __('Retry') }}</button></p>
             <p v-else-if="!issueRows.length" class="px-4 py-2 text-xs text-ink-gray-5">{{ __('No matching issue conversations') }}</p>
             <Button v-if="issuesMore" class="w-full" variant="ghost" size="sm" :label="__('Load more')" :loading="issuesLoading" @click="loadIssues(true)" />
           </template>
         </section>
-        <section v-if="showExternal" :aria-label="contactSectionLabel">
+        <section v-if="showExternal && !archiveMode" :aria-label="contactSectionLabel">
           <div v-if="showInternal || showIssues" class="flex items-center gap-1 px-2 pb-1 pt-2">
             <button type="button" class="flex min-w-0 flex-1 items-center gap-1.5 rounded-4 px-1 py-1 text-left text-sm font-medium text-ink-gray-7 hover:bg-surface-gray-2" :aria-expanded="expanded('External',externalRows,active)" @click="toggleSection('External')">
               <span :class="expanded('External',externalRows,active)?'lucide-chevron-down':'lucide-chevron-right'" class="size-3.5 shrink-0"/>
@@ -100,7 +108,7 @@
             </div>
           </template>
         </section>
-        <section v-for="section in visibleSections" :key="section.kind" class="pt-2" :aria-label="__(section.label)">
+        <section v-for="section in archiveMode ? [] : visibleSections" :key="section.kind" class="pt-2" :aria-label="__(section.label)">
           <div class="flex items-center gap-1 px-2 pb-1">
             <button type="button" class="flex min-w-0 flex-1 items-center gap-1.5 rounded-4 px-1 py-1 text-left text-sm font-medium text-ink-gray-7 hover:bg-surface-gray-2" :aria-expanded="expanded(section.kind,section.rows,activeInternal)" @click="toggleSection(section.kind)">
               <span :class="expanded(section.kind,section.rows,activeInternal)?'lucide-chevron-down':'lucide-chevron-right'" class="size-3.5 shrink-0" aria-hidden="true"/>
@@ -218,6 +226,15 @@ const contactSectionLabel=computed(()=>session.user.issue_inbox_enabled&&inbox.c
 const externalRows=computed(()=>showExternal.value?inbox.rows:[])
 const showIssues=computed(()=>showExternal.value&&!selecting.value&&!inbox.link&&(!inbox.channel||inbox.channel==='WhatsApp')&&['all','chats'].includes(inbox.activity)&&['all','mine','unread','overdue','followups','snoozed'].includes(inbox.view)&&session.user.name!=='Guest')
 const issueRows=ref([]),issuesLoading=ref(false),issuesMore=ref(false),issuesError=ref(false)
+const archiveMode=ref(route.query.archive==='1'), issuePicking=ref(false), issuePicked=ref([])
+function toggleIssue(name){issuePicked.value=issuePicked.value.includes(name)?issuePicked.value.filter(n=>n!==name):[...issuePicked.value,name]}
+async function bulkArchive(){
+  if(!issuePicked.value.length || issuesLoading.value)return
+  try{
+    await call('onechat.inbox.issue_retention.set_archive',{names:issuePicked.value,archived:archiveMode.value?0:1})
+    issuePicking.value=false;issuePicked.value=[];toast.success(archiveMode.value?__('Conversations restored'):__('Conversations archived'));await loadIssues();counts.fetch()
+  }catch{toast.error(__('Could not change conversation archive status'))}
+}
 let issueGeneration=0
 async function loadIssues(append=false){
   if(append&&issuesLoading.value)return
@@ -226,13 +243,13 @@ async function loadIssues(append=false){
   issuesLoading.value=true;issuesError.value=false
   try{
     const result=await call('onechat.inbox.issue_workspace.list_issues',{
-      status:inbox.status?inbox.status[0].toUpperCase()+inbox.status.slice(1):'All',
-      view:inbox.view,label:inbox.label||null,search:inbox.search||'',start:append?issueRows.value.length:0,limit:30
+      status:archiveMode.value?'Archived':inbox.status?inbox.status[0].toUpperCase()+inbox.status.slice(1):'All',
+      view:archiveMode.value?(inbox.view==='mine'?'mine':'all'):inbox.view,label:inbox.label||null,search:inbox.search||'',start:append?issueRows.value.length:0,limit:archiveMode.value?25:30
     })
     if(generation!==issueGeneration||!alive)return
     const fresh=result.rows||[]
     issueRows.value=append?[...new Map([...issueRows.value,...fresh].map(row=>[row.name,row])).values()]:fresh
-    issuesMore.value=fresh.length===30
+    issuesMore.value=fresh.length===(archiveMode.value?25:30)
   }catch{
     if(generation===issueGeneration&&alive){issueRows.value=[];issuesMore.value=false;issuesError.value=true}
   }finally{if(generation===issueGeneration&&alive)issuesLoading.value=false}
@@ -458,7 +475,8 @@ watch(
 let socket,timer,issueTimer,alive=true
 function refreshInternal(){if(document.visibilityState==='visible'){loadInternal(inbox);refreshInternalCounts()}}
 watch(()=>[inbox.view,inbox.status,inbox.link,inbox.label,inbox.channel,inbox.activity,inbox.search,internalInbox.type],()=>{if(!compatibleScope(inbox)&&internalInbox.type==='internal')setConversationType('all');loadInternal(inbox)})
-watch(()=>[showIssues.value,inbox.view,inbox.status,inbox.search,inbox.label,props.issueRevision],()=>{issueRows.value=[];void loadIssues()})
+watch(showIssues, value=>{if(!value)archiveMode.value=false})
+watch(()=>[showIssues.value,inbox.view,inbox.status,inbox.search,inbox.label,props.issueRevision,archiveMode.value],()=>{issueRows.value=[];issuePicked.value=[];issuePicking.value=false;void loadIssues()})
 onMounted(async()=>{
   socket=useSocket()
   socket.on('onechat_issue_message',refreshIssues)

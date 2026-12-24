@@ -8,7 +8,7 @@ from onechat.inbox import issue_store as store
 from onechat.workspace import session
 
 EVENTS = {"assigned_to", "team", "status", "subject", "labels", "issue_snoozed_until",
-          "related", "split", "flow_started", "flow_stopped", "note_edited", "note_deleted"}
+          "related", "split", "flow_started", "flow_stopped", "note_edited", "note_deleted", "issue_archived", "issue_retention_hold", "issue_purged_at"}
 KINDS = {"message", "note", "activity", "action", "call", "milestone"}
 ASSIGNMENT_SOURCES = {"automatic", "manual", "inherited", "split", "flow", "flow_handover",
                       "flow_error_handover", "ivr", "flow_inherited"}

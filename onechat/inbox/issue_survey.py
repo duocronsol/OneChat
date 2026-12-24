@@ -13,7 +13,7 @@ from onechat.inbox import contact_accounts, issue_store as store, service
 TOKEN = re.compile(r"csat_i_([0-9a-f]{32})_([123])\Z")
 FIELDS = ["name", "contact", "whatsapp_account", "status", "issue_access_state",
     "csat_score", "csat_asked_at", "csat_delivery_state", "csat_token_hash",
-    "csat_message", "csat_reply_message"]
+    "csat_message", "csat_reply_message", "issue_purged_at"]
 
 
 def digest(token):
@@ -31,7 +31,7 @@ def reply_id(doc):
 
 
 def verified(row):
-    return bool(row and row.status == "Resolved" and row.issue_access_state == "Verified")
+    return bool(row and row.status == "Resolved" and row.issue_access_state == "Verified" and not row.get("issue_purged_at"))
 
 
 def state(name, value, reason=None, **fields):
@@ -217,6 +217,9 @@ def thank(issue):
     if not verified(row) or not row.csat_score or not row.csat_reply_message:
         return
     store.lock_contact(row.contact, row.whatsapp_account)
+    row = frappe.db.get_value(store.ISSUE, issue, FIELDS, as_dict=True, for_update=True)
+    if not verified(row) or not row.csat_score or not row.csat_reply_message:
+        return
     phone, _reason = transport(row)
     if not phone:
         return

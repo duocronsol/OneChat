@@ -15,6 +15,9 @@ class OneChatSettings(Document):
 
 		run_as.check_user(self.get("automation_user"))
 		self.validate_retention()
+		from onechat.inbox.issue_retention import validate_settings
+
+		validate_settings(self)
 
 	def on_update(self):
 		if self.has_value_changed("agent_visibility"):

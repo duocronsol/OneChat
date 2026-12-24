@@ -31,6 +31,12 @@ FIELDS = [
 	"issue_last_message_at",
 	"issue_sla_due_at",
 	"issue_snoozed_until",
+	"issue_archived",
+	"issue_archived_at",
+	"issue_restored_at",
+	"issue_archived_by",
+	"issue_retention_hold",
+	"issue_purged_at",
 	"opened_at",
 	"resolved_at",
 	"resolved_by",
@@ -70,14 +76,14 @@ def allowed(row, user, *, alert=False):
 		user=user,
 		review=row.issue_access_state != "Verified",
 	)
-	return alertable(**args) if alert else readable(**args, supervisor=session.is_admin(user))
+	return (not row.get("issue_archived") and not row.get("issue_purged_at") and alertable(**args)) if alert else readable(**args, supervisor=session.is_admin(user))
 
 
 def read(name, user, lock=False):
 	if not isinstance(name, str) or not 0 < len(name) <= 140:
 		deny()
 	row = frappe.db.get_value(ISSUE, name, FIELDS, as_dict=True, for_update=lock)
-	if not allowed(row, user):
+	if not allowed(row, user) or row.get("issue_purged_at"):
 		deny()
 	return row
 
@@ -85,7 +91,7 @@ def read(name, user, lock=False):
 def scoped_filters(user, view="all", label=None):
 	if not enabled_agent(user):
 		deny()
-	filters = {"issue_access_state": "Verified", "whatsapp_account": ["is", "set"]}
+	filters = {"issue_access_state": "Verified", "whatsapp_account": ["is", "set"], "issue_archived": 0, "issue_purged_at": ["is", "not set"]}
 	if not session.is_admin(user):
 		filters["assigned_to"] = user
 	hidden = set(numbers.hidden(user)) | accounts.blocked(user)
@@ -126,7 +132,10 @@ def list_issues(user, limit=30, start=0, status=None, verified_only=False, view=
 	if not enabled_agent(user):
 		deny()
 	limit = min(100, max(1, int(limit)))
-	start = max(0, min(5000, int(start)))
+	start = max(0, int(start))
+	if status == "Archived":
+		from onechat.inbox.issue_retention import archive_list
+		return archive_list(user, start, limit, search, view, label)
 	filters = scoped_filters(user, view, label)
 	if status in ("Open", "Pending", "Resolved"):
 		if view in ("overdue", "snoozed") and status == "Resolved":
@@ -153,6 +162,9 @@ def list_issues(user, limit=30, start=0, status=None, verified_only=False, view=
 
 def project(row, user):
 	value = dict(row)
+	from onechat.inbox.issue_retention import may_archive
+	value["can_archive"] = may_archive(row, user)
+	value["can_retention_hold"] = session.is_onechat_admin(user) and row.status == "Resolved" and not row.get("issue_purged_at")
 	if row.issue_access_state == "Verified":
 		from onechat.calling.voice_issue import reference
 		value["voice_reference"] = reference(row.name)

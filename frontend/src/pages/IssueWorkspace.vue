@@ -55,6 +55,7 @@
             <p class="truncate text-xs text-ink-gray-5">
               {{ detail?.contact_name }}<span v-if="detail?.mobile_no"> · {{ detail.mobile_no }}</span><span v-if="detail?.voice_reference"> · {{ __('Reference') }} {{ detail.voice_reference }}</span><span v-else-if="detail"> · {{ detail.name }}</span><span v-if="detail?.assigned_to"> · {{ agents.find(a=>a.value===detail.assigned_to)?.label || detail.assigned_to }}</span>
             </p>
+            <p v-if="detail?.issue_archived" class="text-xs text-ink-gray-5">{{ __('Archived conversation') }}</p>
             <p v-if="detail?.issue_sla_due_at && detail.status !== 'Resolved'" class="truncate text-xs text-ink-gray-5">{{ __('Reply due') }} · {{ clock(detail.issue_sla_due_at) }}</p>
           </template>
           <template #actions>
@@ -454,7 +455,27 @@ const statusMenu = computed(() => !detail.value || !canManage.value ? [] : detai
     {label: __('Resolve'), icon: 'lucide-circle-check', onClick: () => openPanel('resolve')},
   ],
 }])
+async function changeArchive(archived){
+  const name=selected.value
+  if(!name || mutating.value)return
+  mutating.value=true
+  try{
+    await call('onechat.inbox.issue_retention.set_archive',{names:[name],archived})
+    if(name===selected.value){await loadThread(name,true);refreshLists()}
+  }catch(e){error.value=e?.messages?.[0] || __('Unable to change archive status')}
+  finally{mutating.value=false}
+}
+async function changeHold(hold){
+  const name=selected.value
+  if(!name || mutating.value)return
+  mutating.value=true
+  try{await call('onechat.inbox.issue_retention.set_hold',{name,hold});if(name===selected.value)await loadThread(name,true)}
+  catch(e){error.value=e?.messages?.[0] || __('Unable to change retention hold')}
+  finally{mutating.value=false}
+}
 const headerActions = computed(() => [
+  ...(detail.value?.can_archive ? [{label:detail.value.issue_archived?__('Restore from archive'):__('Archive conversation'),icon:'lucide-archive',onClick:()=>changeArchive(detail.value.issue_archived?0:1)}] : []),
+  ...(detail.value?.can_retention_hold ? [{label:detail.value.issue_retention_hold?__('Remove retention hold'):__('Protect from purge'),icon:'lucide-shield',onClick:()=>changeHold(detail.value.issue_retention_hold?0:1)}] : []),
   {label: __('Details and assignment'), icon: 'lucide-settings-2', onClick: () => openPanel('')},
   {label: __('Related conversations'), icon: 'lucide-link', onClick: () => openPanel('related')},
   {label: __('New conversation'), icon: 'lucide-plus', onClick: () => openPanel('new_conversation')},
@@ -865,11 +886,11 @@ async function loadList(append = false) {
   const generation = ++listGeneration
   loading.value = true
   try {
-    const result = await call(api + (reviewMode.value ? 'review_list' : 'list_issues'), { ...(reviewMode.value ? {} : {status: status.value, search: search.value}), start: append ? rows.value.length : 0, limit: 30 })
+    const result = await call(api + (reviewMode.value ? 'review_list' : 'list_issues'), { ...(reviewMode.value ? {} : {status: status.value, search: search.value}), start: append ? rows.value.length : 0, limit: status.value==='Archived' && !reviewMode.value ? 25 : 30 })
     if (disposed || generation !== listGeneration) return
     const fresh = result.rows || []
     rows.value = append ? [...new Map([...rows.value, ...fresh].map((row) => [row.name, row])).values()] : fresh
-    hasMore.value = fresh.length === 30
+    hasMore.value = fresh.length === (status.value==='Archived' && !reviewMode.value ? 25 : 30)
   } catch {
     if (generation === listGeneration && !disposed) {
       rows.value = []

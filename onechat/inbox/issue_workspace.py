@@ -31,7 +31,7 @@ def list_issues(
 ):
 	user = guard()
 	session.require_read(store.MESSAGE)
-	if status not in ("All", "Open", "Pending", "Resolved") or view not in (
+	if status not in ("All", "Open", "Pending", "Resolved", "Archived") or view not in (
 		"all",
 		"mine",
 		"unread",
@@ -41,7 +41,7 @@ def list_issues(
 	):
 		store.deny()
 	try:
-		start = max(0, min(5000, int(start)))
+		start = max(0, int(start))
 		limit = min(100, max(1, int(limit)))
 	except (TypeError, ValueError):
 		store.deny()
@@ -70,7 +70,7 @@ def thread(
 	user = guard()
 	session.require_read(store.MESSAGE)
 	row = store.read(name, user)
-	if row.issue_access_state != "Verified":
+	if row.issue_access_state != "Verified" or row.get("issue_purged_at"):
 		store.deny()
 	try:
 		limit = min(100, max(1, int(limit)))
@@ -359,13 +359,24 @@ def subject(name: str, value: str):
 def resolve_rules(name: str):
 	user = guard()
 	row = store.read(name, user)
-	return store.resolution_rules(row, user)
+	from onechat.inbox.issue_retention import policy
+	return {**store.resolution_rules(row, user), "can_archive": session.is_onechat_admin(user) or (
+		row.assigned_to == user and policy()["issue_manual_archive"])}
 
 
 @frappe.whitelist(methods=["POST"])
-def status(name: str, value: str, reason=None, note=None, force=0):
+def status(name: str, value: str, reason=None, note=None, force=0, archive=0):
 	user = guard()
+	from onechat.inbox import issue_retention
+	from frappe.utils import cint
+	if cint(archive) and value != "Resolved":
+		store.deny()
 	store.set_status(name, user, value, reason=reason, note=note, force=force)
+	if cint(archive):
+		row = store.read(name, user, lock=True)
+		if not issue_retention.may_archive(row, user):
+			store.deny()
+		issue_retention.change_archive(row, True, user)
 	return {"conversation": store.project(store.read(name, user), user)}
 
 
@@ -1390,7 +1401,7 @@ def conversation_history(name: str, start: int = 0):
 		start = max(0, min(5000, int(start)))
 	except (TypeError, ValueError):
 		store.deny()
-	filters = _issue_history_scope(row, user, exclude_current=True)
+	filters = {**_issue_history_scope(row, user, exclude_current=True), "issue_purged_at": ["is", "not set"]}
 	items = frappe.get_all(
 		store.ISSUE,
 		filters=filters,
