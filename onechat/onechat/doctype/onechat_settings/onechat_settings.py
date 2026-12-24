@@ -9,7 +9,9 @@ class OneChatSettings(Document):
 		if self.has_value_changed("issue_inbox_enabled"):
 			user = frappe.session.user
 			if user != "Administrator" and "OneChat Admin" not in frappe.get_roles(user):
-				frappe.throw(_("Only OneChat Admin can enable or disable the Issue Inbox."), frappe.PermissionError)
+				frappe.throw(
+					_("Only OneChat Admin can enable or disable the Issue Inbox."), frappe.PermissionError
+				)
 
 		from onechat.automation import run_as
 
@@ -22,6 +24,7 @@ class OneChatSettings(Document):
 	def on_update(self):
 		if self.has_value_changed("agent_visibility"):
 			from onechat.inbox.visibility import invalidate_access
+
 			invalidate_access()
 
 	def validate_retention(self):

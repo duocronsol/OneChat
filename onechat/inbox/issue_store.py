@@ -76,7 +76,11 @@ def allowed(row, user, *, alert=False):
 		user=user,
 		review=row.issue_access_state != "Verified",
 	)
-	return (not row.get("issue_archived") and not row.get("issue_purged_at") and alertable(**args)) if alert else readable(**args, supervisor=session.is_admin(user))
+	return (
+		(not row.get("issue_archived") and not row.get("issue_purged_at") and alertable(**args))
+		if alert
+		else readable(**args, supervisor=session.is_admin(user))
+	)
 
 
 def read(name, user, lock=False):
@@ -91,7 +95,12 @@ def read(name, user, lock=False):
 def scoped_filters(user, view="all", label=None):
 	if not enabled_agent(user):
 		deny()
-	filters = {"issue_access_state": "Verified", "whatsapp_account": ["is", "set"], "issue_archived": 0, "issue_purged_at": ["is", "not set"]}
+	filters = {
+		"issue_access_state": "Verified",
+		"whatsapp_account": ["is", "set"],
+		"issue_archived": 0,
+		"issue_purged_at": ["is", "not set"],
+	}
 	if not session.is_admin(user):
 		filters["assigned_to"] = user
 	hidden = set(numbers.hidden(user)) | accounts.blocked(user)
@@ -106,26 +115,42 @@ def scoped_filters(user, view="all", label=None):
 	elif view == "snoozed":
 		filters.update(status=["in", ["Open", "Pending"]], issue_snoozed_until=[">", now_datetime()])
 	elif view == "followups":
-		ids = frappe.get_all("OneChat Reminder", filters={"user": user, "status": "Pending",
-			"issue_conversation": ["is", "set"]}, pluck="issue_conversation", limit_page_length=0)
+		ids = frappe.get_all(
+			"OneChat Reminder",
+			filters={"user": user, "status": "Pending", "issue_conversation": ["is", "set"]},
+			pluck="issue_conversation",
+			limit_page_length=0,
+		)
 		filters.update(assigned_to=user, name=["in", ids or [""]])
 	if label:
-		ids = frappe.get_all("OneChat Contact Label", filters={"parenttype": ISSUE, "parentfield": "issue_labels",
-			"label": label}, pluck="parent", limit_page_length=0)
-		filters["name"] = ["in", sorted(set(ids) & set(filters["name"][1])) if "name" in filters else ids or [""]]
+		ids = frappe.get_all(
+			"OneChat Contact Label",
+			filters={"parenttype": ISSUE, "parentfield": "issue_labels", "label": label},
+			pluck="parent",
+			limit_page_length=0,
+		)
+		filters["name"] = [
+			"in",
+			sorted(set(ids) & set(filters["name"][1])) if "name" in filters else ids or [""],
+		]
 	return filters
 
 
 def counts(user):
 	base = scoped_filters(user)
-	return {key: frappe.db.count(ISSUE, filters) for key, filters in {
-		"unread": scoped_filters(user, "unread"),
-		"mine": scoped_filters(user, "mine"),
-		"mine_unread": {**scoped_filters(user, "mine"), "issue_unread_count": [">", 0]},
-		"open": {**base, "status": "Open"}, "pending": {**base, "status": "Pending"},
-		"overdue": scoped_filters(user, "overdue"), "snoozed": scoped_filters(user, "snoozed"),
-		"followups": scoped_filters(user, "followups"),
-	}.items()}
+	return {
+		key: frappe.db.count(ISSUE, filters)
+		for key, filters in {
+			"unread": scoped_filters(user, "unread"),
+			"mine": scoped_filters(user, "mine"),
+			"mine_unread": {**scoped_filters(user, "mine"), "issue_unread_count": [">", 0]},
+			"open": {**base, "status": "Open"},
+			"pending": {**base, "status": "Pending"},
+			"overdue": scoped_filters(user, "overdue"),
+			"snoozed": scoped_filters(user, "snoozed"),
+			"followups": scoped_filters(user, "followups"),
+		}.items()
+	}
 
 
 def list_issues(user, limit=30, start=0, status=None, verified_only=False, view="all", search="", label=None):
@@ -135,6 +160,7 @@ def list_issues(user, limit=30, start=0, status=None, verified_only=False, view=
 	start = max(0, int(start))
 	if status == "Archived":
 		from onechat.inbox.issue_retention import archive_list
+
 		return archive_list(user, start, limit, search, view, label)
 	filters = scoped_filters(user, view, label)
 	if status in ("Open", "Pending", "Resolved"):
@@ -144,7 +170,12 @@ def list_issues(user, limit=30, start=0, status=None, verified_only=False, view=
 	or_filters = None
 	if search:
 		term = "%" + search[:100] + "%"
-		found = frappe.get_all(CONTACT, or_filters={"contact_name": ["like", term], "mobile_no": ["like", term]}, pluck="name", limit_page_length=500)
+		found = frappe.get_all(
+			CONTACT,
+			or_filters={"contact_name": ["like", term], "mobile_no": ["like", term]},
+			pluck="name",
+			limit_page_length=500,
+		)
 		or_filters = {"subject": ["like", term], "name": ["like", term], "contact": ["in", found or [""]]}
 	rows = frappe.get_all(
 		ISSUE,
@@ -162,19 +193,35 @@ def list_issues(user, limit=30, start=0, status=None, verified_only=False, view=
 
 def project(row, user):
 	value = dict(row)
-	from onechat.inbox.issue_retention import may_archive
+	from frappe.utils import add_days
+
+	from onechat.inbox.issue_retention import due, may_archive, policy
+
 	value["can_archive"] = may_archive(row, user)
-	value["can_retention_hold"] = session.is_onechat_admin(user) and row.status == "Resolved" and not row.get("issue_purged_at")
+	value["can_retention_hold"] = (
+		session.is_onechat_admin(user) and row.status == "Resolved" and not row.get("issue_purged_at")
+	)
+	value["can_purge"] = bool(
+		value["can_retention_hold"]
+		and row.get("issue_archived")
+		and not row.get("issue_retention_hold")
+		and due(row, "issue_archived_at", add_days(now_datetime(), -max(30, policy()["issue_purge_days"])))
+	)
 	if row.issue_access_state == "Verified":
 		from onechat.calling.voice_issue import reference
+
 		value["voice_reference"] = reference(row.name)
 	# Identity-only projection; never import contact-wide previews/notes.
 	identity = frappe.db.get_value(CONTACT, row.contact, ["contact_name", "mobile_no"], as_dict=True)
 	value["contact_name"] = (identity or {}).get("contact_name") or row.contact
 	value["mobile_no"] = (identity or {}).get("mobile_no")
 	# Labels are independent; never fall back to another conversation's tags.
-	value["labels"] = frappe.get_all("OneChat Contact Label", filters={"parent": row.name,
-		"parenttype": ISSUE, "parentfield": "issue_labels"}, pluck="label", order_by="idx asc")
+	value["labels"] = frappe.get_all(
+		"OneChat Contact Label",
+		filters={"parent": row.name, "parenttype": ISSUE, "parentfield": "issue_labels"},
+		pluck="label",
+		order_by="idx asc",
+	)
 	latest = frappe.db.get_value(
 		MESSAGE,
 		{
@@ -194,7 +241,11 @@ def project(row, user):
 		target = value.get(field)
 		if target:
 			prior = frappe.db.get_value(ISSUE, target, FIELDS, as_dict=True)
-			if not prior or (prior.contact, prior.whatsapp_account) != (row.contact, row.whatsapp_account) or not allowed(prior, user):
+			if (
+				not prior
+				or (prior.contact, prior.whatsapp_account) != (row.contact, row.whatsapp_account)
+				or not allowed(prior, user)
+			):
 				value[field] = None
 	return value
 
@@ -216,7 +267,20 @@ def message_rows(name, user, limit=40, before=None, names=None):
 	rows = frappe.get_all(
 		MESSAGE,
 		filters=filters,
-		fields=["name", "type", "content_type", "message", "status", "creation", "source", "attach", "message_type", "message_id", "is_reply", "reply_to_message_id"],
+		fields=[
+			"name",
+			"type",
+			"content_type",
+			"message",
+			"status",
+			"creation",
+			"source",
+			"attach",
+			"message_type",
+			"message_id",
+			"is_reply",
+			"reply_to_message_id",
+		],
 		order_by="creation desc,name desc",
 		limit_page_length=min(100, max(1, int(limit))),
 	)
@@ -225,14 +289,28 @@ def message_rows(name, user, limit=40, before=None, names=None):
 	scope = {k: v for k, v in filters.items() if k not in ("creation", "name")}
 	reactions = {}
 	if ids:
-		for reaction in frappe.get_all(MESSAGE, filters={**scope, "content_type": "reaction", "reply_to_message_id": ["in", ids]},
-			fields=["reply_to_message_id", "type", "message"], order_by="creation asc,name asc", limit_page_length=0):
+		for reaction in frappe.get_all(
+			MESSAGE,
+			filters={**scope, "content_type": "reaction", "reply_to_message_id": ["in", ids]},
+			fields=["reply_to_message_id", "type", "message"],
+			order_by="creation asc,name asc",
+			limit_page_length=0,
+		):
 			reactions.setdefault(reaction.reply_to_message_id, {})[reaction.type] = reaction.message
 	replies = {}
 	if reply_ids:
-		for reply in frappe.get_all(MESSAGE, filters={**scope, "message_id": ["in", reply_ids]},
-			fields=["name", "message_id", "type", "content_type", "message"], limit_page_length=100):
-			replies[reply.message_id] = {"name": reply.name, "type": reply.type, "content_type": reply.content_type, "text": reply.message}
+		for reply in frappe.get_all(
+			MESSAGE,
+			filters={**scope, "message_id": ["in", reply_ids]},
+			fields=["name", "message_id", "type", "content_type", "message"],
+			limit_page_length=100,
+		):
+			replies[reply.message_id] = {
+				"name": reply.name,
+				"type": reply.type,
+				"content_type": reply.content_type,
+				"text": reply.message,
+			}
 	for item in rows:
 		item["reactions"] = [v for v in reactions.get(item.message_id, {}).values() if v]
 		item["reply"] = replies.get(item.reply_to_message_id) if item.is_reply else None
@@ -241,13 +319,29 @@ def message_rows(name, user, limit=40, before=None, names=None):
 		url = item.pop("attach", None)
 		if not isinstance(url, str) or not url.startswith("/private/files/"):
 			continue
-		file = frappe.db.get_value("File", {
-			"file_url": url, "is_private": 1, "attached_to_doctype": MESSAGE, "attached_to_name": item.name,
-		}, ["file_name"], as_dict=True)
+		file = frappe.db.get_value(
+			"File",
+			{
+				"file_url": url,
+				"is_private": 1,
+				"attached_to_doctype": MESSAGE,
+				"attached_to_name": item.name,
+			},
+			["file_name"],
+			as_dict=True,
+		)
 		if not file:
-			file = frappe.db.get_value("File", {
-				"file_url": url, "is_private": 1, "attached_to_doctype": ISSUE, "attached_to_name": row.name,
-			}, ["file_name"], as_dict=True)
+			file = frappe.db.get_value(
+				"File",
+				{
+					"file_url": url,
+					"is_private": 1,
+					"attached_to_doctype": ISSUE,
+					"attached_to_name": row.name,
+				},
+				["file_name"],
+				as_dict=True,
+			)
 		if file:
 			item["attachment"] = {"url": url, "name": file.file_name}
 	return rows
@@ -309,7 +403,16 @@ def create(contact, account, subject, *, previous=None, assigned_to=None, team=N
 	).insert(ignore_permissions=True)
 	if assigned_to:
 		from onechat.inbox.issue_activity import record
-		record(doc, "assigned_to", None, assigned_to, automation=frappe.session.user == "Guest" or assignment_source in ("automatic", "flow_inherited", "ivr"), source=assignment_source)
+
+		record(
+			doc,
+			"assigned_to",
+			None,
+			assigned_to,
+			automation=frappe.session.user == "Guest"
+			or assignment_source in ("automatic", "flow_inherited", "ivr"),
+			source=assignment_source,
+		)
 	return doc
 
 
@@ -325,6 +428,7 @@ def set_owner(name, actor, new_owner, team=None):
 		deny()
 	validate_owner(row.whatsapp_account, new_owner, team)
 	from onechat.inbox.issue_activity import change_locked
+
 	change_locked(row, {"assigned_to": new_owner, "team": team}, actor=actor, source="manual")
 	# Old owner and new owner receive identifier-free invalidation only.
 	visibility.invalidate_access([row.assigned_to, new_owner])
@@ -332,21 +436,33 @@ def set_owner(name, actor, new_owner, team=None):
 
 def resolution_rules(row, actor):
 	from onechat.inbox.conversations import resolve_config
-	scope = {"issue_conversation": row.name, "whatsapp_contact": row.contact,
-		"whatsapp_account": row.whatsapp_account, "issue_route_state": "Linked"}
-	last = frappe.db.get_value(MESSAGE, {**scope, "content_type": ["not in", ["reaction", "flow"]]},
-		"type", order_by="creation desc,name desc")
+
+	scope = {
+		"issue_conversation": row.name,
+		"whatsapp_contact": row.contact,
+		"whatsapp_account": row.whatsapp_account,
+		"issue_route_state": "Linked",
+	}
+	last = frappe.db.get_value(
+		MESSAGE,
+		{**scope, "content_type": ["not in", ["reaction", "flow"]]},
+		"type",
+		order_by="creation desc,name desc",
+	)
 	return {**resolve_config(), "is_admin": session.is_admin(actor), "waiting": last == "Incoming"}
 
 
 def check_resolution(row, actor, reason, note, force):
 	from frappe.utils import cint, strip_html
+
 	rules = resolution_rules(row, actor)
 	if rules["only_owner"] and not rules["is_admin"] and row.assigned_to != actor:
 		deny()
 	if rules["waiting"] and rules["when_waiting"] != "Allow":
 		if rules["when_waiting"] == "Block" and not rules["is_admin"]:
-			frappe.throw(_("The customer is waiting for a reply. Reply first, or ask an admin to resolve it."))
+			frappe.throw(
+				_("The customer is waiting for a reply. Reply first, or ask an admin to resolve it.")
+			)
 		if not cint(force):
 			frappe.throw(_("The customer is waiting for a reply. Confirm to resolve anyway."))
 	if not isinstance(reason or "", str) or not isinstance(note or "", str):
@@ -370,18 +486,33 @@ def resolve(name, actor, reason=None, note=None, force=0):
 
 def close_locked(row, actor, reason, note, *, stop_sessions=True):
 	"""Only called by a verified, locked agent or trusted flow transition."""
-	from onechat.inbox import issue_selector, issue_survey, issue_events
+	from onechat.inbox import issue_events, issue_selector, issue_survey
+
 	if stop_sessions:
 		from onechat.automation import engine
+
 		engine.stop_open_sessions(row.contact, _("Conversation resolved"), issue_conversation=row.name)
 	stamp = now_datetime()
-	frappe.db.set_value(ISSUE, row.name, {
-		"status": "Resolved", "resolved_by": actor, "resolved_at": stamp,
-		"resolution_reason": reason or None, "resolution_note": note or None,
-		"issue_sla_due_at": None, "issue_sla_breached": 0,
-		"issue_bot_session": None, "bot_flow": None, "issue_snoozed_until": None,
-		"resolution_seconds": max(0, int(time_diff_in_seconds(stamp, row.opened_at))) if row.opened_at else 0,
-	}, update_modified=False)
+	frappe.db.set_value(
+		ISSUE,
+		row.name,
+		{
+			"status": "Resolved",
+			"resolved_by": actor,
+			"resolved_at": stamp,
+			"resolution_reason": reason or None,
+			"resolution_note": note or None,
+			"issue_sla_due_at": None,
+			"issue_sla_breached": 0,
+			"issue_bot_session": None,
+			"bot_flow": None,
+			"issue_snoozed_until": None,
+			"resolution_seconds": max(0, int(time_diff_in_seconds(stamp, row.opened_at)))
+			if row.opened_at
+			else 0,
+		},
+		update_modified=False,
+	)
 	issue_selector.cancel_for_issue(row.name, row.contact, row.whatsapp_account)
 	issue_survey.queue(row.name)
 	issue_events.publish(row.name)
@@ -405,6 +536,7 @@ def set_status(name, actor, status, reason=None, note=None, force=0):
 		close_locked(row, actor, reason, note)
 	else:
 		from onechat.inbox.issue_activity import change_locked
+
 		change_locked(row, {"status": status}, actor=actor)
 	visibility.invalidate_access([row.assigned_to, actor])
 
@@ -453,7 +585,16 @@ def route_message(message_name, *, explicit=None, new=False, fresh_greeting=Fals
 			"whatsapp_account": msg.whatsapp_account,
 			"issue_access_state": "Verified",
 		},
-		["name", "contact", "whatsapp_account", "opened_at", "resolved_at", "status", "issue_bot_session", "issue_last_message_at"],
+		[
+			"name",
+			"contact",
+			"whatsapp_account",
+			"opened_at",
+			"resolved_at",
+			"status",
+			"issue_bot_session",
+			"issue_last_message_at",
+		],
 		as_dict=True,
 		for_update=True,
 	)
@@ -490,20 +631,35 @@ def route_message(message_name, *, explicit=None, new=False, fresh_greeting=Fals
 	# A fresh greeting with an existing open issue offers the customer an
 	# explicit new/continue choice, except while a verified bot awaits input.
 	active = [x for x in rows if x.status in ("Open", "Pending")]
-	last_closed = max((get_datetime(x.resolved_at) for x in rows if x.status == "Resolved" and x.resolved_at), default=None)
-	last_active = max((get_datetime(x.issue_last_message_at or x.opened_at) for x in active
-		if x.issue_last_message_at or x.opened_at), default=None)
+	last_closed = max(
+		(get_datetime(x.resolved_at) for x in rows if x.status == "Resolved" and x.resolved_at), default=None
+	)
+	last_active = max(
+		(
+			get_datetime(x.issue_last_message_at or x.opened_at)
+			for x in active
+			if x.issue_last_message_at or x.opened_at
+		),
+		default=None,
+	)
 	# If a customer comes back after closing one issue while another remains
 	# open, don't silently attach the fresh request to that unrelated issue.
-	choose_existing = bool(len(active) == 1 and (fresh_greeting or (last_closed and last_active and last_closed > last_active)))
+	choose_existing = bool(
+		len(active) == 1 and (fresh_greeting or (last_closed and last_active and last_closed > last_active))
+	)
 	if choose_existing and active[0].issue_bot_session:
 		session = frappe.db.get_value(
-			"OneChat Flow Session", active[0].issue_bot_session,
-			["status", "issue_conversation", "contact", "whatsapp_account"], as_dict=True,
+			"OneChat Flow Session",
+			active[0].issue_bot_session,
+			["status", "issue_conversation", "contact", "whatsapp_account"],
+			as_dict=True,
 		)
-		if session and session.status in ("Waiting", "Running") and (
-			session.issue_conversation, session.contact, session.whatsapp_account
-		) == (active[0].name, msg.whatsapp_contact, msg.whatsapp_account):
+		if (
+			session
+			and session.status in ("Waiting", "Running")
+			and (session.issue_conversation, session.contact, session.whatsapp_account)
+			== (active[0].name, msg.whatsapp_contact, msg.whatsapp_account)
+		):
 			choose_existing = False
 	# An explicit new request or quote may change the customer\'s work item.
 	# Retire prior menu preferences rather than route later free text back to them.
@@ -518,8 +674,13 @@ def route_message(message_name, *, explicit=None, new=False, fresh_greeting=Fals
 
 		explicit = selected_issue(msg.whatsapp_contact, msg.whatsapp_account)
 	decision = decide(
-		msg.whatsapp_contact, msg.whatsapp_account, issues, reply=reply, explicit=explicit,
-		new=new, choose_existing=choose_existing
+		msg.whatsapp_contact,
+		msg.whatsapp_account,
+		issues,
+		reply=reply,
+		explicit=explicit,
+		new=new,
+		choose_existing=choose_existing,
 	)
 	if decision.action in ("select", "hold"):
 		frappe.db.set_value(MESSAGE, message_name, "issue_route_state", "Review", update_modified=False)
@@ -582,6 +743,7 @@ def update_subject(name, actor, subject):
 	):
 		deny()
 	from onechat.inbox.issue_activity import change_locked
+
 	change_locked(row, {"subject": subject.strip()}, actor=actor)
 	visibility.invalidate_access([row.assigned_to, actor])
 
@@ -617,7 +779,16 @@ def split_locked(row, subject, messages, *, active_session=None):
 			"whatsapp_account": row.whatsapp_account,
 			"issue_route_state": "Linked",
 		},
-		["name", "creation", "type", "message_id", "reply_to_message_id", "attach", "reference_doctype", "reference_name"],
+		[
+			"name",
+			"creation",
+			"type",
+			"message_id",
+			"reply_to_message_id",
+			"attach",
+			"reference_doctype",
+			"reference_name",
+		],
 		as_dict=True,
 		for_update=True,
 	)
@@ -632,19 +803,35 @@ def split_locked(row, subject, messages, *, active_session=None):
 	ids = {item.message_id for item in found if item.message_id}
 	if any(item.reply_to_message_id and item.reply_to_message_id not in ids for item in found):
 		frappe.throw(_("Select the complete quoted-message chain before splitting."))
-	if ids and frappe.db.exists(MESSAGE, {
-		"whatsapp_contact": row.contact, "whatsapp_account": row.whatsapp_account,
-		"reply_to_message_id": ["in", sorted(ids)], "name": ["not in", messages],
-	}):
+	if ids and frappe.db.exists(
+		MESSAGE,
+		{
+			"whatsapp_contact": row.contact,
+			"whatsapp_account": row.whatsapp_account,
+			"reply_to_message_id": ["in", sorted(ids)],
+			"name": ["not in", messages],
+		},
+	):
 		frappe.throw(_("Select all replies and reactions to these messages before splitting."))
 	for item in found:
-		if item.attach and not frappe.db.exists("File", {
-			"file_url": item.attach, "is_private": 1,
-			"attached_to_doctype": MESSAGE, "attached_to_name": item.name,
-		}):
+		if item.attach and not frappe.db.exists(
+			"File",
+			{
+				"file_url": item.attach,
+				"is_private": 1,
+				"attached_to_doctype": MESSAGE,
+				"attached_to_name": item.name,
+			},
+		):
 			frappe.throw(_("Messages with shared or conversation-level files cannot be split."))
 	new = create(
-		row.contact, row.whatsapp_account, subject, previous=name, assigned_to=row.assigned_to, team=row.team, assignment_source="split"
+		row.contact,
+		row.whatsapp_account,
+		subject,
+		previous=name,
+		assigned_to=row.assigned_to,
+		team=row.team,
+		assignment_source="split",
 	)
 	for msg in found:
 		values = {"issue_conversation": new.name}
@@ -670,7 +857,9 @@ def split_locked(row, subject, messages, *, active_session=None):
 				"bot_replies": sum(
 					x.type == "Outgoing" and x.source in ("Bot", "Auto reply", "Away message") for x in items
 				),
-				"issue_unread_count": min(int(row.issue_unread_count or 0), sum(x.type == "Incoming" for x in items)),
+				"issue_unread_count": min(
+					int(row.issue_unread_count or 0), sum(x.type == "Incoming" for x in items)
+				),
 				"issue_last_message_at": max((x.creation for x in items), default=None),
 			},
 			update_modified=False,
@@ -680,23 +869,34 @@ def split_locked(row, subject, messages, *, active_session=None):
 	for key in (name, new.name):
 		issue_runtime.rebuild_clock(key, row.contact, row.whatsapp_account)
 	from onechat.inbox.issue_activity import record
+
 	record(row, "split")
 	record(new, "split")
 	visibility.invalidate_access([row.assigned_to])
 	return new.name
 
+
 def related_rows(row, actor):
 	"""Only show candidate or related issues the caller can already access."""
-	filters = {"contact": row.contact, "whatsapp_account": row.whatsapp_account,
-		"issue_access_state": "Verified", "name": ["!=", row.name]}
+	filters = {
+		"contact": row.contact,
+		"whatsapp_account": row.whatsapp_account,
+		"issue_access_state": "Verified",
+		"name": ["!=", row.name],
+	}
 	if not session.is_admin(actor):
 		filters["assigned_to"] = actor
 	return [
-		{"name": item.name, "subject": item.subject, "status": item.status,
+		{
+			"name": item.name,
+			"subject": item.subject,
+			"status": item.status,
 			"linked": item.name in (row.previous_conversation, row.related_conversation)
-			or row.name in (item.previous_conversation, item.related_conversation)}
-		for item in frappe.get_all(ISSUE, filters=filters, fields=FIELDS,
-			order_by="opened_at desc,name desc", limit_page_length=100)
+			or row.name in (item.previous_conversation, item.related_conversation),
+		}
+		for item in frappe.get_all(
+			ISSUE, filters=filters, fields=FIELDS, order_by="opened_at desc,name desc", limit_page_length=100
+		)
 		if allowed(item, actor)
 	]
 
@@ -722,5 +922,6 @@ def link_related(name, actor, target):
 	if row.related_conversation != target:
 		frappe.db.set_value(ISSUE, name, "related_conversation", target, update_modified=False)
 		from onechat.inbox.issue_activity import record
+
 		record(row, "related", actor=actor)
 	visibility.invalidate_access([actor, row.assigned_to, other.assigned_to])

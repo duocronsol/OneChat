@@ -360,15 +360,21 @@ def resolve_rules(name: str):
 	user = guard()
 	row = store.read(name, user)
 	from onechat.inbox.issue_retention import policy
-	return {**store.resolution_rules(row, user), "can_archive": session.is_onechat_admin(user) or (
-		row.assigned_to == user and policy()["issue_manual_archive"])}
+
+	return {
+		**store.resolution_rules(row, user),
+		"can_archive": session.is_onechat_admin(user)
+		or (row.assigned_to == user and policy()["issue_manual_archive"]),
+	}
 
 
 @frappe.whitelist(methods=["POST"])
 def status(name: str, value: str, reason=None, note=None, force=0, archive=0):
 	user = guard()
-	from onechat.inbox import issue_retention
 	from frappe.utils import cint
+
+	from onechat.inbox import issue_retention
+
 	if cint(archive) and value != "Resolved":
 		store.deny()
 	store.set_status(name, user, value, reason=reason, note=note, force=force)
